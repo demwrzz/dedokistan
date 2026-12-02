@@ -24,6 +24,8 @@ API anahtarı gerekmez, tüm veriler ücretsiz ve açık servislerden gelir. Tek
    - `DISCORD_TOKEN` = kopyaladığın token
 3. Deploy otomatik başlar. **Deployments → Logs** kısmında `Giriş yapıldı: ...` yazısını görünce bot aktiftir.
 
+Repoda bir `Dockerfile` var; Railway bunu kullanarak müzik için gereken **ffmpeg**'i otomatik kurar, senin bir şey yapmana gerek yok.
+
 `railway.json` içinde `restartPolicyType: ALWAYS` ayarlı; bot çökse bile Railway onu otomatik yeniden başlatır. Botun web sunucusu yok, o yüzden Railway'de domain/port ayarlamana gerek yok.
 
 **Opsiyonel değişkenler:**
@@ -34,6 +36,8 @@ API anahtarı gerekmez, tüm veriler ücretsiz ve açık servislerden gelir. Tek
 | `HENRIK_API_KEY` | Opsiyonel. Valorant skinlerinde **kesin** mağaza fiyatı için ücretsiz HenrikDev anahtarı (https://docs.henrikdev.xyz → Discord'dan alınır). Yoksa fiyat skin seviyesine göre standart Riot fiyatından hesaplanır. |
 | `VALORANT_KANAL` | `.check` komutunun çalışacağı kanal adı (varsayılan `valorant-skin`). Bot bu kanalı kendisi açar. |
 | `YILBASI_KANAL` | 1 Ocak kutlamasının atılacağı kanal adı (boşsa sunucunun sistem kanalı / genel). |
+| `MUZIK_KANAL` | Müzik ses kanalının adı (varsayılan `🎧 Spotify Takılmaca`). |
+| `YTDLP_COOKIES` | Opsiyonel. YouTube "bot olmadığını doğrula" hatası verirse, bir YouTube hesabının `cookies.txt` içeriği. Yoksa bot SoundCloud'a geçer. |
 | `NASA_API_KEY` | `.nasa` için kendi anahtarın (varsayılan `DEMO_KEY`, https://api.nasa.gov) |
 
 ### Bilgisayarında çalıştırmak istersen
@@ -51,6 +55,7 @@ python bot.py
 |---|---|
 | ⭐ Genel | `.help` `.ping` `.botbilgi` `.davet` `.avatar` `.banner` `.kullanici` `.sunucu` |
 | 🎮 Roblox | `.roblox` (en çok oynanan 10 oyun, resimli) `.robloxoyun <isim>` `.robloxuser <kullanıcı>` |
+| 🎧 Müzik | `.play <şarkı/link>` `.soyle <cümle>` `.skip` `.pause` `.durdur` `.kuyruk` `.np` `.ses` `.tekrar` `.karistir` `.cikar` — bot **🎧 Spotify Takılmaca** ses kanalında çalar |
 | 🔫 Valorant | `.check <skin adı>` (VP fiyatı, seviye, resim, varyantlar — sadece `valorant-skin` kanalında) `.skinkanal` |
 | 🎄 Yılbaşı | En üstte otomatik geri sayım kanalı, 1 Ocak 00:00'da @everyone kutlama • `.yilbasi` `.yilbasikur` |
 | 🪙 Kripto | `.kripto <coin>` (canlı grafik + 24S/7G/30G/1Y butonları) `.kriptotop` (seçmeli menü) `.trend` |
