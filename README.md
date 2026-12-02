@@ -31,6 +31,8 @@ API anahtarı gerekmez, tüm veriler ücretsiz ve açık servislerden gelir. Tek
 |---|---|
 | `PREFIX` | Komut ön eki (varsayılan `.`) |
 | `COINGECKO_API_KEY` | **Önerilir.** Ücretsiz CoinGecko demo anahtarı (https://www.coingecko.com/en/api/pricing → Demo, kart gerekmez). Kripto komutları daha az sınıra takılır. Yoksa bot otomatik olarak CoinPaprika'ya geçer. |
+| `HENRIK_API_KEY` | Opsiyonel. Valorant skinlerinde **kesin** mağaza fiyatı için ücretsiz HenrikDev anahtarı (https://docs.henrikdev.xyz → Discord'dan alınır). Yoksa fiyat skin seviyesine göre standart Riot fiyatından hesaplanır. |
+| `VALORANT_KANAL` | `.check` komutunun çalışacağı kanal adı (varsayılan `valorant-skin`). Bot bu kanalı kendisi açar. |
 | `NASA_API_KEY` | `.nasa` için kendi anahtarın (varsayılan `DEMO_KEY`, https://api.nasa.gov) |
 
 ### Bilgisayarında çalıştırmak istersen
@@ -48,6 +50,7 @@ python bot.py
 |---|---|
 | ⭐ Genel | `.help` `.ping` `.botbilgi` `.davet` `.avatar` `.banner` `.kullanici` `.sunucu` |
 | 🎮 Roblox | `.roblox` (en çok oynanan 10 oyun, resimli) `.robloxoyun <isim>` `.robloxuser <kullanıcı>` |
+| 🔫 Valorant | `.check <skin adı>` (VP fiyatı, seviye, resim, varyantlar — sadece `valorant-skin` kanalında) `.skinkanal` |
 | 🪙 Kripto | `.kripto <coin>` (canlı grafik + 24S/7G/30G/1Y butonları) `.kriptotop` (seçmeli menü) `.trend` |
 | 💰 Finans | `.doviz [100 usd try]` `.altin` `.borsa <THYAO/AAPL>` |
 | 🧠 Bilgi | `.wiki` `.hava` `.saat` `.ulke` `.tdk` `.ingilizce` `.ceviri` `.deprem` `.namaz` `.tatil` `.haber` `.ip` `.github` `.paket/.npm/.pypi` `.nasa` `.iss` `.astronot` `.urban` `.sayi` |
