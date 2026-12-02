@@ -14,7 +14,8 @@ import aiohttp
 import discord
 from discord.ext import commands, tasks
 
-from utils import COLOR, RED, APIError, request
+from utils import RED, APIError, request
+from yardim import YardimKomutu
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s"
@@ -39,9 +40,22 @@ class Dedokistan(commands.Bot):
         )
         self.session: aiohttp.ClientSession | None = None
         self.started_at = time.time()
+        self._cache: dict = {}
 
-    async def get(self, url: str, **kw):
-        return await request(self.session, "GET", url, **kw)
+    async def get(self, url: str, *, cache: float = 0, **kw):
+        """GET isteği. `cache` saniye verilirse aynı istek o süre boyunca tekrar atılmaz."""
+        if not cache:
+            return await request(self.session, "GET", url, **kw)
+        key = (url, tuple(sorted((kw.get("params") or {}).items())), kw.get("text"), kw.get("raw"))
+        hit = self._cache.get(key)
+        now = time.monotonic()
+        if hit and now - hit[0] < cache:
+            return hit[1]
+        data = await request(self.session, "GET", url, **kw)
+        if len(self._cache) > 500:
+            self._cache = {k: v for k, v in self._cache.items() if now - v[0] < 600}
+        self._cache[key] = (now, data)
+        return data
 
     async def post(self, url: str, **kw):
         return await request(self.session, "POST", url, **kw)
@@ -108,87 +122,6 @@ class Dedokistan(commands.Bot):
             await ctx.reply(embed=discord.Embed(description=f"❌ {msg}", color=RED), mention_author=False)
         except discord.HTTPException:
             pass
-
-
-# --------------------------------------------------------------------------- #
-#                                 .help                                       #
-# --------------------------------------------------------------------------- #
-class YardimKomutu(commands.HelpCommand):
-    def __init__(self) -> None:
-        super().__init__(
-            command_attrs={
-                "aliases": ["yardim", "yardım", "komutlar", "h"],
-                "brief": "Tüm komutları gösterir",
-                "help": "Tüm komutları kategorilere göre listeler. Bir komutun detayı için `.help komut`.",
-            }
-        )
-
-    async def send_bot_help(self, mapping) -> None:
-        p = self.context.clean_prefix
-        embed = discord.Embed(
-            title="📚 Dedokistan Bot - Tüm Komutlar",
-            description=(
-                f"Ön ek: **`{p}`**  •  Komut detayı için: **`{p}help <komut>`**\n"
-                "Her şey için her şey: oyun, kripto, borsa, hava, haber, film, anime, çeviri ve daha fazlası!"
-            ),
-            color=COLOR,
-        )
-        toplam = 0
-        for cog, cmds in sorted(
-            mapping.items(), key=lambda kv: getattr(kv[0], "sira", 99) if kv[0] else 100
-        ):
-            cmds = await self.filter_commands(cmds, sort=False)
-            if not cmds:
-                continue
-            toplam += len(cmds)
-            name = f"{getattr(cog, 'emoji', '📦')} {cog.qualified_name}" if cog else "📦 Diğer"
-            lines = [f"`{p}{c.name}` {c.brief or ''}" for c in cmds]
-            # Discord alan sınırı 1024 karakter; gerekirse böl
-            chunk: list[str] = []
-            first = True
-            for line in lines:
-                if sum(len(x) + 1 for x in chunk) + len(line) > 1000:
-                    embed.add_field(name=name if first else f"{name} (devam)", value="\n".join(chunk), inline=False)
-                    chunk, first = [], False
-                chunk.append(line)
-            if chunk:
-                embed.add_field(name=name if first else f"{name} (devam)", value="\n".join(chunk), inline=False)
-        embed.set_footer(text=f"Toplam {toplam} komut • Dedokistan")
-        if self.context.bot.user:
-            embed.set_thumbnail(url=self.context.bot.user.display_avatar.url)
-        await self.get_destination().send(embed=embed)
-
-    async def send_command_help(self, command: commands.Command) -> None:
-        p = self.context.clean_prefix
-        embed = discord.Embed(
-            title=f"ℹ️ {p}{command.qualified_name}",
-            description=command.help or command.brief or "-",
-            color=COLOR,
-        )
-        embed.add_field(
-            name="Kullanım", value=f"`{p}{command.qualified_name} {command.signature}`".replace(" `", "`"), inline=False
-        )
-        if command.aliases:
-            embed.add_field(name="Diğer isimleri", value=", ".join(f"`{p}{a}`" for a in command.aliases), inline=False)
-        await self.get_destination().send(embed=embed)
-
-    async def send_group_help(self, group: commands.Group) -> None:
-        await self.send_command_help(group)
-
-    async def send_cog_help(self, cog: commands.Cog) -> None:
-        p = self.context.clean_prefix
-        cmds = await self.filter_commands(cog.get_commands())
-        embed = discord.Embed(
-            title=f"{getattr(cog, 'emoji', '📦')} {cog.qualified_name}",
-            description="\n".join(f"`{p}{c.name} {c.signature}`".replace(" `", "`") + f" — {c.brief or ''}" for c in cmds),
-            color=COLOR,
-        )
-        await self.get_destination().send(embed=embed)
-
-    async def send_error_message(self, error: str) -> None:
-        await self.get_destination().send(
-            embed=discord.Embed(description=f"❌ Böyle bir komut yok. `{self.context.clean_prefix}help` yaz.", color=RED)
-        )
 
 
 def main() -> None:

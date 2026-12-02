@@ -12,7 +12,7 @@ class Moderasyon(commands.Cog, name="Moderasyon"):
     """Sunucu yönetimi (yetki gerektirir)."""
 
     emoji = "🛡️"
-    sira = 8
+    sira = 9
 
     def __init__(self, bot):
         self.bot = bot

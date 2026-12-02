@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import time
 import uuid
 
 import discord
 from discord.ext import commands
 
-from utils import COLOR, APIError, cut, num, short
+from utils import COLOR, RED, APIError, cut, num, short, yukleniyor_embed
 
 # Explore API çalışmazsa kullanılacak popüler oyunların universe ID'leri.
 # Bunların anlık oyuncu sayıları çekilip sıralanır.
@@ -99,35 +100,34 @@ class Roblox(commands.Cog, name="Roblox"):
         return icons, banners
 
     # ------------------------------------------------------------------ #
-    @commands.command(name="roblox", aliases=["rbx", "robloxtop"], brief="En çok oynanan 10 Roblox oyunu")
-    @commands.cooldown(1, 10, commands.BucketType.channel)
-    async def roblox(self, ctx: commands.Context):
-        """Roblox'ta şu an en çok oynanan aktif 10 oyunu resimleriyle gösterir."""
-        async with ctx.typing():
-            ids = await self._explore_oyunlar()
-            if not ids:
-                ids = YEDEK_OYUNLAR
-            ids = list(dict.fromkeys(ids))[:40]
-            games = await self._detaylar(ids)
-            if not games:
-                raise APIError("Roblox'tan oyun listesi alınamadı, biraz sonra tekrar dene.")
-            games.sort(key=lambda g: g.get("playing") or 0, reverse=True)
-            games = games[:10]
-            icons, banners = await self._resimler([g["id"] for g in games])
+    async def top_liste(self) -> tuple[str, list[discord.Embed], list[dict]]:
+        ids = await self._explore_oyunlar()
+        if not ids:
+            ids = YEDEK_OYUNLAR
+        ids = list(dict.fromkeys(ids))[:40]
+        games = await self._detaylar(ids)
+        if not games:
+            raise APIError("Roblox'tan oyun listesi alınamadı, biraz sonra tekrar dene.")
+        games.sort(key=lambda g: g.get("playing") or 0, reverse=True)
+        games = games[:10]
+        icons, banners = await self._resimler([g["id"] for g in games])
 
         toplam = sum(g.get("playing") or 0 for g in games)
+        enfazla = max(games[0].get("playing") or 1, 1)
         embeds = []
         madalya = {1: "🥇", 2: "🥈", 3: "🥉"}
+        renk = {1: 0xF1C40F, 2: 0xBDC3C7, 3: 0xCD7F32}
         for i, g in enumerate(games, 1):
-            url = f"https://www.roblox.com/games/{g.get('rootPlaceId')}"
+            oran = (g.get("playing") or 0) / enfazla
+            bar = "🟩" * max(1, round(oran * 10)) + "⬛" * (10 - max(1, round(oran * 10)))
             e = discord.Embed(
                 title=f"{madalya.get(i, f'#{i}')} {g.get('name', '?')}",
-                url=url,
-                color=COLOR,
+                url=f"https://www.roblox.com/games/{g.get('rootPlaceId')}",
+                color=renk.get(i, COLOR),
                 description=(
-                    f"👥 **Aktif:** {num(g.get('playing'))}\n"
-                    f"👁️ **Ziyaret:** {short(g.get('visits'))}  •  ⭐ **Favori:** {short(g.get('favoritedCount'))}\n"
-                    f"🛠️ **Yapımcı:** {(g.get('creator') or {}).get('name', '?')}"
+                    f"👥 **{num(g.get('playing'))}** kişi oynuyor\n{bar}\n"
+                    f"👁️ {short(g.get('visits'))} ziyaret  •  ⭐ {short(g.get('favoritedCount'))} favori\n"
+                    f"🛠️ {(g.get('creator') or {}).get('name', '?')}"
                 ),
             )
             icon = icons.get(g["id"])
@@ -137,9 +137,48 @@ class Roblox(commands.Cog, name="Roblox"):
             if img:
                 e.set_image(url=img)
             embeds.append(e)
-        embeds[-1].set_footer(text=f"Bu 10 oyunda toplam {num(toplam)} oyuncu • Roblox")
+        embeds[-1].set_footer(text=f"Bu 10 oyunda toplam {num(toplam)} oyuncu • Detay için aşağıdan seç")
         embeds[-1].timestamp = discord.utils.utcnow()
-        await ctx.send(content="🎮 **Roblox'ta şu an en çok oynanan 10 oyun**", embeds=embeds)
+        return "🎮 **Roblox'ta şu an en çok oynanan 10 oyun**", embeds, games
+
+    async def oyun_karti(self, uid: int) -> discord.Embed:
+        g = (await self._detaylar([uid]))[0]
+        icons, banners = await self._resimler([uid])
+        e = discord.Embed(
+            title=f"🎮 {g.get('name')}",
+            url=f"https://www.roblox.com/games/{g.get('rootPlaceId')}",
+            description=cut(g.get("description"), 500),
+            color=COLOR,
+        )
+        e.add_field(name="👥 Aktif", value=num(g.get("playing")))
+        e.add_field(name="👁️ Ziyaret", value=num(g.get("visits")))
+        e.add_field(name="⭐ Favori", value=num(g.get("favoritedCount")))
+        e.add_field(name="🛠️ Yapımcı", value=(g.get("creator") or {}).get("name", "?"))
+        e.add_field(name="🎯 Tür", value=g.get("genre") or "-")
+        e.add_field(name="🧍 Sunucu kapasitesi", value=str(g.get("maxPlayers", "?")))
+        if g.get("created"):
+            e.add_field(name="📅 Oluşturulma", value=g["created"][:10])
+        if g.get("updated"):
+            e.add_field(name="🔄 Güncelleme", value=g["updated"][:10])
+        if icons.get(uid):
+            e.set_thumbnail(url=icons[uid])
+        if banners.get(uid):
+            e.set_image(url=banners[uid])
+        return e
+
+    @commands.command(name="roblox", aliases=["rbx", "robloxtop"], brief="En çok oynanan 10 Roblox oyunu")
+    @commands.cooldown(1, 10, commands.BucketType.channel)
+    async def roblox(self, ctx: commands.Context):
+        """Roblox'ta şu an en çok oynanan aktif 10 oyunu resimleriyle gösterir.
+        Alttaki menüden bir oyun seçip detayını açabilir, 🔄 ile listeyi yenileyebilirsin."""
+        msg = await ctx.send(embed=yukleniyor_embed("Roblox sunucularından en popüler oyunlar çekiliyor... 🎮"))
+        try:
+            content, embeds, games = await self.top_liste()
+        except APIError as ex:
+            return await msg.edit(embed=discord.Embed(description=f"❌ {ex}", color=RED))
+        view = RobloxView(self, games)
+        view.message = msg
+        await msg.edit(content=content, embeds=embeds, view=view)
 
     @commands.command(name="robloxoyun", aliases=["rbxoyun", "rgame"], brief="Roblox oyunu ara")
     async def robloxoyun(self, ctx: commands.Context, *, isim: str):
@@ -159,28 +198,7 @@ class Roblox(commands.Cog, name="Roblox"):
                     break
             if not uid:
                 raise APIError("Bu isimde Roblox oyunu bulunamadı.")
-            g = (await self._detaylar([uid]))[0]
-            icons, banners = await self._resimler([uid])
-        e = discord.Embed(
-            title=g.get("name"),
-            url=f"https://www.roblox.com/games/{g.get('rootPlaceId')}",
-            description=cut(g.get("description"), 500),
-            color=COLOR,
-        )
-        e.add_field(name="👥 Aktif", value=num(g.get("playing")))
-        e.add_field(name="👁️ Ziyaret", value=num(g.get("visits")))
-        e.add_field(name="⭐ Favori", value=num(g.get("favoritedCount")))
-        e.add_field(name="🛠️ Yapımcı", value=(g.get("creator") or {}).get("name", "?"))
-        e.add_field(name="🎯 Tür", value=g.get("genre") or "-")
-        e.add_field(name="🧍 Sunucu kapasitesi", value=str(g.get("maxPlayers", "?")))
-        if g.get("created"):
-            e.add_field(name="📅 Oluşturulma", value=g["created"][:10])
-        if g.get("updated"):
-            e.add_field(name="🔄 Güncelleme", value=g["updated"][:10])
-        if icons.get(uid):
-            e.set_thumbnail(url=icons[uid])
-        if banners.get(uid):
-            e.set_image(url=banners[uid])
+            e = await self.oyun_karti(uid)
         await ctx.send(embed=e)
 
     @commands.command(name="robloxuser", aliases=["rbxuser", "robloxkullanici", "rkullanici"], brief="Roblox profili")
@@ -232,6 +250,69 @@ class Roblox(commands.Cog, name="Roblox"):
         if avatar:
             e.set_image(url=avatar)
         await ctx.send(embed=e)
+
+
+class RobloxView(discord.ui.View):
+    def __init__(self, cog: Roblox, games: list[dict]):
+        super().__init__(timeout=300)
+        self.cog = cog
+        self.message: discord.Message | None = None
+        self.son_yenileme = 0.0
+        self._menu_kur(games)
+
+    def _menu_kur(self, games: list[dict]):
+        for item in list(self.children):
+            if isinstance(item, discord.ui.Select):
+                self.remove_item(item)
+        sec = discord.ui.Select(
+            placeholder="🔎 Detayını görmek istediğin oyunu seç...",
+            options=[
+                discord.SelectOption(label=cut(g.get("name", "?"), 100), value=str(g["id"]), emoji=["🥇", "🥈", "🥉"][i] if i < 3 else "🎮", description=f"{num(g.get('playing'))} kişi oynuyor")
+                for i, g in enumerate(games[:25])
+            ],
+            row=0,
+        )
+        sec.callback = self._sec
+        self.sec = sec
+        self.add_item(sec)
+
+    async def _sec(self, inter: discord.Interaction):
+        await inter.response.defer(ephemeral=True, thinking=True)
+        try:
+            e = await self.cog.oyun_karti(int(self.sec.values[0]))
+        except APIError as ex:
+            return await inter.followup.send(f"❌ {ex}", ephemeral=True)
+        await inter.followup.send(embed=e, ephemeral=True)
+
+    @discord.ui.button(emoji="🔄", label="Yenile", style=discord.ButtonStyle.success, row=1)
+    async def yenile(self, inter: discord.Interaction, button: discord.ui.Button):
+        if time.monotonic() - self.son_yenileme < 30:
+            return await inter.response.send_message("⏳ Liste az önce yenilendi, 30 saniye bekle.", ephemeral=True)
+        self.son_yenileme = time.monotonic()
+        button.disabled = True
+        button.label = "Yenileniyor..."
+        await inter.response.edit_message(view=self)
+        try:
+            content, embeds, games = await self.cog.top_liste()
+            self._menu_kur(games)
+        except APIError as ex:
+            content, embeds = None, None
+            await inter.followup.send(f"❌ {ex}", ephemeral=True)
+        button.disabled = False
+        button.label = "Yenile"
+        kw = {"view": self}
+        if embeds:
+            kw.update(content=content, embeds=embeds)
+        await inter.edit_original_response(**kw)
+
+    async def on_timeout(self):
+        for item in self.children:
+            item.disabled = True
+        if self.message:
+            try:
+                await self.message.edit(view=self)
+            except discord.HTTPException:
+                pass
 
 
 async def setup(bot):

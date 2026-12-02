@@ -35,7 +35,7 @@ class Bilgi(commands.Cog, name="Bilgi"):
     """Ansiklopedi, hava, sözlük, çeviri, haber, deprem ve daha fazlası."""
 
     emoji = "🧠"
-    sira = 4
+    sira = 5
 
     def __init__(self, bot):
         self.bot = bot

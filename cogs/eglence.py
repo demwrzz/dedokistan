@@ -72,7 +72,7 @@ class Eglence(commands.Cog, name="Eğlence"):
     """Oyunlar, şakalar, rastgele şeyler, hayvan fotoğrafları."""
 
     emoji = "🎉"
-    sira = 6
+    sira = 7
 
     def __init__(self, bot):
         self.bot = bot

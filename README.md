@@ -2,7 +2,7 @@
 
 Her şey için her şey: Roblox, kripto, borsa, döviz, altın, hava durumu, haber, deprem, Vikipedi, TDK, çeviri, film/dizi/anime, müzik, Steam, oyunlar, moderasyon ve daha fazlası. **80+ komut**, ön ek: `.`
 
-Tüm komutları görmek için Discord'da: **`.help`** — bir komutun detayı için: **`.help kripto`**
+Tüm komutları görmek için Discord'da: **`.help`** — kategorili, butonlu ve açılır menülü yardım ekranı açılır. Bir komutun detayı için: **`.help kripto`**, bir kategori için: **`.help eglence`**
 
 API anahtarı gerekmez, tüm veriler ücretsiz ve açık servislerden gelir. Tek gereken şey Discord bot token'ı.
 
@@ -30,6 +30,7 @@ API anahtarı gerekmez, tüm veriler ücretsiz ve açık servislerden gelir. Tek
 | Değişken | Açıklama |
 |---|---|
 | `PREFIX` | Komut ön eki (varsayılan `.`) |
+| `COINGECKO_API_KEY` | **Önerilir.** Ücretsiz CoinGecko demo anahtarı (https://www.coingecko.com/en/api/pricing → Demo, kart gerekmez). Kripto komutları daha az sınıra takılır. Yoksa bot otomatik olarak CoinPaprika'ya geçer. |
 | `NASA_API_KEY` | `.nasa` için kendi anahtarın (varsayılan `DEMO_KEY`, https://api.nasa.gov) |
 
 ### Bilgisayarında çalıştırmak istersen
@@ -47,7 +48,8 @@ python bot.py
 |---|---|
 | ⭐ Genel | `.help` `.ping` `.botbilgi` `.davet` `.avatar` `.banner` `.kullanici` `.sunucu` |
 | 🎮 Roblox | `.roblox` (en çok oynanan 10 oyun, resimli) `.robloxoyun <isim>` `.robloxuser <kullanıcı>` |
-| 💰 Finans | `.kripto <coin>` `.kriptotop` `.trend` `.doviz [100 usd try]` `.altin` `.borsa <THYAO/AAPL>` |
+| 🪙 Kripto | `.kripto <coin>` (canlı grafik + 24S/7G/30G/1Y butonları) `.kriptotop` (seçmeli menü) `.trend` |
+| 💰 Finans | `.doviz [100 usd try]` `.altin` `.borsa <THYAO/AAPL>` |
 | 🧠 Bilgi | `.wiki` `.hava` `.saat` `.ulke` `.tdk` `.ingilizce` `.ceviri` `.deprem` `.namaz` `.tatil` `.haber` `.ip` `.github` `.paket/.npm/.pypi` `.nasa` `.iss` `.astronot` `.urban` `.sayi` |
 | 🎬 Film, Müzik & Oyun | `.film` `.dizi` `.anime` `.manga` `.muzik` `.sozler` `.steam` `.minecraft` `.pokemon` `.kitap` `.tarif` `.kokteyl` |
 | 🎉 Eğlence | `.zar` `.yazitura` `.8ball` `.sec` `.rastgele` `.ask` `.espri` `.saka` `.tavsiye` `.bilgi` `.quiz` `.kedi` `.kopek` `.tilki` `.meme` |

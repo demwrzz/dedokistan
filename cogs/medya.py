@@ -19,7 +19,7 @@ class Medya(commands.Cog, name="Film, Müzik & Oyun"):
     """Film, dizi, anime, müzik, oyun, kitap, yemek tarifi..."""
 
     emoji = "🎬"
-    sira = 5
+    sira = 6
 
     def __init__(self, bot):
         self.bot = bot

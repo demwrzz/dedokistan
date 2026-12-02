@@ -83,7 +83,7 @@ class Araclar(commands.Cog, name="Araçlar"):
     """Hesap makinesi, birim çevirici, QR, link kısaltma, şifre, anket, hatırlatıcı..."""
 
     emoji = "🛠️"
-    sira = 7
+    sira = 8
 
     def __init__(self, bot):
         self.bot = bot
