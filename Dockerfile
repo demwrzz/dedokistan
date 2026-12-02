@@ -6,7 +6,7 @@ ENV PYTHONUNBUFFERED=1 \
 
 # ffmpeg: müzik ve seslendirme için; deno: yt-dlp'nin YouTube çözümleyicisi için
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
+    && apt-get install -y --no-install-recommends ffmpeg libopus0 ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=denoland/deno:bin-2.1.4 /deno /usr/local/bin/deno
 

@@ -3,3 +3,4 @@ aiohttp>=3.9
 tzdata
 yt-dlp[default]>=2026.11
 gTTS>=2.5
+edge-tts>=7.0

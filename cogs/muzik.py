@@ -40,6 +40,74 @@ try:
     from gtts import gTTS
 except ImportError:  # pragma: no cover
     gTTS = None
+try:
+    import edge_tts
+except ImportError:  # pragma: no cover
+    edge_tts = None
+
+
+def opus_yukle() -> bool:
+    """Discord'a ses göndermek için libopus gerekir; bulunamazsa bot sessiz kalır."""
+    if discord.opus.is_loaded():
+        return True
+    for ad in ("libopus.so.0", "libopus.so", "opus", "libopus-0.dll", "/opt/homebrew/lib/libopus.dylib"):
+        try:
+            discord.opus.load_opus(ad)
+            log.info("Opus yüklendi: %s", ad)
+            return True
+        except OSError:
+            continue
+    try:
+        return discord.opus._load_default()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+OPUS_VAR = opus_yukle()
+if not OPUS_VAR:
+    log.error("libopus bulunamadı! Bot ses kanalında konuşamaz. (Dockerfile'da libopus0 kurulmalı)")
+
+# Dil → Microsoft Edge sesi (erkek, kadın)
+EDGE_SESLER = {
+    "tr": ("tr-TR-AhmetNeural", "tr-TR-EmelNeural"), "en": ("en-US-GuyNeural", "en-US-JennyNeural"),
+    "de": ("de-DE-ConradNeural", "de-DE-KatjaNeural"), "fr": ("fr-FR-HenriNeural", "fr-FR-DeniseNeural"),
+    "es": ("es-ES-AlvaroNeural", "es-ES-ElviraNeural"), "it": ("it-IT-DiegoNeural", "it-IT-ElsaNeural"),
+    "ru": ("ru-RU-DmitryNeural", "ru-RU-SvetlanaNeural"), "ar": ("ar-SA-HamedNeural", "ar-SA-ZariyahNeural"),
+    "ja": ("ja-JP-KeitaNeural", "ja-JP-NanamiNeural"), "ko": ("ko-KR-InJoonNeural", "ko-KR-SunHiNeural"),
+    "az": ("az-AZ-BabekNeural", "az-AZ-BanuNeural"), "pt": ("pt-BR-AntonioNeural", "pt-BR-FranciscaNeural"),
+    "nl": ("nl-NL-MaartenNeural", "nl-NL-ColetteNeural"),
+}
+
+
+async def tts_uret(metin: str, dil: str = "tr", kadin: bool = False) -> str:
+    """Metni mp3'e çevirir. Önce Microsoft Edge sesi, olmazsa Google TTS."""
+    fd, yol = tempfile.mkstemp(suffix=".mp3")
+    os.close(fd)
+    hatalar = []
+    if edge_tts is not None:
+        try:
+            ses = EDGE_SESLER.get(dil, EDGE_SESLER["tr"])[1 if kadin else 0]
+            await asyncio.wait_for(edge_tts.Communicate(metin, ses).save(yol), timeout=20)
+            if os.path.getsize(yol) > 500:
+                return yol
+            hatalar.append("edge-tts boş ses döndürdü")
+        except Exception as ex:  # noqa: BLE001
+            hatalar.append(f"edge-tts: {ex}")
+            log.warning("edge-tts başarısız: %s", ex)
+    if gTTS is not None:
+        try:
+            await asyncio.get_running_loop().run_in_executor(None, lambda: gTTS(metin, lang=dil).save(yol))
+            if os.path.getsize(yol) > 500:
+                return yol
+            hatalar.append("gTTS boş ses döndürdü")
+        except Exception as ex:  # noqa: BLE001
+            hatalar.append(f"gTTS: {ex}")
+            log.warning("gTTS başarısız: %s", ex)
+    try:
+        os.remove(yol)
+    except OSError:
+        pass
+    raise APIError("Ses oluşturulamadı. " + cut(" | ".join(hatalar) or "TTS paketi kurulu değil.", 300))
 
 _COOKIE_YOLU = None
 if os.getenv("YTDLP_COOKIES"):
@@ -184,6 +252,7 @@ class Oynatici:
         self.token = 0
         self.bosta_gorevi: asyncio.Task | None = None
         self.kilit = asyncio.Lock()
+        self.son_hata: str | None = None
 
     @property
     def vc(self) -> discord.VoiceClient | None:
@@ -195,8 +264,10 @@ class Oynatici:
         bit = self.duraklama or time.monotonic()
         return max(0.0, bit - self.baslama)
 
-    async def baglan(self) -> discord.VoiceClient:
-        kanal = await self.cog.kanal_kur(self.guild)
+    async def baglan(self, hedef: discord.VoiceChannel | None = None) -> discord.VoiceClient:
+        if not OPUS_VAR and not opus_yukle():
+            raise APIError("Ses kodlayıcı (libopus) sunucuda kurulu değil, bu yüzden konuşamıyorum. Railway'in **Dockerfile** ile build aldığından emin ol.")
+        kanal = hedef or await self.cog.kanal_kur(self.guild)
         if not kanal:
             raise APIError("Müzik kanalını bulamadım/açamadım. Bana **Kanalları Yönet** ve **Bağlan / Konuş** izni ver.")
         vc = self.vc
@@ -205,11 +276,17 @@ class Oynatici:
                 await vc.move_to(kanal)
             return vc
         try:
-            return await kanal.connect(self_deaf=True, timeout=20)
+            vc = await kanal.connect(self_deaf=True, timeout=30)
         except (asyncio.TimeoutError, discord.ClientException) as ex:
-            raise APIError(f"Ses kanalına bağlanamadım: {ex}") from None
+            raise APIError(f"Ses kanalına bağlanamadım: {ex or 'zaman aşımı'}") from None
         except RuntimeError as ex:
             raise APIError(f"Ses desteği eksik ({ex}). Sunucuya PyNaCl/davey kurulmalı.") from None
+        try:
+            if self.guild.me.voice and self.guild.me.voice.suppress:
+                await self.guild.me.edit(suppress=False)  # sahne kanalıysa konuşmacı yap
+        except discord.HTTPException:
+            pass
+        return vc
 
     def _bosta_iptal(self):
         if self.bosta_gorevi and not self.bosta_gorevi.done():
@@ -270,8 +347,9 @@ class Oynatici:
                     return
                 except Exception as ex:  # noqa: BLE001
                     log.warning("Çalınamadı %s: %s", p.baslik, ex)
+                    self.son_hata = f"{type(ex).__name__}: {ex}"
                     if self.metin:
-                        await self.metin.send(embed=discord.Embed(description=f"⚠️ **{cut(p.baslik, 80)}** çalınamadı, sıradakine geçiyorum.", color=RED))
+                        await self.metin.send(embed=discord.Embed(description=f"⚠️ **{cut(p.baslik, 80)}** çalınamadı: `{cut(self.son_hata, 200)}`", color=RED))
             await self._np_kapat()
             if self.metin:
                 await self.metin.send(embed=discord.Embed(description="✅ Kuyruk bitti. `.play` ile yeni şarkı ekleyebilirsin.", color=COLOR), delete_after=60)
@@ -298,6 +376,7 @@ class Oynatici:
         def bitti(err):
             if err:
                 log.warning("Oynatma hatası: %s", err)
+                self.son_hata = f"{type(err).__name__}: {err}"
             asyncio.run_coroutine_threadsafe(self._bitti(tok), loop)
 
         self._bosta_iptal()
@@ -369,10 +448,13 @@ class Oynatici:
                 pass
         self.cog.oynaticilar.pop(self.guild.id, None)
 
-    async def soyle(self, yol: str, isteyen):
+    async def soyle(self, yol: str, isteyen, hedef: discord.VoiceChannel | None = None):
         """Çalan şarkıyı kesip TTS'i söyler, sonra şarkıya kaldığı yerden devam eder."""
         tts = Parca(baslik="Seslendirme", isteyen=isteyen, kaynak="TTS", tts_yol=yol)
-        vc = await self.baglan()
+        vc = self.vc
+        if vc and vc.is_connected() and (vc.is_playing() or vc.is_paused()):
+            hedef = None  # müzik çalıyorsa kanal değiştirme, oradan söyle
+        vc = await self.baglan(hedef or (vc.channel if vc and vc.is_connected() else None))
         p = self.simdiki
         if p and (vc.is_playing() or vc.is_paused()):
             if p.tts:
@@ -387,7 +469,8 @@ class Oynatici:
             vc.stop()
             await self.sonraki(self.token)
         else:
-            await self.ekle([tts], basa=True)
+            self.kuyruk.appendleft(tts)
+            await self.sonraki()
 
     # ---------------------------- arayüz ------------------------------ #
     def np_embed(self) -> discord.Embed:
@@ -656,33 +739,88 @@ class Muzik(commands.Cog, name="Müzik"):
     @commands.command(name="soyle", aliases=["söyle", "tts", "konus", "konuş", "say-tts"], brief="Seste cümle söyle (.soyle merhaba)")
     @commands.cooldown(2, 8, commands.BucketType.user)
     async def soyle(self, ctx: commands.Context, *, cumle: commands.clean_content):
-        """Bot, yazdığın cümleyi **🎧 Spotify Takılmaca** kanalında sesli söyler.
+        """Bot, yazdığın cümleyi ses kanalında sesli söyler.
+        Sen bir ses kanalındaysan **senin kanalına** gelir; değilsen **🎧 Spotify Takılmaca**'da söyler.
         Şarkı çalıyorsa araya girer, sonra şarkıya kaldığı yerden devam eder.
-        Başka dil için başa dil kodu yaz: `.soyle en hello everyone`"""
-        if gTTS is None:
-            raise APIError("Seslendirme modülü kurulu değil (gTTS).")
-        dil = "tr"
-        parca = cumle.split(maxsplit=1)
-        if len(parca) == 2 and parca[0].lower() in DILLER:
-            dil, cumle = parca[0].lower(), parca[1]
+        Kadın sesi için: `.soyle kadın merhaba` • Başka dil: `.soyle en hello everyone`"""
+        dil, kadin = "tr", False
+        for _ in range(2):
+            parca = cumle.split(maxsplit=1)
+            if len(parca) == 2 and parca[0].lower() in DILLER:
+                dil, cumle = parca[0].lower(), parca[1]
+            elif len(parca) == 2 and parca[0].lower() in ("kadın", "kadin", "kiz", "kız", "female"):
+                kadin, cumle = True, parca[1]
+            elif len(parca) == 2 and parca[0].lower() in ("erkek", "male"):
+                cumle = parca[1]
         cumle = discord.utils.remove_markdown(cumle)
         cumle = re.sub(r"<a?:(\w+):\d+>", r"\1", cumle)[:300]
         if not cumle.strip():
             raise APIError("Söyleyecek bir şey yazmadın.")
 
-        def uret() -> str:
-            fd, yol = tempfile.mkstemp(suffix=".mp3")
-            os.close(fd)
-            gTTS(cumle, lang=dil).save(yol)
-            return yol
-
         o = self.oynatici(ctx)
+        hedef = ctx.author.voice.channel if isinstance(ctx.author, discord.Member) and ctx.author.voice else None
+        if hedef and not hedef.permissions_for(ctx.guild.me).connect:
+            hedef = None
+        await ctx.message.add_reaction("⏳")
         try:
-            yol = await asyncio.get_running_loop().run_in_executor(None, uret)
-        except Exception as ex:  # noqa: BLE001
-            raise APIError(f"Ses oluşturulamadı: {cut(str(ex), 200)}") from None
-        await o.soyle(yol, ctx.author)
-        await ctx.message.add_reaction("🗣️")
+            yol = await tts_uret(cumle, dil, kadin)
+            await o.soyle(yol, ctx.author, hedef)
+        except APIError:
+            try:
+                await ctx.message.remove_reaction("⏳", ctx.guild.me)
+            except discord.HTTPException:
+                pass
+            raise
+        try:
+            await ctx.message.remove_reaction("⏳", ctx.guild.me)
+        except discord.HTTPException:
+            pass
+
+        # Gerçekten çalıyor mu kontrol et
+        await asyncio.sleep(1.5)
+        vc = o.vc
+        if vc and vc.is_connected() and (vc.is_playing() or o.kuyruk):
+            await ctx.message.add_reaction("🗣️")
+            uye_kanalda = isinstance(ctx.author, discord.Member) and ctx.author.voice and ctx.author.voice.channel == vc.channel
+            if not uye_kanalda:
+                await ctx.reply(f"🗣️ {vc.channel.mention} kanalında söylüyorum, duymak için oraya gel!", mention_author=False, delete_after=20)
+        else:
+            sebep = o.son_hata or "ses kanalına bağlanılamadı"
+            await ctx.reply(embed=discord.Embed(description=f"❌ Konuşamadım: `{cut(sebep, 300)}`\nSorunu görmek için `.sestest` yaz.", color=RED), mention_author=False)
+
+    @commands.command(name="sestest", aliases=["sesdurum", "voicetest"], brief="Ses sistemini test et")
+    async def sestest(self, ctx: commands.Context):
+        """Botun konuşabilmesi için gereken her şeyi kontrol eder ve sorunu söyler."""
+        import importlib.util as iu
+
+        satir = []
+        ok = lambda b: "✅" if b else "❌"  # noqa: E731
+        ff = shutil.which("ffmpeg")
+        satir.append(f"{ok(ff)} **ffmpeg**: `{ff or 'bulunamadı'}`")
+        satir.append(f"{ok(opus_yukle())} **libopus** (ses kodlayıcı)")
+        satir.append(f"{ok(iu.find_spec('nacl'))} **PyNaCl**")
+        satir.append(f"{ok(iu.find_spec('davey'))} **davey** (Discord ses şifrelemesi)")
+        satir.append(f"{ok(edge_tts)} **edge-tts** • {ok(gTTS)} **gTTS**")
+        izin = None
+        hedef = await self.kanal_kur(ctx.guild)
+        if hedef:
+            pm = hedef.permissions_for(ctx.guild.me)
+            izin = pm.connect and pm.speak
+            satir.append(f"{ok(izin)} {hedef.mention} için **Bağlan/Konuş** izni")
+        else:
+            satir.append("❌ Müzik kanalı yok / açılamadı (Kanalları Yönet izni gerekli)")
+        try:
+            yol = await tts_uret("Ses testi, bir iki üç.", "tr")
+            satir.append(f"✅ **Seslendirme üretildi** ({os.path.getsize(yol) // 1024} KB)")
+            os.remove(yol)
+        except APIError as ex:
+            satir.append(f"❌ **Seslendirme**: {cut(str(ex), 200)}")
+        o = self.oynaticilar.get(ctx.guild.id)
+        vc = ctx.guild.voice_client
+        satir.append(f"{ok(vc and vc.is_connected())} **Ses bağlantısı**: " + (f"{vc.channel.mention}" if vc and vc.is_connected() else "bağlı değil"))
+        if o and o.son_hata:
+            satir.append(f"⚠️ **Son hata**: `{cut(o.son_hata, 200)}`")
+        await ctx.send(embed=discord.Embed(title="🔧 Ses sistemi testi", description="\n".join(satir), color=COLOR))
 
     @commands.command(name="skip", aliases=["gec", "geç", "s", "atla", "next"], brief="Şarkıyı geç")
     async def skip(self, ctx: commands.Context):
