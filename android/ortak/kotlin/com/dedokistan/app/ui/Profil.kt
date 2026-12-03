@@ -149,6 +149,9 @@ fun ProfilEkrani(ben: Kullanici, guncelle: (Kullanici) -> Unit, cikis: () -> Uni
                 enabled = !bakiyor, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
             ) { Text(if (bakiyor) "Kontrol ediliyor…" else "🔄 Güncellemeleri denetle") }
             denetim?.let { Text(it, Modifier.padding(top = 6.dp), color = Soluk, fontSize = 13.sp) }
+            var yenilikler by remember { mutableStateOf(false) }
+            if (yenilikler) YeniliklerDiyalogu { yenilikler = false }
+            OutlinedButton({ yenilikler = true }, Modifier.fillMaxWidth().padding(top = 6.dp), shape = RoundedCornerShape(14.dp)) { Text("📝 Yenilikler (update log)") }
         }
         Spacer(Modifier.height(16.dp))
         OutlinedButton(

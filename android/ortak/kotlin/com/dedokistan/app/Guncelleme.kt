@@ -20,6 +20,14 @@ object Guncelleme {
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
 
+    /** Herhangi bir JSON dosyasını indirir (örn. degisiklikler.json). */
+    suspend fun json(url: String): JSONObject = withContext(Dispatchers.IO) {
+        http.newCall(Request.Builder().url("$url?t=${System.currentTimeMillis()}").build()).execute().use { r ->
+            if (!r.isSuccessful) throw com.dedokistan.app.ApiHata("Liste alınamadı (${r.code})")
+            JSONObject(r.body!!.string())
+        }
+    }
+
     /** Yeni sürüm varsa döndürür, yoksa null. */
     suspend fun kontrol(): YeniSurum? = withContext(Dispatchers.IO) {
         val istek = Request.Builder().url("$DEPO/surum.json?t=${System.currentTimeMillis()}").build()

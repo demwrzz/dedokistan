@@ -46,9 +46,36 @@ YEDEK_KANAL = "dedokistan-yedek"
 YEDEK_DOSYA = "dedokistan-db.gz"
 YEDEK_SUNUCU = os.getenv("YEDEK_SUNUCU_ID", "")
 APK_LINK = "https://github.com/demwrzz/dedokistan/releases/tag/latest"
+GITHUB_SURUM = "https://github.com/demwrzz/dedokistan/releases/download/latest"
 KULLANICI_RE = re.compile(r"^[A-Za-z0-9_.çğıöşüÇĞİÖŞÜ]{3,20}$")
 AVATARLAR = ["😎", "🦊", "🐱", "🐼", "🐸", "🦁", "🐺", "👾", "🤖", "🎮", "🔥", "⚡", "🍕", "👑", "💎", "🚀"]
 TZ = ZoneInfo("Europe/Istanbul")
+
+BAYRAK = {"USD": "us", "EUR": "eu", "GBP": "gb", "CHF": "ch", "JPY": "jp", "SAR": "sa", "AZN": "az", "RUB": "ru"}
+
+
+def hava_ikon(kod: int, gunduz: bool = True) -> str:
+    """WMO hava kodunu OpenWeather'ın hava durumu ikonuna çevirir."""
+    if kod == 0:
+        k = "01"
+    elif kod == 1:
+        k = "02"
+    elif kod == 2:
+        k = "03"
+    elif kod == 3:
+        k = "04"
+    elif kod in (45, 48):
+        k = "50"
+    elif kod in (61, 63, 65, 66, 67):
+        k = "10"
+    elif kod in (71, 73, 75, 77, 85, 86):
+        k = "13"
+    elif kod >= 95:
+        k = "11"
+    else:
+        k = "09"
+    return f"https://openweathermap.org/img/wn/{k}{'d' if gunduz else 'n'}@4x.png"
+
 
 WMO = {
     0: ("Açık", "☀️"), 1: ("Az bulutlu", "🌤️"), 2: ("Parçalı bulutlu", "⛅"), 3: ("Kapalı", "☁️"),
@@ -203,6 +230,7 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         r.add_get("/api/deprem", self.deprem)
         r.add_get("/api/haber", self.haber)
         r.add_get("/api/roblox/top", self.roblox_top)
+        r.add_get("/api/roblox/kullanici", self.roblox_kullanici)
         r.add_get("/api/valorant", self.valorant)
         self.runner = web.AppRunner(app, access_log=None)
         await self.runner.setup()
@@ -631,6 +659,26 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         v.add_item(discord.ui.Button(label="Bilgisayar (Windows)", emoji="💻", url="https://github.com/demwrzz/dedokistan/releases/download/latest/Dedokistan-Kurulum.exe"))
         await ctx.send(embed=e, view=v)
 
+    @commands.command(name="yenilikler", aliases=["guncellemeler", "changelog", "updatelog", "neyeni"], brief="Bota ve uygulamaya gelen son yenilikler")
+    async def yenilikler(self, ctx: commands.Context):
+        try:
+            d = await self.bot.get(f"{GITHUB_SURUM}/degisiklikler.json", cache=600)
+        except APIError:
+            d = None
+        liste = (d or {}).get("degisiklikler") if isinstance(d, dict) else None
+        if not liste:
+            return await ctx.send("📝 Yenilik listesi şu an alınamadı, biraz sonra tekrar dene.")
+        e = discord.Embed(title="📝 Dedokistan — Yenilikler", color=0x8E54FF, url=APK_LINK)
+        for g in liste[:8]:
+            maddeler = "\n".join(f"• {m}" for m in g.get("maddeler", [])[:5])
+            e.add_field(
+                name=f"{g.get('baslik', '')[:240]}",
+                value=(f"-# {g.get('tarih', '')}\n" + maddeler)[:1024] or "—",
+                inline=False,
+            )
+        e.set_footer(text=f"Uygulama sürümü {d.get('surum', '?')} • Telefon/PC: .uygulama")
+        await ctx.send(embed=e)
+
     # ------------------------------ veriler ----------------------------- #
     async def kripto_top(self, request):
         self._giris_sart(request)
@@ -660,7 +708,7 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         d = await self.bot.get("https://open.er-api.com/v6/latest/TRY", cache=600)
         r = d.get("rates") or {}
         kurlar = [
-            {"kod": k, "ad": ad, "bayrak": b, "tl": 1 / r[k]}
+            {"kod": k, "ad": ad, "bayrak": b, "tl": 1 / r[k], "bayrak_url": f"https://flagcdn.com/w80/{BAYRAK.get(k, k[:2].lower())}.png"}
             for k, ad, b in (("USD", "Dolar", "🇺🇸"), ("EUR", "Euro", "🇪🇺"), ("GBP", "Sterlin", "🇬🇧"),
                              ("CHF", "Frank", "🇨🇭"), ("JPY", "Yen", "🇯🇵"), ("SAR", "Riyal", "🇸🇦"),
                              ("AZN", "Manat", "🇦🇿"), ("RUB", "Ruble", "🇷🇺"))
@@ -692,7 +740,7 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
             "https://api.open-meteo.com/v1/forecast",
             params={
                 "latitude": k["latitude"], "longitude": k["longitude"],
-                "current": "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m",
+                "current": "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,is_day",
                 "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
                 "timezone": "auto", "forecast_days": 5,
             },
@@ -702,13 +750,14 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         gunler = []
         for i, t in enumerate(dl["time"]):
             ad, ikon = WMO.get(dl["weather_code"][i], ("?", "❔"))
-            gunler.append({"tarih": t, "durum": ad, "ikon": ikon, "min": dl["temperature_2m_min"][i],
+            gunler.append({"tarih": t, "durum": ad, "ikon": ikon, "ikon_url": hava_ikon(dl["weather_code"][i]), "min": dl["temperature_2m_min"][i],
                            "max": dl["temperature_2m_max"][i], "yagis": dl["precipitation_probability_max"][i] or 0})
         ad, ikon = WMO.get(c["weather_code"], ("?", "❔"))
         return web.json_response({
             "yer": ", ".join(x for x in (k.get("name"), k.get("admin1"), k.get("country")) if x),
             "sicaklik": c["temperature_2m"], "hissedilen": c["apparent_temperature"], "nem": c["relative_humidity_2m"],
             "ruzgar": c["wind_speed_10m"], "durum": ad, "ikon": ikon, "gunler": gunler,
+            "ikon_url": hava_ikon(c["weather_code"], bool(c.get("is_day", 1))),
         })
 
     async def deprem(self, request):
@@ -756,10 +805,24 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         out = []
         for it in root.findall(".//item")[:25]:
             baslik, kaynak = it.findtext("title") or "", it.findtext("source") or ""
+            kaynak_url = (it.find("source").get("url") if it.find("source") is not None else "") or ""
+            alan = re.sub(r"^https?://", "", kaynak_url).split("/")[0]
             if kaynak and baslik.endswith(f" - {kaynak}"):
                 baslik = baslik[: -len(kaynak) - 3]
-            out.append({"baslik": baslik, "link": it.findtext("link") or "", "kaynak": kaynak, "tarih": it.findtext("pubDate") or ""})
+            out.append({"baslik": baslik, "link": it.findtext("link") or "", "kaynak": kaynak, "tarih": it.findtext("pubDate") or "",
+                        "logo": f"https://www.google.com/s2/favicons?domain={alan}&sz=64" if alan else None})
         return web.json_response({"haberler": out})
+
+    async def roblox_kullanici(self, request):
+        self._giris_sart(request)
+        q = request.query.get("q", "").strip().lstrip("@")
+        if len(q) < 3:
+            return hata("En az 3 harf yaz.")
+        cog = self._cog("Roblox")
+        tam, benzer = await asyncio.gather(cog.kullanici_veri(q), cog.kullanici_ara(q))
+        if tam:
+            benzer = [x for x in benzer if x["id"] != tam["id"]]
+        return web.json_response({"kullanici": tam, "sonuclar": benzer})
 
     async def roblox_top(self, request):
         self._giris_sart(request)

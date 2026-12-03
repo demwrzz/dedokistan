@@ -77,7 +77,7 @@ fun AnaSayfa(ben: Kullanici, git: (KesfetOgesi) -> Unit, sohbet: () -> Unit) {
                         Modifier.width(96.dp).clip(RoundedCornerShape(20.dp)).background(o.renk.copy(alpha = .22f)).clickable { git(o) }.padding(vertical = 16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(o.emoji, fontSize = 30.sp)
+                        KesfetIkon(o, 36.dp)
                         Spacer(Modifier.height(6.dp))
                         Text(o.ad, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     }
@@ -142,8 +142,12 @@ fun MiniPiyasa(tikla: () -> Unit) {
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Yuzey.copy(alpha = .85f)).clickable(onClick = tikla).padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(c.optString("symbol"), fontWeight = FontWeight.Black, modifier = Modifier.width(64.dp))
-                    Text(c.optString("name"), color = Soluk, modifier = Modifier.weight(1f), maxLines = 1)
+                    ResimVeyaEmoji(c.optString("image"), "🪙", Modifier.size(32.dp).clip(androidx.compose.foundation.shape.CircleShape))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(c.optString("name"), fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(c.optString("symbol"), color = Soluk, fontSize = 12.sp)
+                    }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(para(c.optDouble("usd")), fontWeight = FontWeight.Bold)
                         Text(yuzde(c.optDouble("ch").takeIf { !it.isNaN() }), color = yuzdeRenk(c.optDouble("ch").takeIf { !it.isNaN() }), fontSize = 12.sp)

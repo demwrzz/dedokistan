@@ -47,14 +47,20 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-enum class KesfetOgesi(val ad: String, val emoji: String, val renk: Color, val aciklama: String) {
-    Kripto("Kripto", "🪙", Sari, "Canlı fiyatlar ve grafikler"),
-    Doviz("Döviz", "💵", Yesil, "Dolar, euro, altın"),
-    Hava("Hava", "🌤️", Mavi, "5 günlük tahmin"),
+enum class KesfetOgesi(
+    val ad: String, val emoji: String, val renk: Color, val aciklama: String,
+    val resim: String? = null, val logoAd: String? = null,
+) {
+    Kripto("Kripto", "🪙", Sari, "Canlı fiyatlar ve grafikler", "https://assets.coingecko.com/coins/images/1/large/bitcoin.png"),
+    Doviz("Döviz", "💵", Yesil, "Dolar, euro, altın", "https://flagcdn.com/w160/us.png"),
+    Hava("Hava", "🌤️", Mavi, "5 günlük tahmin", "https://openweathermap.org/img/wn/02d@4x.png"),
     Deprem("Deprem", "🌍", Kirmizi, "Son depremler"),
-    Haber("Haber", "📰", Color(0xFFB0BEC5), "Gündem"),
-    Roblox("Roblox", "🎮", Color(0xFF00B06F), "En popüler oyunlar"),
-    Valorant("Valorant", "🔫", Color(0xFFFF4655), "Skin fiyatları"),
+    Haber("Haber", "📰", Color(0xFFB0BEC5), "Gündem", "https://www.google.com/s2/favicons?domain=news.google.com&sz=128"),
+    Roblox("Roblox", "🎮", Color(0xFF00B06F), "Popüler oyunlar, kullanıcı ara", logoAd = "roblox"),
+    Valorant("Valorant", "🔫", Color(0xFFFF4655), "Skin fiyatları ve videolar", logoAd = "valorant");
+
+    val logo: androidx.compose.ui.graphics.vector.ImageVector?
+        get() = when (logoAd) { "roblox" -> RobloxLogo; "valorant" -> ValorantLogo; else -> null }
 }
 
 @Composable
@@ -71,7 +77,9 @@ fun KesfetEkrani(detay: KesfetOgesi?, sec: (KesfetOgesi?) -> Unit) {
         else Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton({ sec(null) }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Geri") }
-                Text("${d.emoji} ${d.ad}", fontSize = 24.sp, fontWeight = FontWeight.Black)
+                KesfetIkon(d, 30.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(d.ad, fontSize = 24.sp, fontWeight = FontWeight.Black)
             }
             when (d) {
                 KesfetOgesi.Kripto -> KriptoEkrani()
@@ -102,7 +110,7 @@ private fun KesfetIzgara(sec: (KesfetOgesi) -> Unit) {
                         .clickable { sec(o) }.padding(16.dp),
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(o.emoji, fontSize = 36.sp)
+                    KesfetIkon(o, 44.dp)
                     Column {
                         Text(o.ad, fontWeight = FontWeight.Black, fontSize = 18.sp)
                         Text(o.aciklama, color = Soluk, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -149,10 +157,12 @@ fun KriptoEkrani() {
                 LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(liste) { c ->
                         Satir(onClick = { secili = c.str("symbol").lowercase() }) {
-                            Text("#${c.optInt("rank")}", color = Soluk, modifier = Modifier.width(40.dp))
+                            Text("${c.optInt("rank")}", color = Soluk, fontSize = 12.sp, modifier = Modifier.width(22.dp))
+                            ResimVeyaEmoji(c.str("image"), "🪙", Modifier.size(36.dp).clip(CircleShape))
+                            Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(c.str("symbol"), fontWeight = FontWeight.Black)
-                                Text(c.str("name"), color = Soluk, fontSize = 12.sp, maxLines = 1)
+                                Text(c.str("name"), fontWeight = FontWeight.Black, maxLines = 1)
+                                Text(c.str("symbol"), color = Soluk, fontSize = 12.sp, maxLines = 1)
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(para(c.dbl("usd")), fontWeight = FontWeight.Bold)
@@ -264,7 +274,8 @@ fun DovizEkrani() {
             }
             items(r.getJSONArray("kurlar").harita { it }) { k ->
                 Satir {
-                    Text(k.str("bayrak"), fontSize = 28.sp); Spacer(Modifier.width(12.dp))
+                    ResimVeyaEmoji(k.str("bayrak_url"), k.str("bayrak"), Modifier.width(42.dp).height(30.dp).clip(RoundedCornerShape(6.dp)), 26, ContentScale.Crop)
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) { Text(k.str("kod"), fontWeight = FontWeight.Black); Text(k.str("ad"), color = Soluk, fontSize = 12.sp) }
                     Text(para(k.dbl("tl"), "₺"), fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 }
@@ -288,7 +299,7 @@ fun HavaEkrani() {
                     Kart(Modifier.fillMaxWidth(), renk = Mavi.copy(alpha = .2f)) {
                         Text(h.str("yer"), color = Soluk)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(h.str("ikon"), fontSize = 64.sp, modifier = Modifier.offset(y = y.dp))
+                            ResimVeyaEmoji(h.str("ikon_url"), h.str("ikon"), Modifier.size(100.dp).offset(y = y.dp), 64)
                             Spacer(Modifier.width(12.dp))
                             Column {
                                 Text("${h.optDouble("sicaklik").toInt()}°", fontSize = 52.sp, fontWeight = FontWeight.Black)
@@ -302,7 +313,7 @@ fun HavaEkrani() {
                     val tarih = try { SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(g.str("tarih")) } catch (_: Exception) { null }
                     Satir {
                         Text(tarih?.let { SimpleDateFormat("EEEE", Locale("tr")).format(it) } ?: g.str("tarih"), modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                        Text(g.str("ikon"), fontSize = 22.sp); Spacer(Modifier.width(8.dp))
+                        ResimVeyaEmoji(g.str("ikon_url"), g.str("ikon"), Modifier.size(40.dp), 22); Spacer(Modifier.width(4.dp))
                         Text("💧%${g.optInt("yagis")}", color = Mavi, fontSize = 12.sp, modifier = Modifier.width(56.dp))
                         Text("${g.optDouble("min").toInt()}° / ${g.optDouble("max").toInt()}°", fontWeight = FontWeight.Bold)
                     }
@@ -352,7 +363,11 @@ fun HaberEkrani() {
                     Satir(onClick = { runCatching { uri.openUri(h.str("link")) } }) {
                         Column {
                             Text(h.str("baslik"), fontWeight = FontWeight.SemiBold)
-                            Text(h.str("kaynak"), color = Mavi, fontSize = 12.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                                ResimVeyaEmoji(h.str("logo"), "📰", Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)), 12)
+                                Spacer(Modifier.width(6.dp))
+                                Text(h.str("kaynak"), color = Mavi, fontSize = 12.sp)
+                            }
                         }
                     }
                 }
@@ -364,6 +379,88 @@ fun HaberEkrani() {
 // ================================= ROBLOX ================================= //
 @Composable
 fun RobloxEkrani() {
+    var sekme by remember { mutableIntStateOf(0) }
+    Column {
+        TabRow(sekme, containerColor = Color.Transparent, contentColor = Color.White, modifier = Modifier.padding(horizontal = 16.dp)) {
+            listOf("🔥 Popüler oyunlar", "🔎 Kullanıcı ara").forEachIndexed { i, t ->
+                Tab(sekme == i, { sekme = i }, text = { Text(t, fontWeight = FontWeight.Bold) })
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (sekme == 0) RobloxPopuler() else RobloxKullaniciAra()
+    }
+}
+
+@Composable
+private fun RobloxKullaniciAra() {
+    var sorgu by remember { mutableStateOf<String?>(null) }
+    val uri = LocalUriHandler.current
+    Column {
+        key(sorgu) { AramaKutusu(sorgu ?: "", "Roblox kullanıcı adı yaz…") { sorgu = it } }
+        val q = sorgu
+        if (q == null) {
+            Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                androidx.compose.foundation.Image(RobloxLogo, null, Modifier.size(72.dp))
+                Spacer(Modifier.height(12.dp))
+                Text("Bir kullanıcı adı yaz; profilini, avatarını ve takipçilerini göstereyim.", color = Soluk)
+            }
+            return@Column
+        }
+        val (d, tekrar) = rememberYukleyici(q) { Api.get("/api/roblox/kullanici?q=${Api.q(q)}") }
+        DurumGoster(d, tekrar) { r ->
+            val k = r.optJSONObject("kullanici")
+            val benzer = r.optJSONArray("sonuclar")?.harita { it }.orEmpty()
+            LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (k != null) item {
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                            .background(Brush.verticalGradient(listOf(Color(0xFF00B06F).copy(alpha = .35f), Yuzey.copy(alpha = .95f)))).padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        ResimVeyaEmoji(k.str("avatar"), "🧍", Modifier.size(200.dp), 80)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(k.str("gorunen"), fontWeight = FontWeight.Black, fontSize = 22.sp)
+                            if (k.optBoolean("dogrulanmis")) Text(" ✔️", color = Mavi)
+                        }
+                        Text("@${k.str("ad")} • ID ${k.optLong("id")}", color = Soluk, fontSize = 13.sp)
+                        if (k.optBoolean("banli")) Text("🚫 Bu hesap banlı", color = Kirmizi, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(12.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            listOf("Arkadaş" to "arkadas", "Takipçi" to "takipci", "Takip" to "takip").forEach { (ad, a) ->
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(if (k.isNull(a)) "—" else kisa(k.optDouble(a)), fontWeight = FontWeight.Black, fontSize = 20.sp)
+                                    Text(ad, color = Soluk, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text("📅 Katılım: ${k.str("katilim")}", color = Soluk, fontSize = 13.sp)
+                        if (k.str("aciklama").isNotBlank()) Text(k.str("aciklama"), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp), maxLines = 6)
+                        Spacer(Modifier.height(12.dp))
+                        Button({ runCatching { uri.openUri(k.str("link")) } }, shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00B06F))) { Text("Roblox'ta profili aç", fontWeight = FontWeight.Bold) }
+                    }
+                }
+                if (k == null && benzer.isEmpty()) item { Text("Kullanıcı bulunamadı. 🤷", color = Soluk, modifier = Modifier.padding(16.dp)) }
+                if (benzer.isNotEmpty()) item { Text(if (k == null) "Bunu mu demek istedin?" else "Benzer kullanıcılar", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp)) }
+                items(benzer) { b ->
+                    Satir(onClick = { sorgu = b.str("ad") }) {
+                        ResimVeyaEmoji(b.str("kafa"), "🧍", Modifier.size(44.dp).clip(CircleShape).background(Yuzey2), 22)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(b.str("gorunen") + if (b.optBoolean("dogrulanmis")) " ✔️" else "", fontWeight = FontWeight.Bold)
+                            Text("@${b.str("ad")}", color = Soluk, fontSize = 12.sp)
+                        }
+                        Text("›", fontSize = 22.sp, color = Soluk)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RobloxPopuler() {
     val (d, tekrar) = rememberYukleyici { Api.get("/api/roblox/top").getJSONArray("oyunlar").harita { it } }
     val uri = LocalUriHandler.current
     DurumGoster(d, tekrar, iskelet = { YukleniyorListe(4, 180) }) { liste ->

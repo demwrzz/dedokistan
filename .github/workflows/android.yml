@@ -61,6 +61,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true
@@ -75,8 +77,21 @@ jobs:
                 --arg apk "$D/Dedokistan.apk" --arg exe "$D/Dedokistan-Kurulum.exe" \
                 '{kod: $kod, ad: $ad, notlar: $notlar, apk: $apk, exe: $exe}' > surum.json
           cat surum.json
+          # Uygulamadaki "Yenilikler" ekranı ve Discord'daki .yenilikler için değişiklik listesi
+          git log -40 --no-merges --format='%x1e%cs%x1f%s%x1f%b' | python3 -c '
+          import sys, json
+          out = []
+          for kayit in sys.stdin.read().split("\x1e"):
+              if not kayit.strip():
+                  continue
+              tarih, baslik, govde = (kayit.split("\x1f") + ["", ""])[:3]
+              maddeler = [l.strip()[2:] for l in govde.splitlines() if l.strip().startswith("- ")]
+              out.append({"tarih": tarih.strip(), "baslik": baslik.strip(), "maddeler": maddeler})
+          json.dump({"surum": "1.0.${{ github.run_number }}", "degisiklikler": out}, open("degisiklikler.json", "w"), ensure_ascii=False, indent=1)
+          '
+          head -c 600 degisiklikler.json
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest Dedokistan.apk Dedokistan-Kurulum.exe surum.json \
+          gh release create latest Dedokistan.apk Dedokistan-Kurulum.exe surum.json degisiklikler.json \
             --title "📱💻 Dedokistan (son sürüm)" \
             --notes "**Telefon:** Dedokistan.apk'yı indirip kur. **Bilgisayar (Windows):** Dedokistan-Kurulum.exe'yi indirip çalıştır. Derleme: #${{ github.run_number }} • ${{ github.sha }}" \
             --target "${{ github.sha }}"

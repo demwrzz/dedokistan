@@ -82,6 +82,9 @@ fun AnaIskelet(ben: Kullanici, benGuncelle: (Kullanici) -> Unit, cikis: () -> Un
     var sekme by rememberSaveable { mutableStateOf(Sekme.Ana) }
     var detay by remember { mutableStateOf<KesfetOgesi?>(null) }
 
+    // Güncellemeden sonra yenilikleri göster
+    YeniliklerKancasi()
+
     // Bildirime dokunulunca sohbet sekmesine geç
     LaunchedEffect(Gezinti.istenenSekme) {
         if (Gezinti.istenenSekme == "sohbet") { sekme = Sekme.Sohbet; detay = null }

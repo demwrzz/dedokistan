@@ -314,14 +314,14 @@ class Kripto(commands.Cog, name="Kripto"):
                 {"vs_currency": "usd", "order": "market_cap_desc", "per_page": 10, "page": 1, "price_change_percentage": "24h"},
             )
             return [
-                {"rank": c["market_cap_rank"], "name": c["name"], "symbol": c["symbol"].upper(), "usd": c["current_price"], "ch": c.get("price_change_percentage_24h"), "mcap": c.get("market_cap")}
+                {"rank": c["market_cap_rank"], "name": c["name"], "symbol": c["symbol"].upper(), "usd": c["current_price"], "ch": c.get("price_change_percentage_24h"), "mcap": c.get("market_cap"), "image": c.get("image")}
                 for c in d
             ]
         except APIError:
             d = await self.bot.get(f"{PP}/tickers", params={"limit": 10}, cache=60)
             d = sorted(d, key=lambda c: c.get("rank") or 10**9)[:10]
             return [
-                {"rank": c["rank"], "name": c["name"], "symbol": c["symbol"], "usd": c["quotes"]["USD"]["price"], "ch": c["quotes"]["USD"].get("percent_change_24h"), "mcap": c["quotes"]["USD"].get("market_cap")}
+                {"rank": c["rank"], "name": c["name"], "symbol": c["symbol"], "usd": c["quotes"]["USD"]["price"], "ch": c["quotes"]["USD"].get("percent_change_24h"), "mcap": c["quotes"]["USD"].get("market_cap"), "image": f"https://static.coinpaprika.com/coin/{c['id']}/logo.png"}
                 for c in d
             ]
 

@@ -85,9 +85,9 @@ python bot.py
 
 | Kategori | Komutlar |
 |---|---|
-| 📱 Uygulama | `.uygulama` (APK linki, online sayısı) |
+| 📱 Uygulama | `.uygulama` (telefon + PC indirme linki) `.yenilikler` (update log) |
 | ⭐ Genel | `.help` `.ping` `.botbilgi` `.davet` `.avatar` `.banner` `.kullanici` `.sunucu` |
-| 🎮 Roblox | `.roblox` (en çok oynanan 10 oyun, resimli) `.robloxoyun <isim>` `.robloxuser <kullanıcı>` |
+| 🎮 Roblox | `.roblox` (en çok oynanan 10 oyun, resimli) `.robloxoyun <isim>` `.robloxuser <kullanıcı>` (bulamazsa benzerlerini önerir) |
 | 🎧 Müzik | `.play <şarkı/link>` `.soyle [kadın] <cümle>` `.sestest` `.skip` `.pause` `.durdur` `.kuyruk` `.np` `.ses` `.tekrar` `.karistir` `.cikar` — bot **🎧 Spotify Takılmaca** ses kanalında çalar |
 | 🔫 Valorant | `.check <skin adı>` (VP fiyatı, seviye, resim, varyantlar, 🎬 oyun içi videolar — sadece `valorant-skin` kanalında) `.skinkanal` |
 | 🎄 Yılbaşı | En üstte otomatik geri sayım kanalı, 1 Ocak 00:00'da @everyone kutlama • `.yilbasi` `.yilbasikur` |

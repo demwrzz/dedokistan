@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import time
 import uuid
 
@@ -206,37 +207,73 @@ class Roblox(commands.Cog, name="Roblox"):
             e = await self.oyun_karti(uid)
         await ctx.send(embed=e)
 
+    async def kullanici_veri(self, kullanici_adi: str) -> dict | None:
+        """Tam kullanıcı adıyla profil; yoksa None."""
+        d = await self.bot.post(
+            "https://users.roblox.com/v1/usernames/users",
+            json={"usernames": [kullanici_adi], "excludeBannedUsers": False},
+        )
+        if not d.get("data"):
+            return None
+        uid = d["data"][0]["id"]
+        u = await self.bot.get(f"https://users.roblox.com/v1/users/{uid}", cache=300)
+
+        async def say(url):
+            try:
+                return (await self.bot.get(url, cache=300)).get("count")
+            except APIError:
+                return None
+
+        arkadas, takipci, takip = await asyncio.gather(
+            say(f"https://friends.roblox.com/v1/users/{uid}/friends/count"),
+            say(f"https://friends.roblox.com/v1/users/{uid}/followers/count"),
+            say(f"https://friends.roblox.com/v1/users/{uid}/followings/count"),
+        )
+        avatar = (await self.avatarlar([uid], "avatar", "420x420")).get(uid)
+        kafa = (await self.avatarlar([uid])).get(uid)
+        return {
+            "id": uid, "ad": u.get("name"), "gorunen": u.get("displayName"), "aciklama": u.get("description") or "",
+            "katilim": (u.get("created") or "")[:10], "banli": bool(u.get("isBanned")), "dogrulanmis": bool(u.get("hasVerifiedBadge")),
+            "arkadas": arkadas, "takipci": takipci, "takip": takip, "avatar": avatar, "kafa": kafa,
+            "link": f"https://www.roblox.com/users/{uid}/profile",
+        }
+
+    async def avatarlar(self, ids: list[int], tur: str = "avatar-headshot", boyut: str = "150x150") -> dict[int, str]:
+        if not ids:
+            return {}
+        try:
+            a = await self.bot.get(
+                f"https://thumbnails.roblox.com/v1/users/{tur}",
+                params={"userIds": ",".join(map(str, ids)), "size": boyut, "format": "Png", "isCircular": "false"}, cache=600,
+            )
+            return {x["targetId"]: x.get("imageUrl") for x in a.get("data") or [] if x.get("imageUrl")}
+        except APIError:
+            return {}
+
+    async def kullanici_ara(self, sorgu: str) -> list[dict]:
+        """Kullanıcı adına benzeyenleri arar (en fazla 10)."""
+        try:
+            d = await self.bot.get("https://users.roblox.com/v1/users/search", params={"keyword": sorgu, "limit": 10}, cache=300)
+        except APIError:
+            return []
+        liste = d.get("data") or []
+        kafalar = await self.avatarlar([x["id"] for x in liste])
+        return [{"id": x["id"], "ad": x.get("name"), "gorunen": x.get("displayName"), "dogrulanmis": bool(x.get("hasVerifiedBadge")),
+                 "kafa": kafalar.get(x["id"])} for x in liste]
+
     @commands.command(name="robloxuser", aliases=["rbxuser", "robloxkullanici", "rkullanici"], brief="Roblox profili")
     async def robloxuser(self, ctx: commands.Context, kullanici_adi: str):
         """Roblox kullanıcısının profil bilgilerini ve avatarını gösterir."""
         async with ctx.typing():
-            d = await self.bot.post(
-                "https://users.roblox.com/v1/usernames/users",
-                json={"usernames": [kullanici_adi], "excludeBannedUsers": False},
-            )
-            if not d.get("data"):
-                raise APIError("Böyle bir Roblox kullanıcısı yok.")
-            uid = d["data"][0]["id"]
-            u = await self.bot.get(f"https://users.roblox.com/v1/users/{uid}")
-
-            async def say(url):
-                try:
-                    return (await self.bot.get(url)).get("count")
-                except APIError:
-                    return None
-
-            arkadas = await say(f"https://friends.roblox.com/v1/users/{uid}/friends/count")
-            takipci = await say(f"https://friends.roblox.com/v1/users/{uid}/followers/count")
-            takip = await say(f"https://friends.roblox.com/v1/users/{uid}/followings/count")
-            avatar = None
-            try:
-                a = await self.bot.get(
-                    "https://thumbnails.roblox.com/v1/users/avatar",
-                    params={"userIds": uid, "size": "420x420", "format": "Png", "isCircular": "false"},
-                )
-                avatar = (a.get("data") or [{}])[0].get("imageUrl")
-            except APIError:
-                pass
+            k = await self.kullanici_veri(kullanici_adi)
+            if not k:
+                benzer = await self.kullanici_ara(kullanici_adi)
+                ek = ("\nBunu mu demek istedin: " + ", ".join(f"`{x['ad']}`" for x in benzer[:5])) if benzer else ""
+                raise APIError("Böyle bir Roblox kullanıcısı yok." + ek)
+            uid, avatar = k["id"], k["avatar"]
+            u = {"displayName": k["gorunen"], "name": k["ad"], "description": k["aciklama"], "created": k["katilim"],
+                 "isBanned": k["banli"], "hasVerifiedBadge": k["dogrulanmis"]}
+            arkadas, takipci, takip = k["arkadas"], k["takipci"], k["takip"]
 
         e = discord.Embed(
             title=f"{u.get('displayName')} (@{u.get('name')})",
