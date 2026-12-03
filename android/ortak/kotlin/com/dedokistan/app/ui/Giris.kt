@@ -170,7 +170,7 @@ fun AvatarBalon(avatar: String, boyut: Int = 44, online: Boolean? = null) {
     Box {
         Box(Modifier.size(boyut.dp).clip(CircleShape).background(Yuzey2), contentAlignment = Alignment.Center) {
             if (avatar.startsWith("http")) {
-                coil.compose.AsyncImage(avatar, null, Modifier.fillMaxSize().clip(CircleShape))
+                coil3.compose.AsyncImage(avatar, null, Modifier.fillMaxSize().clip(CircleShape))
             } else Text(avatar, fontSize = (boyut / 2).sp)
         }
         if (online != null) {

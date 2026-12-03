@@ -1,6 +1,5 @@
 package com.dedokistan.app.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.layout.*
@@ -12,13 +11,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import android.Manifest
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.ui.platform.LocalContext
 import com.dedokistan.app.Api
-import com.dedokistan.app.Bildirim
+import com.dedokistan.app.Platform
 import com.dedokistan.app.Gezinti
 import com.dedokistan.app.ApiHata
 import com.dedokistan.app.Kullanici
@@ -50,18 +44,8 @@ fun Uygulama() {
         }
     }
 
-    // Giriş yapılınca bildirim izni iste ve bildirim servisini başlat
-    val ctx = LocalContext.current
-    val izinIste = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { verildi ->
-        if (verildi) Bildirim.baslat(ctx)
-    }
-    LaunchedEffect(ben?.id) {
-        if (ben == null) return@LaunchedEffect
-        if (Bildirim.acikMi(ctx)) {
-            if (Bildirim.izinVar(ctx)) Bildirim.baslat(ctx)
-            else if (Build.VERSION.SDK_INT >= 33) izinIste.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
+    // Giriş yapılınca bildirimleri hazırla (izin, arka plan servisi…)
+    OturumKancasi(ben?.id)
 
     // Arka planda düzenli "buradayım" sinyali: online listesinde görünmek için
     LaunchedEffect(ben?.id) {
@@ -84,7 +68,7 @@ fun Uygulama() {
                 1 -> GirisEkrani(onGiris = { ben = it })
                 else -> ben?.let { k ->
                     AnaIskelet(ben = k, benGuncelle = { ben = it }, cikis = {
-                        Bildirim.durdur(ctx); Api.tokenAyarla(null); ben = null
+                        Platform.cikisYapildi(); Api.tokenAyarla(null); ben = null
                     })
                 }
             }
@@ -104,12 +88,13 @@ fun AnaIskelet(ben: Kullanici, benGuncelle: (Kullanici) -> Unit, cikis: () -> Un
         Gezinti.istenenSekme = null
     }
 
-    BackHandler(enabled = detay != null || sekme != Sekme.Ana) {
+    GeriTusu(detay != null || sekme != Sekme.Ana) {
         if (detay != null) detay = null else sekme = Sekme.Ana
     }
 
     Scaffold(
         containerColor = Color.Transparent,
+        contentColor = Color.White,
         bottomBar = {
             NavigationBar(containerColor = Yuzey.copy(alpha = .92f)) {
                 Sekme.entries.forEach { s ->

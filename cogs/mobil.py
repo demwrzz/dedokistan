@@ -612,11 +612,11 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         online = self.db.bir("SELECT COUNT(*) n FROM kullanicilar WHERE son_gorulme > ?", simdi - ONLINE_SANIYE)["n"]
         uye = self.db.bir("SELECT COUNT(*) n FROM kullanicilar")["n"]
         e = discord.Embed(
-            title="📱 Dedokistan Android Uygulaması",
+            title="📱💻 Dedokistan Uygulaması (Telefon + PC)",
             description=(
                 "Hesap aç, **global sohbete** katıl, kim online gör; kripto, döviz, hava, deprem, haber, "
                 "Roblox ve Valorant hepsi cebinde!\n\n"
-                f"**[⬇️ APK'yı indir]({APK_LINK})**\n"
+                f"**[⬇️ İndirme sayfası]({APK_LINK})** — telefon için APK, Windows için .exe\n"
                 f"💬 Uygulama sohbeti Discord'da: {' '.join(c.mention for c in self._sohbet_kanallari() if c.guild == ctx.guild) or '`#uygulama-sohbet`'}"
             ),
             color=0x8E54FF,
@@ -626,7 +626,10 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         domain = os.getenv("RAILWAY_PUBLIC_DOMAIN")
         if domain:
             e.add_field(name="🌐 Sunucu adresi", value=f"`{domain}`", inline=False)
-        await ctx.send(embed=e, view=discord.ui.View().add_item(discord.ui.Button(label="APK indir", emoji="⬇️", url=APK_LINK)))
+        v = discord.ui.View()
+        v.add_item(discord.ui.Button(label="Telefon (APK)", emoji="📱", url=APK_LINK))
+        v.add_item(discord.ui.Button(label="Bilgisayar (Windows)", emoji="💻", url="https://github.com/demwrzz/dedokistan/releases/download/latest/Dedokistan-Kurulum.exe"))
+        await ctx.send(embed=e, view=v)
 
     # ------------------------------ veriler ----------------------------- #
     async def kripto_top(self, request):

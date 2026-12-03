@@ -36,13 +36,13 @@ object Bildirim {
     @Volatile var sohbetGorunuyor = false
 
     fun acikMi(ctx: Context): Boolean {
-        Api.baslat(ctx)
-        return Api.prefs.getBoolean("bildirim", true)
+        Platform.baslat(ctx)
+        return Api.depo.mantik("bildirim", true)
     }
 
     fun ayarla(ctx: Context, acik: Boolean) {
-        Api.baslat(ctx)
-        Api.prefs.edit().putBoolean("bildirim", acik).apply()
+        Platform.baslat(ctx)
+        Api.depo.mantikKoy("bildirim", acik)
         if (acik) baslat(ctx) else durdur(ctx)
     }
 
@@ -153,7 +153,7 @@ class BildirimServisi : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        Api.baslat(applicationContext)
+        Platform.baslat(applicationContext)
         Bildirim.kanallariKur(this)
         try {
             if (Build.VERSION.SDK_INT >= 34) {
@@ -172,8 +172,7 @@ class BildirimServisi : Service() {
     }
 
     private suspend fun dongu() {
-        val prefs = Api.prefs
-        var son = prefs.getLong("son_bildirim_id", 0L)
+        var son = Api.depo.sayi("son_bildirim_id")
         var bekleme = 5_000L
         while (currentCoroutineContext().isActive) {
             try {
@@ -188,7 +187,7 @@ class BildirimServisi : Service() {
                         Bildirim.mesajGoster(applicationContext, r.filter { !it.ben })
                     }
                 }
-                prefs.edit().putLong("son_bildirim_id", son).apply()
+                Api.depo.sayiKoy("son_bildirim_id", son)
                 bekleme = 5_000L
             } catch (e: ApiHata) {
                 if (e.kod == 401) { stopSelf(); return }

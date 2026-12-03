@@ -1,6 +1,5 @@
 package com.dedokistan.app
 
-import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -9,11 +8,28 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 class ApiHata(mesaj: String, val kod: Int = 0) : Exception(mesaj)
+
+/** Platformdan bağımsız küçük ayar deposu (Android: SharedPreferences, PC: Java Preferences). */
+interface Depo {
+    fun yazi(k: String): String?
+    fun yaziKoy(k: String, v: String?)
+    fun mantik(k: String, v: Boolean): Boolean
+    fun mantikKoy(k: String, v: Boolean)
+    fun sayi(k: String): Long
+    fun sayiKoy(k: String, v: Long)
+}
+
+/** Bildirime dokununca açılacak sekme. */
+object Gezinti {
+    var istenenSekme by androidx.compose.runtime.mutableStateOf<String?>(null)
+}
 
 /** Dedokistan sunucusuyla konuşan küçük istemci. */
 object Api {
@@ -22,7 +38,7 @@ object Api {
         .readTimeout(45, TimeUnit.SECONDS)  // sohbet uzun yoklaması 25 sn bekleyebilir
         .build()
     private val JSON = "application/json; charset=utf-8".toMediaType()
-    lateinit var prefs: android.content.SharedPreferences
+    lateinit var depo: Depo
         private set
 
     var sunucu: String = ""
@@ -30,23 +46,26 @@ object Api {
     var token: String? = null
         private set
 
-    fun baslat(ctx: Context) {
-        if (::prefs.isInitialized) return
-        prefs = ctx.getSharedPreferences("dedokistan", Context.MODE_PRIVATE)
-        sunucu = prefs.getString("sunucu", null)?.takeIf { it.isNotBlank() } ?: BuildConfig.SUNUCU
-        token = prefs.getString("token", null)
+    fun baslat(d: Depo, varsayilanSunucu: String) {
+        if (::depo.isInitialized) return
+        depo = d
+        sunucu = d.yazi("sunucu")?.takeIf { it.isNotBlank() } ?: varsayilanSunucu
+        token = d.yazi("token")
     }
+
+    val hazirMi: Boolean get() = ::depo.isInitialized
 
     fun sunucuAyarla(adres: String) {
         var a = adres.trim().trimEnd('/')
         if (a.isNotEmpty() && !a.startsWith("http")) a = "https://$a"
         sunucu = a
-        prefs.edit().putString("sunucu", a).apply()
+        depo.yaziKoy("sunucu", a)
     }
 
     fun tokenAyarla(t: String?) {
         token = t
-        prefs.edit().putString("token", t).remove("son_bildirim_id").apply()
+        depo.yaziKoy("token", t)
+        depo.sayiKoy("son_bildirim_id", 0L)
     }
 
     fun q(s: String): String = URLEncoder.encode(s, "UTF-8")

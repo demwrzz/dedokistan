@@ -39,7 +39,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.dedokistan.app.*
 import kotlinx.coroutines.delay
 import org.json.JSONObject
@@ -139,7 +139,7 @@ private fun Satir(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, 
 @Composable
 fun KriptoEkrani() {
     var secili by remember { mutableStateOf<String?>(null) }
-    BackHandlerIf(secili != null) { secili = null }
+    GeriTusu(secili != null) { secili = null }
     AnimatedContent(secili, label = "kripto") { s ->
         if (s != null) KriptoDetay(s)
         else Column {
@@ -166,8 +166,6 @@ fun KriptoEkrani() {
     }
 }
 
-@Composable
-fun BackHandlerIf(aktif: Boolean, f: () -> Unit) = androidx.activity.compose.BackHandler(aktif, f)
 
 @Composable
 private fun KriptoDetay(sorgu: String) {
@@ -410,7 +408,7 @@ fun ValorantEkrani() {
                 if (liste.isEmpty()) Text("Skin bulunamadı. 🤷", color = Soluk, modifier = Modifier.padding(24.dp))
                 LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(liste) { k ->
-                        val renk = runCatching { Color(android.graphics.Color.parseColor(k.str("renk"))) }.getOrDefault(Mor)
+                        val renk = hexRenk(k.str("renk")) ?: Mor
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
                                 .background(Brush.linearGradient(listOf(renk.copy(alpha = .35f), Yuzey.copy(alpha = .95f)))).padding(16.dp)

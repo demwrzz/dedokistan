@@ -13,13 +13,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
-import com.dedokistan.app.BuildConfig
+import com.dedokistan.app.Platform
 import com.dedokistan.app.Guncelleme
 import com.dedokistan.app.YeniSurum
 import kotlinx.coroutines.delay
@@ -47,19 +44,12 @@ object GuncellemeDurumu {
 /** Uygulama açılınca ve her 30 dakikada bir güncelleme arar; varsa alttan kart çıkarır. */
 @Composable
 fun GuncellemeDenetleyici() {
-    val ctx = LocalContext.current
     val kapsam = rememberCoroutineScope()
     val d = GuncellemeDurumu
+    val uygula = rememberGuncellemeUygulayici()
+    GuncellemeKancasi()
     LaunchedEffect(Unit) {
         while (true) { d.kontrolEt(); delay(30 * 60_000L) }
-    }
-    // "Bilinmeyen kaynaklar" ayarından dönünce kuruluma devam et
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        val f = d.inen
-        if (d.izinBekleniyor && f != null && Guncelleme.kurulumIzniVar(ctx)) {
-            d.izinBekleniyor = false
-            Guncelleme.kur(ctx, f)
-        }
     }
 
     fun guncelle() {
@@ -69,10 +59,7 @@ fun GuncellemeDenetleyici() {
         kapsam.launch {
             d.ilerleme = 0f
             try {
-                val f = d.inen?.takeIf { it.exists() && it.name.contains("${s.kod}") } ?: Guncelleme.indir(ctx, s) { d.ilerleme = it }
-                d.inen = f
-                if (Guncelleme.kurulumIzniVar(ctx)) Guncelleme.kur(ctx, f)
-                else { d.izinBekleniyor = true; Guncelleme.izinAyarlariniAc(ctx) }
+                uygula(s)
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 d.hata = "İndirilemedi: ${e.message}"
@@ -99,7 +86,7 @@ fun GuncellemeDenetleyici() {
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Yeni güncelleme var! 🎉", fontWeight = FontWeight.Black, fontSize = 17.sp)
-                        Text("${BuildConfig.VERSION_NAME} → ${s?.ad ?: ""}", fontSize = 13.sp)
+                        Text("${Platform.SURUM_ADI} → ${s?.ad ?: ""}", fontSize = 13.sp)
                     }
                 }
                 if (!s?.notlar.isNullOrBlank()) Text(s!!.notlar, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp), maxLines = 3)

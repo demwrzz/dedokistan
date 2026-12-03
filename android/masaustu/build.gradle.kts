@@ -1,0 +1,71 @@
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+
+plugins {
+    id("org.jetbrains.kotlin.jvm")
+    id("org.jetbrains.compose")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+val sunucu: String = (findProperty("SUNUCU") as String?) ?: System.getenv("DEDOKISTAN_SUNUCU") ?: ""
+val surumKodu: Int = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+
+// Sürüm ve sunucu bilgisini koda gömen küçük dosya (Android'deki BuildConfig'in karşılığı)
+val surumBilgisi by tasks.registering {
+    val cikti = layout.buildDirectory.dir("uretilen/kotlin")
+    val icerik = """
+        package com.dedokistan.app
+
+        object YapiBilgisi {
+            const val SUNUCU = "$sunucu"
+            const val SURUM_KODU = $surumKodu
+            const val SURUM_ADI = "1.0.$surumKodu"
+        }
+    """.trimIndent()
+    inputs.property("icerik", icerik)
+    outputs.dir(cikti)
+    doLast {
+        val f = cikti.get().file("com/dedokistan/app/YapiBilgisi.kt").asFile
+        f.parentFile.mkdirs()
+        f.writeText(icerik)
+    }
+}
+
+kotlin {
+    sourceSets["main"].kotlin.srcDir("../ortak/kotlin")
+    sourceSets["main"].kotlin.srcDir(surumBilgisi)
+}
+
+dependencies {
+    implementation(compose.desktop.currentOs)
+    implementation(compose.material3)
+    implementation(compose.materialIconsExtended)
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("org.json:json:20240303")
+    implementation("io.coil-kt.coil3:coil-compose:3.0.4")
+    implementation("io.coil-kt.coil3:coil-network-okhttp:3.0.4")
+}
+
+compose.desktop {
+    application {
+        mainClass = "com.dedokistan.app.MainKt"
+        nativeDistributions {
+            targetFormats(TargetFormat.Exe)
+            packageName = "Dedokistan"
+            packageVersion = "1.0.$surumKodu"
+            description = "Dedokistan"
+            vendor = "Dedokistan"
+            modules("java.instrument", "java.management", "java.naming", "java.prefs", "java.sql", "jdk.crypto.ec", "jdk.unsupported")
+            windows {
+                iconFile.set(project.file("ikon.ico"))
+                menuGroup = "Dedokistan"
+                shortcut = true
+                menu = true
+                perUserInstall = true
+                dirChooser = false
+                upgradeUuid = "6f2b6c1e-6a0e-4d6f-9d2a-5d7c1b3e8a41"
+            }
+        }
+        buildTypes.release.proguard { isEnabled.set(false) }
+    }
+}

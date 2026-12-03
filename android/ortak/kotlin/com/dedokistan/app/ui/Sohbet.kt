@@ -21,10 +21,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dedokistan.app.Api
 import com.dedokistan.app.ApiHata
-import com.dedokistan.app.Bildirim
-import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import com.dedokistan.app.Kullanici
 import com.dedokistan.app.Mesaj
 import com.dedokistan.app.harita
@@ -51,13 +47,7 @@ fun SohbetEkrani(ben: Kullanici) {
     }
 
     // Sohbet ekrandayken bildirim gösterme, birikenleri temizle
-    val ctx = LocalContext.current
-    DisposableEffect(Unit) {
-        Bildirim.sohbetGorunuyor = true; Bildirim.temizle(ctx)
-        onDispose { Bildirim.sohbetGorunuyor = false }
-    }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { Bildirim.sohbetGorunuyor = true; Bildirim.temizle(ctx) }
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { Bildirim.sohbetGorunuyor = false }
+    SohbetGorunurlukKancasi()
 
     // Yeni mesajları uzun yoklamayla çek: sunucu mesaj gelince anında cevap verir
     LaunchedEffect(Unit) {

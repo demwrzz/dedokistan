@@ -47,8 +47,10 @@ fun DedokistanTema(icerik: @Composable () -> Unit) {
             onPrimary = Color.White, onBackground = Color.White, onSurface = Color.White, onSurfaceVariant = Soluk,
             surfaceContainer = Yuzey, surfaceContainerHigh = Yuzey2, error = Kirmizi,
         ),
-        content = icerik,
-    )
+    ) {
+        // Varsayılan yazı rengi beyaz (yoksa Surface dışındaki yazılar siyah çıkıyor)
+        CompositionLocalProvider(LocalContentColor provides Color.White, content = icerik)
+    }
 }
 
 /** Yavaşça dalgalanan, renkli ışık kümeleri olan animasyonlu arka plan. */
@@ -182,6 +184,8 @@ fun kisa(x: Double?): String {
         else -> f.format(x)
     }
 }
+
+fun hexRenk(s: String): Color? = s.removePrefix("#").toLongOrNull(16)?.let { Color((0xFF000000 or it).toInt()) }
 
 fun yuzde(x: Double?): String = if (x == null) "—" else (if (x >= 0) "▲ " else "▼ ") + DecimalFormat("0.00", tr).format(abs(x)) + "%"
 fun yuzdeRenk(x: Double?): Color = when { x == null -> Soluk; x >= 0 -> Yesil; else -> Kirmizi }

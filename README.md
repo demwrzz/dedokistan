@@ -56,6 +56,13 @@ Telefonda çalışan, **hesaplı ve online** uygulama. Bot, Railway'de aynı zam
 2. **Yedekleme otomatik, bir şey yapmana gerek yok.** Bot hesapları ve sohbeti her değişiklikten sonra (en geç 1 dk içinde) Discord'da kendi açtığı gizli **`🔒・dedokistan-yedek`** kanalına yedekler, Railway botu yeniden başlattığında oradan geri yükler. Bu kanalı **silme**. Botun **Kanalları Yönet** izni olmalı. Hemen yedek almak için: `.yedekal` (sadece admin). *(İstersen Railway'de `/data` yoluna bir Volume da bağlayabilirsin, şart değil.)*
 3. *(Opsiyonel)* GitHub repo → **Settings → Secrets and variables → Actions → Variables → New variable**: `DEDOKISTAN_SUNUCU` = Railway adresin. Böylece uygulama adresi kendisi bilir; yoksa ilk açılışta "Sunucu adresi" kutusuna bir kere yazarsın.
 
+### 💻 Bilgisayar (Windows) sürümü
+Telefondakinin aynısı, aynı hesapla giriş yapılır. GitHub → **Releases → `latest`** → **Dedokistan-Kurulum.exe**'yi indirip çalıştır; masaüstüne ve Başlat menüsüne kısayol eklenir.
+- Windows "bilinmeyen yayımcı" uyarısı verirse: **Ek bilgi → Yine de çalıştır**.
+- Pencereyi kapatınca uygulama sağ alttaki simge alanında çalışmaya devam eder ve mesaj gelince Windows bildirimi gösterir. Tamamen kapatmak için simgeye sağ tık → **Çıkış**.
+- Yeni sürüm çıkınca uygulama içinden **"Şimdi güncelle"** ile kendini günceller.
+- Kod: `android/ortak/` (telefon ve PC'nin ortak arayüzü), `android/masaustu/` (PC'ye özel kısım).
+
 ### APK'yı telefona kurmak
 - GitHub'da repo → **Releases → `latest`** → **Dedokistan.apk**'yı telefondan indir ve aç ("bilinmeyen kaynaklara izin ver" de).
 - `android/` klasöründe her değişiklik olduğunda GitHub Actions APK'yı kendisi derleyip bu sürüme yükler. **Uygulama yeni sürümü kendisi fark eder** ve alttan "Şimdi güncelle" kartı çıkarır (Profil → "Güncellemeleri denetle" ile de bakılabilir). Hesabın gitmez.

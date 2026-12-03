@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Dedokistan"
 include(":app")
+include(":masaustu")
