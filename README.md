@@ -26,7 +26,7 @@ API anahtarı gerekmez, tüm veriler ücretsiz ve açık servislerden gelir. Tek
 
 Repoda bir `Dockerfile` var; Railway bunu kullanarak müzik için gereken **ffmpeg**'i otomatik kurar, senin bir şey yapmana gerek yok.
 
-`railway.json` içinde `restartPolicyType: ALWAYS` ayarlı; bot çökse bile Railway onu otomatik yeniden başlatır. Botun web sunucusu yok, o yüzden Railway'de domain/port ayarlamana gerek yok.
+`railway.json` içinde `restartPolicyType: ALWAYS` ayarlı; bot çökse bile Railway onu otomatik yeniden başlatır.
 
 **Opsiyonel değişkenler:**
 | Değişken | Açıklama |
@@ -38,7 +38,31 @@ Repoda bir `Dockerfile` var; Railway bunu kullanarak müzik için gereken **ffmp
 | `YILBASI_KANAL` | 1 Ocak kutlamasının atılacağı kanal adı (boşsa sunucunun sistem kanalı / genel). |
 | `MUZIK_KANAL` | Müzik ses kanalının adı (varsayılan `🎧 Spotify Takılmaca`). |
 | `YTDLP_COOKIES` | Opsiyonel. YouTube "bot olmadığını doğrula" hatası verirse, bir YouTube hesabının `cookies.txt` içeriği. Yoksa bot SoundCloud'a geçer. |
+| `DATA_DIR` | Uygulama hesaplarının ve sohbetin saklandığı klasör (varsayılan: `/data` varsa orası). |
+| `UYGULAMA_SOHBET_KANAL` | Uygulama sohbetinin bağlı olduğu Discord kanalı (varsayılan `uygulama-sohbet`, bot kendisi açar). |
 | `NASA_API_KEY` | `.nasa` için kendi anahtarın (varsayılan `DEMO_KEY`, https://api.nasa.gov) |
+
+---
+
+## 📱 Dedokistan Android Uygulaması (online)
+
+Telefonda çalışan, **hesaplı ve online** uygulama. Bot, Railway'de aynı zamanda uygulamanın sunucusu olarak çalışır.
+
+**Özellikler:** kayıt / giriş • 💬 global sohbet (Discord'daki `📱・uygulama-sohbet` kanalıyla **iki yönlü** bağlı) • 🟢 kim online listesi • profil (avatar + hakkımda) • 🎄 yılbaşı sayacı • 🪙 kripto (canlı grafik) • 💵 döviz/altın • 🌤️ hava • 🌍 deprem • 📰 haber • 🎮 Roblox top oyunlar • 🔫 Valorant skin fiyatları. Animasyonlu koyu tema.
+
+### Kurulum (bir kere)
+1. **Railway → servis → Settings → Networking → Generate Domain**. Port sorarsa `8080` yaz. Çıkan adres (örn. `dedokistan-production.up.railway.app`) uygulamanın sunucu adresidir. Tarayıcıda açınca `Dedokistan API çalışıyor. 📱` yazmalı.
+2. **Hesaplar silinmesin diye Volume ekle:** Railway → servise sağ tık / **+ New → Volume** → servise bağla, **Mount path: `/data`**. (Volume yoksa her deploy'da hesaplar ve sohbet sıfırlanır.)
+3. *(Opsiyonel)* GitHub repo → **Settings → Secrets and variables → Actions → Variables → New variable**: `DEDOKISTAN_SUNUCU` = Railway adresin. Böylece uygulama adresi kendisi bilir; yoksa ilk açılışta "Sunucu adresi" kutusuna bir kere yazarsın.
+
+### APK'yı telefona kurmak
+- GitHub'da repo → **Releases → `latest`** → **Dedokistan.apk**'yı telefondan indir ve aç ("bilinmeyen kaynaklara izin ver" de).
+- `android/` klasöründe her değişiklik olduğunda GitHub Actions APK'yı kendisi derleyip bu sürüme yükler. Güncelleme için yeni APK'yı kurman yeterli, hesabın gitmez.
+- Kendin derlemek istersen: `cd android && ./gradlew assembleRelease` (Android SDK gerekir).
+
+> Not: APK imzalama anahtarı (`android/app/dedokistan.jks`) repoda duruyor ki güncellemeler eskisinin üstüne kurulabilsin. Repo herkese açık olduğu için bu sadece hobi kullanımı içindir.
+
+---
 
 ### Bilgisayarında çalıştırmak istersen
 ```bash
@@ -53,6 +77,7 @@ python bot.py
 
 | Kategori | Komutlar |
 |---|---|
+| 📱 Uygulama | `.uygulama` (APK linki, online sayısı) |
 | ⭐ Genel | `.help` `.ping` `.botbilgi` `.davet` `.avatar` `.banner` `.kullanici` `.sunucu` |
 | 🎮 Roblox | `.roblox` (en çok oynanan 10 oyun, resimli) `.robloxoyun <isim>` `.robloxuser <kullanıcı>` |
 | 🎧 Müzik | `.play <şarkı/link>` `.soyle [kadın] <cümle>` `.sestest` `.skip` `.pause` `.durdur` `.kuyruk` `.np` `.ses` `.tekrar` `.karistir` `.cikar` — bot **🎧 Spotify Takılmaca** ses kanalında çalar |

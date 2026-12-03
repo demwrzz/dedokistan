@@ -1,0 +1,589 @@
+"""Dedokistan mobil uygulaması için online API.
+
+Bot ile aynı süreçte, Railway'in verdiği $PORT üzerinde çalışan bir aiohttp web sunucusu:
+  - Hesap sistemi (kayıt / giriş / profil), online kullanıcılar
+  - Global sohbet; Discord'daki "📱・uygulama-sohbet" kanalıyla iki yönlü köprü
+  - Botun veri kaynakları: kripto, döviz/altın, hava, deprem, haber, Roblox, Valorant
+
+Veriler SQLite'ta tutulur: $DATA_DIR/dedokistan.db (Railway'de bir Volume'u /data'ya bağla).
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import hmac
+import logging
+import os
+import re
+import secrets
+import sqlite3
+import time
+import xml.etree.ElementTree as ET
+from collections import defaultdict, deque
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+import discord
+from aiohttp import web
+from discord.ext import commands
+
+from utils import APIError, BROWSER_UA
+
+log = logging.getLogger("dedokistan.mobil")
+
+DATA_DIR = os.getenv("DATA_DIR") or ("/data" if os.path.isdir("/data") else "data")
+PORT = int(os.getenv("PORT", "8080"))
+SOHBET_KANAL = os.getenv("UYGULAMA_SOHBET_KANAL", "uygulama-sohbet")
+ONLINE_SANIYE = 90
+API_SURUM = 1
+APK_LINK = "https://github.com/demwrzz/dedokistan/releases/tag/latest"
+KULLANICI_RE = re.compile(r"^[A-Za-z0-9_.çğıöşüÇĞİÖŞÜ]{3,20}$")
+AVATARLAR = ["😎", "🦊", "🐱", "🐼", "🐸", "🦁", "🐺", "👾", "🤖", "🎮", "🔥", "⚡", "🍕", "👑", "💎", "🚀"]
+TZ = ZoneInfo("Europe/Istanbul")
+
+WMO = {
+    0: ("Açık", "☀️"), 1: ("Az bulutlu", "🌤️"), 2: ("Parçalı bulutlu", "⛅"), 3: ("Kapalı", "☁️"),
+    45: ("Sisli", "🌫️"), 48: ("Sisli", "🌫️"), 51: ("Çisenti", "🌦️"), 53: ("Çisenti", "🌦️"), 55: ("Çisenti", "🌧️"),
+    61: ("Hafif yağmur", "🌦️"), 63: ("Yağmur", "🌧️"), 65: ("Şiddetli yağmur", "🌧️"), 71: ("Hafif kar", "🌨️"),
+    73: ("Kar", "🌨️"), 75: ("Yoğun kar", "❄️"), 80: ("Sağanak", "🌦️"), 81: ("Sağanak", "🌧️"), 82: ("Şiddetli sağanak", "⛈️"),
+    95: ("Fırtına", "⛈️"), 96: ("Dolulu fırtına", "⛈️"), 99: ("Dolulu fırtına", "⛈️"),
+}
+
+
+# ---------------------------------------------------------------------- #
+#                               veritabanı                                #
+# ---------------------------------------------------------------------- #
+class DB:
+    def __init__(self, yol: str):
+        os.makedirs(os.path.dirname(yol), exist_ok=True)
+        self.c = sqlite3.connect(yol, check_same_thread=False)
+        self.c.row_factory = sqlite3.Row
+        self.c.execute("PRAGMA journal_mode=WAL")
+        self.c.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS kullanicilar (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ad TEXT UNIQUE NOT NULL COLLATE NOCASE,
+                sifre TEXT NOT NULL,
+                tuz TEXT NOT NULL,
+                avatar TEXT NOT NULL,
+                bio TEXT NOT NULL DEFAULT '',
+                olusturma INTEGER NOT NULL,
+                son_gorulme INTEGER NOT NULL DEFAULT 0,
+                mesaj_sayisi INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS oturumlar (
+                token TEXT PRIMARY KEY,
+                kullanici_id INTEGER NOT NULL,
+                olusturma INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS mesajlar (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                kullanici_id INTEGER,
+                kaynak TEXT NOT NULL,
+                yazar TEXT NOT NULL,
+                avatar TEXT NOT NULL,
+                metin TEXT NOT NULL,
+                zaman INTEGER NOT NULL
+            );
+            """
+        )
+        self.c.commit()
+
+    def q(self, sql: str, *a) -> list[sqlite3.Row]:
+        return self.c.execute(sql, a).fetchall()
+
+    def bir(self, sql: str, *a) -> sqlite3.Row | None:
+        return self.c.execute(sql, a).fetchone()
+
+    def yaz(self, sql: str, *a) -> int:
+        cur = self.c.execute(sql, a)
+        self.c.commit()
+        return cur.lastrowid
+
+
+def sifre_ozet(sifre: str, tuz: str) -> str:
+    return hashlib.pbkdf2_hmac("sha256", sifre.encode(), bytes.fromhex(tuz), 200_000).hex()
+
+
+def hata(mesaj: str, durum: int = 400) -> web.Response:
+    return web.json_response({"hata": mesaj}, status=durum)
+
+
+def kullanici_json(r: sqlite3.Row, simdi: int | None = None) -> dict:
+    simdi = simdi or int(time.time())
+    return {
+        "id": r["id"], "ad": r["ad"], "avatar": r["avatar"], "bio": r["bio"],
+        "olusturma": r["olusturma"], "son_gorulme": r["son_gorulme"],
+        "online": simdi - r["son_gorulme"] < ONLINE_SANIYE, "mesaj_sayisi": r["mesaj_sayisi"],
+    }
+
+
+class Mobil(commands.Cog, name="Mobil Uygulama"):
+    """Android uygulaması için online sunucu."""
+
+    emoji = "📱"
+    sira = 9.5
+
+    def __init__(self, bot):
+        self.bot = bot
+        self.db = DB(os.path.join(DATA_DIR, "dedokistan.db"))
+        self.runner: web.AppRunner | None = None
+        self.ip_sayac: dict[str, deque] = defaultdict(deque)
+        self.son_mesaj: dict[int, float] = {}
+
+    # ----------------------------- yaşam döngüsü ------------------------ #
+    async def cog_load(self):
+        app = web.Application(middlewares=[self._hata_ara])
+        r = app.router
+        r.add_get("/", self.kok)
+        r.add_get("/api/durum", self.durum)
+        r.add_post("/api/kayit", self.kayit)
+        r.add_post("/api/giris", self.giris)
+        r.add_post("/api/cikis", self.cikis)
+        r.add_get("/api/ben", self.ben)
+        r.add_post("/api/ben", self.ben_guncelle)
+        r.add_get("/api/online", self.online)
+        r.add_get("/api/kullanici/{ad}", self.kullanici)
+        r.add_get("/api/sohbet", self.sohbet_al)
+        r.add_post("/api/sohbet", self.sohbet_gonder)
+        r.add_get("/api/kripto/top", self.kripto_top)
+        r.add_get("/api/kripto", self.kripto)
+        r.add_get("/api/kripto/grafik", self.kripto_grafik)
+        r.add_get("/api/doviz", self.doviz)
+        r.add_get("/api/hava", self.hava)
+        r.add_get("/api/deprem", self.deprem)
+        r.add_get("/api/haber", self.haber)
+        r.add_get("/api/roblox/top", self.roblox_top)
+        r.add_get("/api/valorant", self.valorant)
+        self.runner = web.AppRunner(app, access_log=None)
+        await self.runner.setup()
+        await web.TCPSite(self.runner, "0.0.0.0", PORT).start()
+        log.info("Mobil API %d portunda çalışıyor (veri: %s)", PORT, DATA_DIR)
+
+    async def cog_unload(self):
+        if self.runner:
+            await self.runner.cleanup()
+        self.db.c.close()
+
+    @web.middleware
+    async def _hata_ara(self, request: web.Request, handler):
+        try:
+            return await handler(request)
+        except web.HTTPException:
+            raise
+        except APIError as ex:
+            return hata(str(ex), 502)
+        except Exception:  # noqa: BLE001
+            log.exception("API hatası: %s", request.path)
+            return hata("Sunucuda beklenmedik bir hata oluştu.", 500)
+
+    # ------------------------------ yardımcı ---------------------------- #
+    def _sinirla(self, request: web.Request, adet: int = 10, sure: int = 60) -> bool:
+        ip = request.headers.get("X-Forwarded-For", request.remote or "?").split(",")[0].strip()
+        dq = self.ip_sayac[ip]
+        simdi = time.monotonic()
+        while dq and simdi - dq[0] > sure:
+            dq.popleft()
+        if len(dq) >= adet:
+            return False
+        dq.append(simdi)
+        return True
+
+    def _kim(self, request: web.Request) -> sqlite3.Row | None:
+        tok = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+        if not tok:
+            return None
+        u = self.db.bir(
+            "SELECT k.* FROM oturumlar o JOIN kullanicilar k ON k.id = o.kullanici_id WHERE o.token = ?", tok
+        )
+        if u:
+            simdi = int(time.time())
+            if simdi - u["son_gorulme"] > 15:
+                self.db.yaz("UPDATE kullanicilar SET son_gorulme = ? WHERE id = ?", simdi, u["id"])
+        return u
+
+    def _giris_sart(self, request: web.Request) -> sqlite3.Row:
+        u = self._kim(request)
+        if not u:
+            raise web.HTTPUnauthorized(text='{"hata": "Oturum açman gerekiyor."}', content_type="application/json")
+        return u
+
+    @staticmethod
+    async def _govde(request: web.Request) -> dict:
+        try:
+            d = await request.json()
+            return d if isinstance(d, dict) else {}
+        except Exception:  # noqa: BLE001
+            return {}
+
+    def _cog(self, ad: str):
+        c = self.bot.get_cog(ad)
+        if not c:
+            raise APIError(f"{ad} modülü yüklü değil.")
+        return c
+
+    # ------------------------------ genel ------------------------------- #
+    async def kok(self, request):
+        return web.Response(text="Dedokistan API çalışıyor. 📱", content_type="text/plain")
+
+    async def durum(self, request):
+        simdi = int(time.time())
+        online = self.db.bir("SELECT COUNT(*) n FROM kullanicilar WHERE son_gorulme > ?", simdi - ONLINE_SANIYE)["n"]
+        toplam = self.db.bir("SELECT COUNT(*) n FROM kullanicilar")["n"]
+        return web.json_response({
+            "ok": True, "surum": API_SURUM,
+            "bot": str(self.bot.user) if self.bot.user else None,
+            "sunucu": len(self.bot.guilds), "online": online, "uye": toplam,
+            "yilbasi": int(datetime(datetime.now(TZ).year + 1, 1, 1, tzinfo=TZ).timestamp()),
+        })
+
+    # ------------------------------ hesap ------------------------------- #
+    async def kayit(self, request):
+        if not self._sinirla(request, 5, 600):
+            return hata("Çok fazla kayıt denemesi, biraz bekle.", 429)
+        d = await self._govde(request)
+        ad, sifre = str(d.get("kullanici", "")).strip(), str(d.get("sifre", ""))
+        if not KULLANICI_RE.match(ad):
+            return hata("Kullanıcı adı 3-20 karakter olmalı; harf, rakam, _ ve . kullanabilirsin.")
+        if len(sifre) < 6 or len(sifre) > 100:
+            return hata("Şifre en az 6 karakter olmalı.")
+        if self.db.bir("SELECT 1 FROM kullanicilar WHERE ad = ?", ad):
+            return hata("Bu kullanıcı adı alınmış.", 409)
+        tuz = secrets.token_hex(16)
+        ozet = await asyncio.get_running_loop().run_in_executor(None, sifre_ozet, sifre, tuz)
+        simdi = int(time.time())
+        uid = self.db.yaz(
+            "INSERT INTO kullanicilar (ad, sifre, tuz, avatar, olusturma, son_gorulme) VALUES (?,?,?,?,?,?)",
+            ad, ozet, tuz, secrets.choice(AVATARLAR), simdi, simdi,
+        )
+        return await self._oturum_ac(uid)
+
+    async def giris(self, request):
+        if not self._sinirla(request, 10, 60):
+            return hata("Çok fazla giriş denemesi, 1 dakika bekle.", 429)
+        d = await self._govde(request)
+        ad, sifre = str(d.get("kullanici", "")).strip(), str(d.get("sifre", ""))
+        u = self.db.bir("SELECT * FROM kullanicilar WHERE ad = ?", ad)
+        if not u:
+            return hata("Kullanıcı adı veya şifre yanlış.", 401)
+        ozet = await asyncio.get_running_loop().run_in_executor(None, sifre_ozet, sifre, u["tuz"])
+        if not hmac.compare_digest(ozet, u["sifre"]):
+            return hata("Kullanıcı adı veya şifre yanlış.", 401)
+        return await self._oturum_ac(u["id"])
+
+    async def _oturum_ac(self, uid: int):
+        tok = secrets.token_urlsafe(32)
+        self.db.yaz("INSERT INTO oturumlar (token, kullanici_id, olusturma) VALUES (?,?,?)", tok, uid, int(time.time()))
+        u = self.db.bir("SELECT * FROM kullanicilar WHERE id = ?", uid)
+        return web.json_response({"token": tok, "kullanici": kullanici_json(u)})
+
+    async def cikis(self, request):
+        tok = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+        self.db.yaz("DELETE FROM oturumlar WHERE token = ?", tok)
+        return web.json_response({"ok": True})
+
+    async def ben(self, request):
+        return web.json_response(kullanici_json(self._giris_sart(request)))
+
+    async def ben_guncelle(self, request):
+        u = self._giris_sart(request)
+        d = await self._govde(request)
+        avatar = str(d.get("avatar", u["avatar"]))[:8] or u["avatar"]
+        bio = str(d.get("bio", u["bio"]))[:150]
+        self.db.yaz("UPDATE kullanicilar SET avatar = ?, bio = ? WHERE id = ?", avatar, bio, u["id"])
+        return web.json_response(kullanici_json(self.db.bir("SELECT * FROM kullanicilar WHERE id = ?", u["id"])))
+
+    async def online(self, request):
+        self._giris_sart(request)
+        simdi = int(time.time())
+        rows = self.db.q("SELECT * FROM kullanicilar ORDER BY son_gorulme DESC LIMIT 100")
+        liste = [kullanici_json(r, simdi) for r in rows]
+        return web.json_response({
+            "online": sum(1 for x in liste if x["online"]),
+            "uye": self.db.bir("SELECT COUNT(*) n FROM kullanicilar")["n"],
+            "kullanicilar": liste,
+        })
+
+    async def kullanici(self, request):
+        self._giris_sart(request)
+        u = self.db.bir("SELECT * FROM kullanicilar WHERE ad = ?", request.match_info["ad"])
+        if not u:
+            return hata("Kullanıcı bulunamadı.", 404)
+        return web.json_response(kullanici_json(u))
+
+    # ------------------------------ sohbet ------------------------------ #
+    @staticmethod
+    def _mesaj_json(r: sqlite3.Row, ben_id: int) -> dict:
+        return {
+            "id": r["id"], "yazar": r["yazar"], "avatar": r["avatar"], "metin": r["metin"],
+            "zaman": r["zaman"], "kaynak": r["kaynak"], "ben": r["kullanici_id"] == ben_id,
+        }
+
+    async def sohbet_al(self, request):
+        u = self._giris_sart(request)
+        try:
+            sonra = int(request.query.get("sonra", "0"))
+        except ValueError:
+            sonra = 0
+        if sonra > 0:
+            rows = self.db.q("SELECT * FROM mesajlar WHERE id > ? ORDER BY id LIMIT 100", sonra)
+        else:
+            rows = list(reversed(self.db.q("SELECT * FROM mesajlar ORDER BY id DESC LIMIT 60")))
+        return web.json_response({"mesajlar": [self._mesaj_json(r, u["id"]) for r in rows]})
+
+    async def sohbet_gonder(self, request):
+        u = self._giris_sart(request)
+        d = await self._govde(request)
+        metin = re.sub(r"\s+\n", "\n", str(d.get("metin", ""))).strip()[:500]
+        if not metin:
+            return hata("Boş mesaj gönderilemez.")
+        simdi = time.monotonic()
+        if simdi - self.son_mesaj.get(u["id"], 0) < 1.0:
+            return hata("Çok hızlı yazıyorsun, yavaş ol. 🐢", 429)
+        self.son_mesaj[u["id"]] = simdi
+        mid = self.db.yaz(
+            "INSERT INTO mesajlar (kullanici_id, kaynak, yazar, avatar, metin, zaman) VALUES (?,?,?,?,?,?)",
+            u["id"], "app", u["ad"], u["avatar"], metin, int(time.time()),
+        )
+        self.db.yaz("UPDATE kullanicilar SET mesaj_sayisi = mesaj_sayisi + 1 WHERE id = ?", u["id"])
+        asyncio.create_task(self._discorda_ilet(u["avatar"], u["ad"], metin))
+        r = self.db.bir("SELECT * FROM mesajlar WHERE id = ?", mid)
+        return web.json_response(self._mesaj_json(r, u["id"]))
+
+    def _sohbet_kanallari(self) -> list[discord.TextChannel]:
+        return [c for g in self.bot.guilds for c in g.text_channels if SOHBET_KANAL in c.name.lower()]
+
+    async def _discorda_ilet(self, avatar: str, ad: str, metin: str):
+        for ch in self._sohbet_kanallari():
+            try:
+                await ch.send(
+                    f"📱 **{avatar} {discord.utils.escape_markdown(ad)}:** {discord.utils.escape_mentions(metin)}",
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+            except discord.HTTPException:
+                pass
+
+    async def kanal_kur(self, guild: discord.Guild):
+        if any(SOHBET_KANAL in c.name.lower() for c in guild.text_channels):
+            return
+        if not guild.me.guild_permissions.manage_channels:
+            return
+        try:
+            ch = await guild.create_text_channel(
+                f"📱・{SOHBET_KANAL}", topic="Dedokistan mobil uygulamasının sohbeti. Buraya yazılanlar uygulamada da görünür!",
+                reason="Mobil uygulama sohbet köprüsü",
+            )
+            await ch.send("📱 Bu kanal **Dedokistan** mobil uygulamasının sohbetine bağlı. Buraya yazdıkların uygulamada, uygulamada yazılanlar burada görünür!")
+        except discord.HTTPException:
+            pass
+
+    @commands.Cog.listener()
+    async def on_ready(self):
+        for g in self.bot.guilds:
+            await self.kanal_kur(g)
+
+    @commands.Cog.listener()
+    async def on_guild_join(self, guild):
+        await self.kanal_kur(guild)
+
+    @commands.Cog.listener()
+    async def on_message(self, m: discord.Message):
+        if m.author.bot or not m.guild or not isinstance(m.channel, discord.TextChannel):
+            return
+        if SOHBET_KANAL not in m.channel.name.lower():
+            return
+        metin = m.clean_content.strip()
+        if m.attachments:
+            metin = (metin + " " + " ".join(a.url for a in m.attachments)).strip()
+        if not metin or metin.startswith(tuple(await self.bot.get_prefix(m) or [])):
+            return
+        self.db.yaz(
+            "INSERT INTO mesajlar (kullanici_id, kaynak, yazar, avatar, metin, zaman) VALUES (?,?,?,?,?,?)",
+            None, "discord", m.author.display_name, m.author.display_avatar.with_size(64).url, metin[:500], int(time.time()),
+        )
+
+    @commands.command(name="uygulama", aliases=["app", "apk", "mobil"], brief="Dedokistan Android uygulamasını indir")
+    async def uygulama(self, ctx: commands.Context):
+        simdi = int(time.time())
+        online = self.db.bir("SELECT COUNT(*) n FROM kullanicilar WHERE son_gorulme > ?", simdi - ONLINE_SANIYE)["n"]
+        uye = self.db.bir("SELECT COUNT(*) n FROM kullanicilar")["n"]
+        e = discord.Embed(
+            title="📱 Dedokistan Android Uygulaması",
+            description=(
+                "Hesap aç, **global sohbete** katıl, kim online gör; kripto, döviz, hava, deprem, haber, "
+                "Roblox ve Valorant hepsi cebinde!\n\n"
+                f"**[⬇️ APK'yı indir]({APK_LINK})**\n"
+                f"💬 Uygulama sohbeti Discord'da: {' '.join(c.mention for c in self._sohbet_kanallari() if c.guild == ctx.guild) or '`#uygulama-sohbet`'}"
+            ),
+            color=0x8E54FF,
+        )
+        e.add_field(name="🟢 Online", value=str(online))
+        e.add_field(name="👥 Üye", value=str(uye))
+        domain = os.getenv("RAILWAY_PUBLIC_DOMAIN")
+        if domain:
+            e.add_field(name="🌐 Sunucu adresi", value=f"`{domain}`", inline=False)
+        await ctx.send(embed=e, view=discord.ui.View().add_item(discord.ui.Button(label="APK indir", emoji="⬇️", url=APK_LINK)))
+
+    # ------------------------------ veriler ----------------------------- #
+    async def kripto_top(self, request):
+        self._giris_sart(request)
+        return web.json_response({"coinler": await self._cog("Kripto")._top_liste()})
+
+    async def kripto(self, request):
+        self._giris_sart(request)
+        q = request.query.get("q", "").strip()
+        if not q:
+            return hata("Coin adı yaz.")
+        c = await self._cog("Kripto").coin_getir(q)
+        return web.json_response({k: v for k, v in c.__dict__.items()} | {"try": c.try_})
+
+    async def kripto_grafik(self, request):
+        self._giris_sart(request)
+        cog = self._cog("Kripto")
+        aralik = request.query.get("aralik", "7G").upper()
+        if aralik not in ("24S", "7G", "30G", "1Y"):
+            aralik = "7G"
+        c = await cog.coin_getir(request.query.get("q", "btc"))
+        veri = await cog._mumlar(c, aralik)
+        adim = max(1, len(veri) // 150)
+        return web.json_response({"aralik": aralik, "noktalar": [[int(t), p] for t, p in veri[::adim]]})
+
+    async def doviz(self, request):
+        self._giris_sart(request)
+        d = await self.bot.get("https://open.er-api.com/v6/latest/TRY", cache=600)
+        r = d.get("rates") or {}
+        kurlar = [
+            {"kod": k, "ad": ad, "bayrak": b, "tl": 1 / r[k]}
+            for k, ad, b in (("USD", "Dolar", "🇺🇸"), ("EUR", "Euro", "🇪🇺"), ("GBP", "Sterlin", "🇬🇧"),
+                             ("CHF", "Frank", "🇨🇭"), ("JPY", "Yen", "🇯🇵"), ("SAR", "Riyal", "🇸🇦"),
+                             ("AZN", "Manat", "🇦🇿"), ("RUB", "Ruble", "🇷🇺"))
+            if r.get(k)
+        ]
+        altin = None
+        try:
+            fin = self._cog("Finans")
+            ons = (await fin._yahoo("GC=F")).get("regularMarketPrice")
+            usd = 1 / r["USD"]
+            if ons:
+                gram = ons / 31.1034768 * usd
+                altin = {"ons_usd": ons, "gram_tl": gram, "ceyrek_tl": gram * 1.75}
+        except (APIError, KeyError, TypeError, ZeroDivisionError):
+            pass
+        return web.json_response({"kurlar": kurlar, "altin": altin, "guncelleme": d.get("time_last_update_unix")})
+
+    async def hava(self, request):
+        self._giris_sart(request)
+        sehir = request.query.get("sehir", "İstanbul").strip() or "İstanbul"
+        g = await self.bot.get(
+            "https://geocoding-api.open-meteo.com/v1/search",
+            params={"name": sehir, "count": 1, "language": "tr", "format": "json"}, cache=86400,
+        )
+        if not g.get("results"):
+            return hata(f"'{sehir}' bulunamadı.", 404)
+        k = g["results"][0]
+        d = await self.bot.get(
+            "https://api.open-meteo.com/v1/forecast",
+            params={
+                "latitude": k["latitude"], "longitude": k["longitude"],
+                "current": "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m",
+                "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+                "timezone": "auto", "forecast_days": 5,
+            },
+            cache=600,
+        )
+        c, dl = d["current"], d["daily"]
+        gunler = []
+        for i, t in enumerate(dl["time"]):
+            ad, ikon = WMO.get(dl["weather_code"][i], ("?", "❔"))
+            gunler.append({"tarih": t, "durum": ad, "ikon": ikon, "min": dl["temperature_2m_min"][i],
+                           "max": dl["temperature_2m_max"][i], "yagis": dl["precipitation_probability_max"][i] or 0})
+        ad, ikon = WMO.get(c["weather_code"], ("?", "❔"))
+        return web.json_response({
+            "yer": ", ".join(x for x in (k.get("name"), k.get("admin1"), k.get("country")) if x),
+            "sicaklik": c["temperature_2m"], "hissedilen": c["apparent_temperature"], "nem": c["relative_humidity_2m"],
+            "ruzgar": c["wind_speed_10m"], "durum": ad, "ikon": ikon, "gunler": gunler,
+        })
+
+    async def deprem(self, request):
+        self._giris_sart(request)
+        liste = []
+        try:
+            now = datetime.now(timezone.utc)
+            d = await self.bot.get(
+                "https://deprem.afad.gov.tr/apiv2/event/filter",
+                params={"start": (now - timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%S"), "end": now.strftime("%Y-%m-%dT%H:%M:%S"),
+                        "orderby": "timedesc", "limit": 30, "format": "json"},
+                cache=60,
+            )
+            for q in d[:30]:
+                t = datetime.fromisoformat(q["date"].replace("Z", "")).replace(tzinfo=timezone.utc)
+                liste.append({"buyukluk": float(q["magnitude"]), "yer": q["location"], "derinlik": float(q["depth"]),
+                              "zaman": int(t.timestamp()), "enlem": float(q["latitude"]), "boylam": float(q["longitude"])})
+            kaynak = "AFAD"
+        except (APIError, KeyError, TypeError, ValueError):
+            d = await self.bot.get("https://api.orhanaydogdu.com.tr/deprem/kandilli/live", cache=60)
+            for q in (d.get("result") or [])[:30]:
+                try:
+                    t = datetime.strptime(q["date_time"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=TZ)
+                    zaman = int(t.timestamp())
+                except (KeyError, ValueError):
+                    zaman = int(time.time())
+                koor = ((q.get("geojson") or {}).get("coordinates") or [0, 0])
+                liste.append({"buyukluk": float(q["mag"]), "yer": q["title"], "derinlik": float(q.get("depth") or 0),
+                              "zaman": zaman, "enlem": koor[1], "boylam": koor[0]})
+            kaynak = "Kandilli"
+        return web.json_response({"kaynak": kaynak, "depremler": liste})
+
+    async def haber(self, request):
+        self._giris_sart(request)
+        konu = request.query.get("q", "").strip()
+        params = {"hl": "tr", "gl": "TR", "ceid": "TR:tr"}
+        if konu:
+            params["q"] = konu
+        raw = await self.bot.get("https://news.google.com/rss" + ("/search" if konu else ""), params=params, text=True, cache=300,
+                                 headers={"User-Agent": BROWSER_UA})
+        try:
+            root = ET.fromstring(raw)
+        except ET.ParseError:
+            raise APIError("Haberler okunamadı.") from None
+        out = []
+        for it in root.findall(".//item")[:25]:
+            baslik, kaynak = it.findtext("title") or "", it.findtext("source") or ""
+            if kaynak and baslik.endswith(f" - {kaynak}"):
+                baslik = baslik[: -len(kaynak) - 3]
+            out.append({"baslik": baslik, "link": it.findtext("link") or "", "kaynak": kaynak, "tarih": it.findtext("pubDate") or ""})
+        return web.json_response({"haberler": out})
+
+    async def roblox_top(self, request):
+        self._giris_sart(request)
+        games, icons, banners = await self._cog("Roblox").top_veri()
+        return web.json_response({"oyunlar": [
+            {"id": g["id"], "ad": g.get("name"), "aktif": g.get("playing") or 0, "ziyaret": g.get("visits") or 0,
+             "favori": g.get("favoritedCount") or 0, "yapimci": (g.get("creator") or {}).get("name"),
+             "ikon": icons.get(g["id"]), "kapak": banners.get(g["id"]) or icons.get(g["id"]),
+             "link": f"https://www.roblox.com/games/{g.get('rootPlaceId')}"}
+            for g in games
+        ]})
+
+    async def valorant(self, request):
+        self._giris_sart(request)
+        q = request.query.get("q", "").strip()
+        if not q:
+            return hata("Skin adı yaz.")
+        cog = self._cog("Valorant")
+        sonuc = (await cog.ara(q))[:15]
+        out = []
+        for s in sonuc:
+            f = await cog.fiyat(s)
+            out.append({
+                "ad": s["tr"], "ad_en": s["en"], "silah": s["silah"], "resim": s["ikon"], "vp": f["vp"],
+                "yaklasik": f["yaklasik"], "not": f["not"], "seviye": f["tier"], "seviye_ikon": f["tier_ikon"],
+                "renk": f"#{f['renk']:06x}", "varyantlar": [c["resim"] for c in s["chromas"] if c.get("resim")],
+                "video": s.get("video"),
+            })
+        return web.json_response({"skinler": out})
+
+
+async def setup(bot):
+    await bot.add_cog(Mobil(bot))

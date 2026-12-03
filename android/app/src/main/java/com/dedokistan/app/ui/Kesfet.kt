@@ -1,0 +1,447 @@
+package com.dedokistan.app.ui
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.dedokistan.app.*
+import kotlinx.coroutines.delay
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+enum class KesfetOgesi(val ad: String, val emoji: String, val renk: Color, val aciklama: String) {
+    Kripto("Kripto", "🪙", Sari, "Canlı fiyatlar ve grafikler"),
+    Doviz("Döviz", "💵", Yesil, "Dolar, euro, altın"),
+    Hava("Hava", "🌤️", Mavi, "5 günlük tahmin"),
+    Deprem("Deprem", "🌍", Kirmizi, "Son depremler"),
+    Haber("Haber", "📰", Color(0xFFB0BEC5), "Gündem"),
+    Roblox("Roblox", "🎮", Color(0xFF00B06F), "En popüler oyunlar"),
+    Valorant("Valorant", "🔫", Color(0xFFFF4655), "Skin fiyatları"),
+}
+
+@Composable
+fun KesfetEkrani(detay: KesfetOgesi?, sec: (KesfetOgesi?) -> Unit) {
+    AnimatedContent(
+        detay,
+        transitionSpec = {
+            if (targetState != null) (slideInVertically { it / 5 } + fadeIn()) togetherWith fadeOut()
+            else fadeIn() togetherWith (slideOutVertically { it / 5 } + fadeOut())
+        },
+        label = "kesfet",
+    ) { d ->
+        if (d == null) KesfetIzgara(sec)
+        else Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ sec(null) }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Geri") }
+                Text("${d.emoji} ${d.ad}", fontSize = 24.sp, fontWeight = FontWeight.Black)
+            }
+            when (d) {
+                KesfetOgesi.Kripto -> KriptoEkrani()
+                KesfetOgesi.Doviz -> DovizEkrani()
+                KesfetOgesi.Hava -> HavaEkrani()
+                KesfetOgesi.Deprem -> DepremEkrani()
+                KesfetOgesi.Haber -> HaberEkrani()
+                KesfetOgesi.Roblox -> RobloxEkrani()
+                KesfetOgesi.Valorant -> ValorantEkrani()
+            }
+        }
+    }
+}
+
+@Composable
+private fun KesfetIzgara(sec: (KesfetOgesi) -> Unit) {
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Baslik("Keşfet", "Botun bütün güçleri tek dokunuşta ✨")
+        LazyVerticalGrid(GridCells.Fixed(2), contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            itemsIndexed(KesfetOgesi.entries) { i, o ->
+                var gorundu by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) { delay(i * 60L); gorundu = true }
+                val s by animateFloatAsState(if (gorundu) 1f else .6f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "s")
+                val a by animateFloatAsState(if (gorundu) 1f else 0f, label = "a")
+                Column(
+                    Modifier.scale(s).fillMaxWidth().height(140.dp).clip(RoundedCornerShape(24.dp))
+                        .background(Brush.linearGradient(listOf(o.renk.copy(alpha = .35f * a), Yuzey.copy(alpha = .9f * a))))
+                        .clickable { sec(o) }.padding(16.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(o.emoji, fontSize = 36.sp)
+                    Column {
+                        Text(o.ad, fontWeight = FontWeight.Black, fontSize = 18.sp)
+                        Text(o.aciklama, color = Soluk, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AramaKutusu(ilk: String, ipucu: String, ara: (String) -> Unit) {
+    var m by remember { mutableStateOf(ilk) }
+    OutlinedTextField(
+        m, { m = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        placeholder = { Text(ipucu) }, singleLine = true, shape = RoundedCornerShape(16.dp),
+        leadingIcon = { Icon(Icons.Rounded.Search, null) },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { if (m.isNotBlank()) ara(m.trim()) }),
+        trailingIcon = { TextButton({ if (m.isNotBlank()) ara(m.trim()) }) { Text("Ara") } },
+    )
+}
+
+@Composable
+private fun Satir(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, icerik: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Yuzey.copy(alpha = .85f))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically, content = icerik,
+    )
+}
+
+// ================================= KRİPTO ================================= //
+@Composable
+fun KriptoEkrani() {
+    var secili by remember { mutableStateOf<String?>(null) }
+    BackHandlerIf(secili != null) { secili = null }
+    AnimatedContent(secili, label = "kripto") { s ->
+        if (s != null) KriptoDetay(s)
+        else Column {
+            AramaKutusu("", "Coin ara: btc, eth, doge…") { secili = it }
+            val (d, tekrar) = rememberYukleyici { Api.get("/api/kripto/top").getJSONArray("coinler").harita { it } }
+            DurumGoster(d, tekrar) { liste ->
+                LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(liste) { c ->
+                        Satir(onClick = { secili = c.str("symbol").lowercase() }) {
+                            Text("#${c.optInt("rank")}", color = Soluk, modifier = Modifier.width(40.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(c.str("symbol"), fontWeight = FontWeight.Black)
+                                Text(c.str("name"), color = Soluk, fontSize = 12.sp, maxLines = 1)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(para(c.dbl("usd")), fontWeight = FontWeight.Bold)
+                                Text(yuzde(c.dbl("ch")), color = yuzdeRenk(c.dbl("ch")), fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun BackHandlerIf(aktif: Boolean, f: () -> Unit) = androidx.activity.compose.BackHandler(aktif, f)
+
+@Composable
+private fun KriptoDetay(sorgu: String) {
+    val (d, tekrar) = rememberYukleyici(sorgu) { Api.get("/api/kripto?q=${Api.q(sorgu)}") }
+    DurumGoster(d, tekrar) { c ->
+        var aralik by remember { mutableStateOf("7G") }
+        LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (c.str("image").isNotBlank()) AsyncImage(c.str("image"), null, Modifier.size(52.dp).clip(CircleShape))
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text("${c.str("name")} (${c.str("symbol")})", fontWeight = FontWeight.Black, fontSize = 20.sp)
+                        c.dbl("rank")?.let { Text("Sıra #${it.toInt()} • ${c.str("kaynak")}", color = Soluk, fontSize = 12.sp) }
+                    }
+                }
+            }
+            item {
+                Kart(Modifier.fillMaxWidth()) {
+                    Text(para(c.dbl("usd")), fontSize = 34.sp, fontWeight = FontWeight.Black)
+                    Text(para(c.dbl("try_"), "₺"), color = Soluk)
+                    Text(yuzde(c.dbl("ch24h")) + " (24s)", color = yuzdeRenk(c.dbl("ch24h")), fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("24S", "7G", "30G", "1Y").forEach { a ->
+                            FilterChip(aralik == a, { aralik = a }, { Text(a) })
+                        }
+                    }
+                    val (g, gt) = rememberYukleyici(sorgu, aralik) {
+                        val arr = Api.get("/api/kripto/grafik?q=${Api.q(sorgu)}&aralik=$aralik").getJSONArray("noktalar")
+                        (0 until arr.length()).map { arr.getJSONArray(it).getDouble(1).toFloat() }
+                    }
+                    DurumGoster(g, gt, iskelet = { Parilti(Modifier.fillMaxWidth().height(180.dp)) }) { Grafik(it, Modifier.fillMaxWidth().height(180.dp)) }
+                }
+            }
+            item {
+                Kart(Modifier.fillMaxWidth()) {
+                    listOf(
+                        "1 saat" to yuzde(c.dbl("ch1h")), "7 gün" to yuzde(c.dbl("ch7d")), "30 gün" to yuzde(c.dbl("ch30d")),
+                        "Piyasa değeri" to "$" + kisa(c.dbl("mcap")), "24s hacim" to "$" + kisa(c.dbl("vol")),
+                        "24s en yüksek" to para(c.dbl("high24")), "24s en düşük" to para(c.dbl("low24")),
+                        "Arz" to kisa(c.dbl("supply")), "Maks. arz" to kisa(c.dbl("max_supply")),
+                        "Zirve (ATH)" to para(c.dbl("ath")),
+                    ).forEach { (k, v) ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                            Text(k, color = Soluk, modifier = Modifier.weight(1f)); Text(v, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+            if (c.str("desc").isNotBlank()) item { Kart(Modifier.fillMaxWidth()) { Text(c.str("desc"), color = Soluk, fontSize = 13.sp) } }
+        }
+    }
+}
+
+/** Kendini çizerek beliren fiyat grafiği. */
+@Composable
+fun Grafik(veri: List<Float>, modifier: Modifier) {
+    if (veri.size < 2) { Text("Grafik verisi yok", color = Soluk); return }
+    val renk = if (veri.last() >= veri.first()) Yesil else Kirmizi
+    val ilerleme = remember(veri) { Animatable(0f) }
+    LaunchedEffect(veri) { ilerleme.animateTo(1f, tween(1100, easing = FastOutSlowInEasing)) }
+    val mn = veri.min(); val mx = veri.max(); val ar = (mx - mn).takeIf { it > 0 } ?: 1f
+    Canvas(modifier.padding(top = 12.dp)) {
+        val n = (veri.size * ilerleme.value).toInt().coerceAtLeast(2)
+        val dx = size.width / (veri.size - 1)
+        fun y(v: Float) = size.height - (v - mn) / ar * size.height * .9f - size.height * .05f
+        val cizgi = Path(); val alan = Path()
+        for (i in 0 until n) {
+            val p = Offset(i * dx, y(veri[i]))
+            if (i == 0) { cizgi.moveTo(p.x, p.y); alan.moveTo(p.x, size.height); alan.lineTo(p.x, p.y) } else { cizgi.lineTo(p.x, p.y); alan.lineTo(p.x, p.y) }
+        }
+        alan.lineTo((n - 1) * dx, size.height); alan.close()
+        drawPath(alan, Brush.verticalGradient(listOf(renk.copy(alpha = .35f), Color.Transparent)))
+        drawPath(cizgi, renk, style = Stroke(5f, cap = StrokeCap.Round))
+        drawCircle(renk, 9f, Offset((n - 1) * dx, y(veri[n - 1])))
+    }
+}
+
+// ================================= DÖVİZ ================================= //
+@Composable
+fun DovizEkrani() {
+    val (d, tekrar) = rememberYukleyici { Api.get("/api/doviz") }
+    DurumGoster(d, tekrar) { r ->
+        LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            r.optJSONObject("altin")?.let { a ->
+                item {
+                    Kart(Modifier.fillMaxWidth(), renk = Sari.copy(alpha = .18f)) {
+                        Text("🥇 Altın", fontWeight = FontWeight.Black, fontSize = 18.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Row { Text("Gram", color = Soluk, modifier = Modifier.weight(1f)); Text(para(a.dbl("gram_tl"), "₺"), fontWeight = FontWeight.Bold) }
+                        Row { Text("Çeyrek (yaklaşık)", color = Soluk, modifier = Modifier.weight(1f)); Text(para(a.dbl("ceyrek_tl"), "₺"), fontWeight = FontWeight.Bold) }
+                        Row { Text("Ons", color = Soluk, modifier = Modifier.weight(1f)); Text(para(a.dbl("ons_usd")), fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
+            items(r.getJSONArray("kurlar").harita { it }) { k ->
+                Satir {
+                    Text(k.str("bayrak"), fontSize = 28.sp); Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) { Text(k.str("kod"), fontWeight = FontWeight.Black); Text(k.str("ad"), color = Soluk, fontSize = 12.sp) }
+                    Text(para(k.dbl("tl"), "₺"), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                }
+            }
+        }
+    }
+}
+
+// ================================= HAVA ================================= //
+@Composable
+fun HavaEkrani() {
+    var sehir by remember { mutableStateOf("İstanbul") }
+    Column {
+        AramaKutusu("", "Şehir ara: Ankara, İzmir, Berlin…") { sehir = it }
+        val (d, tekrar) = rememberYukleyici(sehir) { Api.get("/api/hava?sehir=${Api.q(sehir)}") }
+        DurumGoster(d, tekrar) { h ->
+            val t = rememberInfiniteTransition(label = "hava")
+            val y by t.animateFloat(-6f, 6f, infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "y")
+            LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    Kart(Modifier.fillMaxWidth(), renk = Mavi.copy(alpha = .2f)) {
+                        Text(h.str("yer"), color = Soluk)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(h.str("ikon"), fontSize = 64.sp, modifier = Modifier.offset(y = y.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text("${h.optDouble("sicaklik").toInt()}°", fontSize = 52.sp, fontWeight = FontWeight.Black)
+                                Text(h.str("durum"), fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Text("Hissedilen ${h.optDouble("hissedilen").toInt()}° • Nem %${h.optInt("nem")} • Rüzgar ${h.optDouble("ruzgar").toInt()} km/s", color = Soluk, fontSize = 13.sp)
+                    }
+                }
+                items(h.getJSONArray("gunler").harita { it }) { g ->
+                    val tarih = try { SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(g.str("tarih")) } catch (_: Exception) { null }
+                    Satir {
+                        Text(tarih?.let { SimpleDateFormat("EEEE", Locale("tr")).format(it) } ?: g.str("tarih"), modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                        Text(g.str("ikon"), fontSize = 22.sp); Spacer(Modifier.width(8.dp))
+                        Text("💧%${g.optInt("yagis")}", color = Mavi, fontSize = 12.sp, modifier = Modifier.width(56.dp))
+                        Text("${g.optDouble("min").toInt()}° / ${g.optDouble("max").toInt()}°", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ================================= DEPREM ================================= //
+@Composable
+fun DepremEkrani() {
+    val (d, tekrar) = rememberYukleyici { Api.get("/api/deprem") }
+    val uri = LocalUriHandler.current
+    DurumGoster(d, tekrar) { r ->
+        LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { Text("Kaynak: ${r.str("kaynak")} • son 30 deprem", color = Soluk, fontSize = 12.sp) }
+            items(r.getJSONArray("depremler").harita { it }) { q ->
+                val b = q.optDouble("buyukluk")
+                val renk = when { b >= 5 -> Kirmizi; b >= 4 -> Color(0xFFFF8A3D); b >= 3 -> Sari; else -> Yesil }
+                Satir(onClick = { uri.openUri("https://maps.google.com/?q=${q.optDouble("enlem")},${q.optDouble("boylam")}") }) {
+                    Box(Modifier.size(52.dp).clip(CircleShape).background(renk.copy(alpha = .25f)), contentAlignment = Alignment.Center) {
+                        Text("%.1f".format(b), fontWeight = FontWeight.Black, color = renk, fontSize = 18.sp)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(q.str("yer"), fontWeight = FontWeight.Bold, maxLines = 2)
+                        Text("${once(q.optLong("zaman"))} • ${q.optDouble("derinlik")} km derinlik", color = Soluk, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ================================= HABER ================================= //
+@Composable
+fun HaberEkrani() {
+    var konu by remember { mutableStateOf("") }
+    val uri = LocalUriHandler.current
+    Column {
+        AramaKutusu("", "Konu ara (boş = gündem)") { konu = it }
+        val (d, tekrar) = rememberYukleyici(konu) { Api.get("/api/haber" + if (konu.isNotBlank()) "?q=${Api.q(konu)}" else "").getJSONArray("haberler").harita { it } }
+        DurumGoster(d, tekrar) { liste ->
+            LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(liste) { h ->
+                    Satir(onClick = { runCatching { uri.openUri(h.str("link")) } }) {
+                        Column {
+                            Text(h.str("baslik"), fontWeight = FontWeight.SemiBold)
+                            Text(h.str("kaynak"), color = Mavi, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ================================= ROBLOX ================================= //
+@Composable
+fun RobloxEkrani() {
+    val (d, tekrar) = rememberYukleyici { Api.get("/api/roblox/top").getJSONArray("oyunlar").harita { it } }
+    val uri = LocalUriHandler.current
+    DurumGoster(d, tekrar, iskelet = { YukleniyorListe(4, 180) }) { liste ->
+        LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            itemsIndexed(liste) { i, o ->
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Yuzey.copy(alpha = .9f)).clickable { runCatching { uri.openUri(o.str("link")) } }) {
+                    Box {
+                        AsyncImage(o.str("kapak"), o.str("ad"), Modifier.fillMaxWidth().aspectRatio(16f / 9f), contentScale = ContentScale.Crop)
+                        Text(
+                            "#${i + 1}", Modifier.padding(10.dp).clip(RoundedCornerShape(10.dp)).background(Arka.copy(alpha = .75f)).padding(horizontal = 10.dp, vertical = 4.dp),
+                            fontWeight = FontWeight.Black, color = Sari,
+                        )
+                    }
+                    Column(Modifier.padding(14.dp)) {
+                        Text(o.str("ad"), fontWeight = FontWeight.Black, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("👤 ${o.str("yapimci")}", color = Soluk, fontSize = 12.sp)
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Text("🟢 ${kisa(o.optDouble("aktif"))} aktif", fontWeight = FontWeight.Bold, color = Yesil, fontSize = 13.sp)
+                            Text("👁 ${kisa(o.optDouble("ziyaret"))}", color = Soluk, fontSize = 13.sp)
+                            Text("⭐ ${kisa(o.optDouble("favori"))}", color = Soluk, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ================================= VALORANT ================================= //
+@Composable
+fun ValorantEkrani() {
+    var sorgu by remember { mutableStateOf<String?>(null) }
+    Column {
+        AramaKutusu("", "Skin ara: reaver vandal, prime…") { sorgu = it }
+        val s = sorgu
+        if (s == null) {
+            Text("🔫 Bir skin adı yaz, VP fiyatını ve görselini göstereyim.", color = Soluk, modifier = Modifier.padding(24.dp))
+        } else {
+            val (d, tekrar) = rememberYukleyici(s) { Api.get("/api/valorant?q=${Api.q(s)}").getJSONArray("skinler").harita { it } }
+            DurumGoster(d, tekrar, iskelet = { YukleniyorListe(3, 160) }) { liste ->
+                if (liste.isEmpty()) Text("Skin bulunamadı. 🤷", color = Soluk, modifier = Modifier.padding(24.dp))
+                LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(liste) { k ->
+                        val renk = runCatching { Color(android.graphics.Color.parseColor(k.str("renk"))) }.getOrDefault(Mor)
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                                .background(Brush.linearGradient(listOf(renk.copy(alpha = .35f), Yuzey.copy(alpha = .95f)))).padding(16.dp)
+                        ) {
+                            AsyncImage(k.str("resim"), k.str("ad"), Modifier.fillMaxWidth().height(110.dp), contentScale = ContentScale.Fit)
+                            Spacer(Modifier.height(10.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(k.str("ad"), fontWeight = FontWeight.Black, fontSize = 17.sp)
+                                    Text(k.str("silah") + (k.str("seviye").takeIf { it.isNotBlank() }?.let { " • $it" } ?: ""), color = Soluk, fontSize = 12.sp)
+                                }
+                                if (k.str("seviye_ikon").isNotBlank()) AsyncImage(k.str("seviye_ikon"), null, Modifier.size(28.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    if (k.isNull("vp")) "—" else (if (k.optBoolean("yaklasik")) "~" else "") + "${k.optInt("vp")} VP",
+                                    fontWeight = FontWeight.Black, color = Sari, fontSize = 18.sp,
+                                )
+                            }
+                            if (k.str("not").isNotBlank()) Text(k.str("not"), color = Soluk, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                            val varyant = k.optJSONArray("varyantlar")
+                            if (varyant != null && varyant.length() > 1) {
+                                LazyRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items((0 until varyant.length()).map { varyant.getString(it) }) { url ->
+                                        AsyncImage(url, null, Modifier.width(110.dp).height(48.dp).clip(RoundedCornerShape(10.dp)).background(Arka.copy(alpha = .5f)).padding(4.dp), contentScale = ContentScale.Fit)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -141,30 +141,38 @@ class Valorant(commands.Cog, name="Valorant"):
         sonuc.sort(key=lambda x: (x[0], x[1]))
         return [s for _, _, s in sonuc]
 
-    async def kart(self, s: dict, varyant: int = 0) -> discord.Embed:
+    async def fiyat(self, s: dict) -> dict:
+        """Skin fiyat/seviye bilgisi (Discord ve mobil API ortak kullanır)."""
         tierler = await self._tierler()
-        t = tierler.get(s["tier"] or "")
-        dev = (t or {}).get("devName")
+        t = tierler.get(s["tier"] or "") or {}
+        dev = t.get("devName")
         fiyatlar = await self._henrik_fiyatlar()
         kesin = fiyatlar.get((s["level1"] or "").lower()) or fiyatlar.get(s["uuid"].lower())
-
         if kesin:
-            fiyat_txt = f"**{num(kesin)} VP**"
-            not_txt = "Kesin fiyat (mağaza verisi)"
+            vp, yaklasik, metin = kesin, False, "Kesin fiyat (mağaza verisi)"
         elif dev in STANDART_FIYAT:
             vp = STANDART_FIYAT[dev][1 if s["bicak"] else 0]
-            fiyat_txt = f"**{'~' if dev in DEGISKEN else ''}{num(vp)} VP**"
-            not_txt = "Seviyeye göre standart fiyat" + (" (bu seviyede skine göre değişebilir)" if dev in DEGISKEN else "")
+            yaklasik = dev in DEGISKEN
+            metin = "Seviyeye göre standart fiyat" + (" (bu seviyede skine göre değişebilir)" if yaklasik else "")
         else:
-            fiyat_txt = "**Mağazada satılmıyor**"
-            not_txt = "Battle Pass / etkinlik / ücretsiz skin"
-
+            vp, yaklasik, metin = None, False, "Battle Pass / etkinlik / ücretsiz skin"
         renk = 0xFF4655
-        if t and t.get("highlightColor"):
+        if t.get("highlightColor"):
             try:
                 renk = int(t["highlightColor"][:6], 16)
             except ValueError:
                 pass
+        return {"vp": vp, "yaklasik": yaklasik, "not": metin, "tier": t.get("displayName") or dev,
+                "tier_dev": dev, "tier_ikon": t.get("displayIcon"), "renk": renk, "_t": t}
+
+    async def kart(self, s: dict, varyant: int = 0) -> discord.Embed:
+        f = await self.fiyat(s)
+        t, dev, renk = f["_t"] or None, f["tier_dev"], f["renk"]
+        if f["vp"]:
+            fiyat_txt = f"**{'~' if f['yaklasik'] else ''}{num(f['vp'])} VP**"
+        else:
+            fiyat_txt = "**Mağazada satılmıyor**"
+        not_txt = f["not"]
 
         e = discord.Embed(title=f"🔫 {s['tr']}", color=renk)
         if s["en"] != s["tr"]:

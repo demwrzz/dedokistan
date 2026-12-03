@@ -100,7 +100,8 @@ class Roblox(commands.Cog, name="Roblox"):
         return icons, banners
 
     # ------------------------------------------------------------------ #
-    async def top_liste(self) -> tuple[str, list[discord.Embed], list[dict]]:
+    async def top_veri(self) -> tuple[list[dict], dict, dict]:
+        """En çok oynanan 10 oyun + ikon ve kapak resimleri (Discord ve mobil API ortak)."""
         ids = await self._explore_oyunlar()
         if not ids:
             ids = YEDEK_OYUNLAR
@@ -111,6 +112,10 @@ class Roblox(commands.Cog, name="Roblox"):
         games.sort(key=lambda g: g.get("playing") or 0, reverse=True)
         games = games[:10]
         icons, banners = await self._resimler([g["id"] for g in games])
+        return games, icons, banners
+
+    async def top_liste(self) -> tuple[str, list[discord.Embed], list[dict]]:
+        games, icons, banners = await self.top_veri()
 
         toplam = sum(g.get("playing") or 0 for g in games)
         enfazla = max(games[0].get("playing") or 1, 1)
