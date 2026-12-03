@@ -129,6 +129,24 @@ fun ProfilEkrani(ben: Kullanici, guncelle: (Kullanici) -> Unit, cikis: () -> Uni
             Text("Sunucu", fontWeight = FontWeight.Bold)
             Text(Api.sunucu, color = Soluk, fontSize = 13.sp)
             Text("Sürüm ${BuildConfig.VERSION_NAME}", color = Soluk, fontSize = 13.sp)
+            Spacer(Modifier.height(10.dp))
+            var denetim by remember { mutableStateOf<String?>(null) }
+            var bakiyor by remember { mutableStateOf(false) }
+            FilledTonalButton(
+                onClick = {
+                    bakiyor = true
+                    kapsam.launch {
+                        denetim = when (GuncellemeDurumu.kontrolEt()) {
+                            true -> { GuncellemeDurumu.gizlendi = false; "🎉 Yeni sürüm bulundu: ${GuncellemeDurumu.yeni?.ad}" }
+                            false -> "✅ Zaten en son sürümü kullanıyorsun."
+                            null -> "⚠️ Kontrol edilemedi, internetini kontrol et."
+                        }
+                        bakiyor = false
+                    }
+                },
+                enabled = !bakiyor, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+            ) { Text(if (bakiyor) "Kontrol ediliyor…" else "🔄 Güncellemeleri denetle") }
+            denetim?.let { Text(it, Modifier.padding(top = 6.dp), color = Soluk, fontSize = 13.sp) }
         }
         Spacer(Modifier.height(16.dp))
         OutlinedButton(

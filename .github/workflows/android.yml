@@ -43,8 +43,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Uygulamanın "güncelleme var mı" diye baktığı dosya
+          jq -n --argjson kod ${{ github.run_number }} --arg ad "1.0.${{ github.run_number }}" \
+                --arg notlar "$(git log -1 --format=%s)" \
+                --arg apk "https://github.com/${{ github.repository }}/releases/download/latest/Dedokistan.apk" \
+                '{kod: $kod, ad: $ad, notlar: $notlar, apk: $apk}' > surum.json
+          cat surum.json
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest Dedokistan.apk \
+          gh release create latest Dedokistan.apk surum.json \
             --title "📱 Dedokistan Android (son sürüm)" \
             --notes "Telefondan bu sayfayı aç, **Dedokistan.apk**'ya dokun ve kur. Derleme: #${{ github.run_number }} • ${{ github.sha }}" \
             --target "${{ github.sha }}"

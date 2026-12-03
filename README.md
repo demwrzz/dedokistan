@@ -58,7 +58,7 @@ Telefonda çalışan, **hesaplı ve online** uygulama. Bot, Railway'de aynı zam
 
 ### APK'yı telefona kurmak
 - GitHub'da repo → **Releases → `latest`** → **Dedokistan.apk**'yı telefondan indir ve aç ("bilinmeyen kaynaklara izin ver" de).
-- `android/` klasöründe her değişiklik olduğunda GitHub Actions APK'yı kendisi derleyip bu sürüme yükler. Güncelleme için yeni APK'yı kurman yeterli, hesabın gitmez.
+- `android/` klasöründe her değişiklik olduğunda GitHub Actions APK'yı kendisi derleyip bu sürüme yükler. **Uygulama yeni sürümü kendisi fark eder** ve alttan "Şimdi güncelle" kartı çıkarır (Profil → "Güncellemeleri denetle" ile de bakılabilir). Hesabın gitmez.
 - Kendin derlemek istersen: `cd android && ./gradlew assembleRelease` (Android SDK gerekir).
 
 > Not: APK imzalama anahtarı (`android/app/dedokistan.jks`) repoda duruyor ki güncellemeler eskisinin üstüne kurulabilsin. Repo herkese açık olduğu için bu sadece hobi kullanımı içindir.
