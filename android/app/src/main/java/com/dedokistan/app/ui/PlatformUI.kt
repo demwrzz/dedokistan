@@ -10,6 +10,7 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -113,6 +114,44 @@ fun BildirimAyari() {
             Text("⚠️ Telefonun pil tasarrufu bildirimleri geciktirebilir.", color = Sari, fontSize = 12.sp)
             FilledTonalButton({ Bildirim.pilKisitiniKaldir(ctx) }, Modifier.fillMaxWidth().padding(top = 6.dp), shape = RoundedCornerShape(14.dp)) {
                 Text("🔋 Pil kısıtlamasını kaldır")
+            }
+        }
+    }
+}
+
+/** Skin videosunu uygulamanın içinde oynatır. */
+@Composable
+fun VideoDiyalogu(baslik: String, url: String, kapat: () -> Unit) {
+    var yukleniyor by remember(url) { mutableStateOf(true) }
+    var hata by remember(url) { mutableStateOf(false) }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = kapat,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(12.dp).background(Arka, RoundedCornerShape(20.dp)).padding(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("🎬 $baslik", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 2)
+                TextButton(kapat) { Text("Kapat") }
+            }
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(androidx.compose.ui.graphics.Color.Black, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                androidx.compose.ui.viewinterop.AndroidView(
+                    factory = { c ->
+                        android.widget.VideoView(c).apply {
+                            val mc = android.widget.MediaController(c)
+                            mc.setAnchorView(this)
+                            setMediaController(mc)
+                            setOnPreparedListener { mp -> mp.isLooping = true; yukleniyor = false; start() }
+                            setOnErrorListener { _, _, _ -> hata = true; yukleniyor = false; true }
+                            setVideoURI(Uri.parse(url))
+                        }
+                    },
+                    onRelease = { it.stopPlayback() },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (yukleniyor) CircularProgressIndicator(color = Pembe)
+                if (hata) Text("Video oynatılamadı 😕", color = Soluk)
             }
         }
     }

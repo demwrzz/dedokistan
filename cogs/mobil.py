@@ -786,7 +786,7 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
                 "ad": s["tr"], "ad_en": s["en"], "silah": s["silah"], "resim": s["ikon"], "vp": f["vp"],
                 "yaklasik": f["yaklasik"], "not": f["not"], "seviye": f["tier"], "seviye_ikon": f["tier_ikon"],
                 "renk": f"#{f['renk']:06x}", "varyantlar": [c["resim"] for c in s["chromas"] if c.get("resim")],
-                "video": s.get("video"),
+                "video": s.get("video"), "videolar": s.get("videolar") or [], "yeni": bool(s.get("yeni")),
             })
         return web.json_response({"skinler": out})
 

@@ -54,3 +54,13 @@ fun BildirimAyari() {
         }
     }
 }
+
+/** PC'de video varsayılan tarayıcıda/oynatıcıda açılır. */
+@Composable
+fun VideoDiyalogu(baslik: String, url: String, kapat: () -> Unit) {
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    LaunchedEffect(url) {
+        runCatching { uri.openUri(url) }
+        kapat()
+    }
+}

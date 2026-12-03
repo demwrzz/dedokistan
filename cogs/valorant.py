@@ -30,7 +30,28 @@ STANDART_FIYAT = {
     "Ultra": (2475, 4950),
 }
 DEGISKEN = {"Exclusive", "Ultra"}  # bu seviyelerde fiyat skine göre değişebiliyor
+ARALIK = {"Exclusive": ("2.175–2.675", "4.350–5.350"), "Ultra": ("2.475–2.675", "4.950–5.350")}
+PREMIUM_TIER = "60bca009-4182-7998-dee7-b8a2558dc369"
+
+# valorant-api.com'a henüz eklenmemiş yeni skinler. Gerçek veri gelince (aynı İngilizce ad) bunlar otomatik gizlenir.
+# Fiyatlar Riot'un mağazasından değil, çıkış haberlerinden: (silah İngilizce adı, VP)
+EK_SETLER = [
+    {
+        "tr": "Asil//3.0", "en": "Prime//3.0", "tier": PREMIUM_TIER, "paket_vp": 7100,
+        "not": "Yeni set (Aralık 2026). Fiyat çıkış haberlerine göre; görsel ve videolar veri kaynağı güncellenince gelecek.",
+        "skinler": [("Warden", 1775), ("Outlaw", 1775), ("Bulldog", 1775), ("Ghost", 1775), ("Kunai", 4350)],
+    },
+]
 TIER_EMOJI = {"Select": "🔵", "Deluxe": "🟢", "Premium": "🟣", "Exclusive": "🟠", "Ultra": "🟡"}
+
+
+LEVEL_TUR = {"VFX": "Efektler", "Animation": "Animasyon", "Finisher": "Bitirici", "SoundEffects": "Ses efekti",
+             "KillCounter": "Leş sayacı", "KillBanner": "Leş afişi", "TopFrag": "Top frag", "Randomizer": "Rastgele", "InspectAndKill": "İnceleme"}
+
+
+def _varyant_ad(ad: str) -> str:
+    m = re.search(r"\((.+?)\)", ad.replace("\n", " "))
+    return m.group(1) if m else ad.replace("\n", " ")
 
 
 def _norm(s: str) -> str:
@@ -69,6 +90,14 @@ class Valorant(commands.Cog, name="Valorant"):
                 levels = s.get("levels") or []
                 chromas = s.get("chromas") or []
                 video = next((l.get("streamedVideo") for l in reversed(levels) if l.get("streamedVideo")), None)
+                videolar = [
+                    {"ad": "Temel" if i == 0 else f"Seviye {i + 1}" + (f" • {LEVEL_TUR.get((l.get('levelItem') or '').split('::')[-1], '')}" if l.get("levelItem") else ""),
+                     "url": l["streamedVideo"]}
+                    for i, l in enumerate(levels) if l.get("streamedVideo")
+                ] + [
+                    {"ad": "Varyant • " + _varyant_ad(c.get("displayName") or ""), "url": c["streamedVideo"]}
+                    for c in chromas if c.get("streamedVideo")
+                ]
                 ikon = s.get("displayIcon") or (levels[0].get("displayIcon") if levels else None) or (chromas[0].get("fullRender") if chromas else None)
                 out.append({
                     "uuid": s["uuid"],
@@ -82,12 +111,31 @@ class Valorant(commands.Cog, name="Valorant"):
                     "seviye": len(levels),
                     "level1": levels[0]["uuid"] if levels else None,
                     "video": video,
+                    "videolar": videolar,
                     "chromas": [
                         {"ad": c.get("displayName") or s["displayName"], "resim": c.get("fullRender") or c.get("displayIcon"), "swatch": c.get("swatch")}
                         for c in chromas if (c.get("fullRender") or c.get("displayIcon"))
                     ],
                     "n": _norm(s["displayName"]),
                     "n_en": _norm(ad_en),
+                })
+        # Henüz veri kaynağında olmayan yeni setler
+        silahlar = {en_silah.get(w["uuid"], w["displayName"]): w for w in tr.get("data", [])}
+        mevcut = {x["n_en"] for x in out}
+        for set_ in EK_SETLER:
+            for silah_en, vp in set_["skinler"]:
+                bicak = silah_en == "Kunai"
+                w = silahlar.get("Melee" if bicak else silah_en) or {}
+                ad_tr, ad_en = f"{set_['tr']} {silah_en}", f"{set_['en']} {silah_en}"
+                if _norm(ad_en) in mevcut or _norm(ad_en.replace("//", " ")) in mevcut:
+                    continue
+                out.append({
+                    "uuid": f"ek-{_norm(ad_en).replace(' ', '-')}", "tr": ad_tr, "en": ad_en,
+                    "silah": (w.get("displayName") or silah_en) if not bicak else "Kunai", "silah_en": silah_en,
+                    "bicak": bicak, "tier": set_["tier"], "ikon": w.get("displayIcon"), "seviye": 4 if not bicak else 2,
+                    "level1": None, "video": None, "videolar": [], "chromas": [],
+                    "n": _norm(ad_tr), "n_en": _norm(ad_en),
+                    "sabit_vp": vp, "ek_not": set_["not"], "paket_vp": set_["paket_vp"], "yeni": True,
                 })
         return out
 
@@ -149,11 +197,22 @@ class Valorant(commands.Cog, name="Valorant"):
         fiyatlar = await self._henrik_fiyatlar()
         kesin = fiyatlar.get((s["level1"] or "").lower()) or fiyatlar.get(s["uuid"].lower())
         if kesin:
-            vp, yaklasik, metin = kesin, False, "Kesin fiyat (mağaza verisi)"
+            vp, yaklasik, metin = kesin, False, "Kesin fiyat (Riot mağaza verisi)"
+        elif s.get("sabit_vp"):
+            vp, yaklasik, metin = s["sabit_vp"], True, s.get("ek_not") or "Tahmini fiyat"
+            if s.get("paket_vp"):
+                metin += f" Paketin tamamı ~{num(s['paket_vp'])} VP."
         elif dev in STANDART_FIYAT:
             vp = STANDART_FIYAT[dev][1 if s["bicak"] else 0]
             yaklasik = dev in DEGISKEN
-            metin = "Seviyeye göre standart fiyat" + (" (bu seviyede skine göre değişebilir)" if yaklasik else "")
+            if yaklasik and _norm(s["en"]).startswith("champions"):
+                # Champions skinleri her yıl seviyenin en üst fiyatından satılıyor
+                vp = 5350 if s["bicak"] else 2675
+                metin = "Champions skinleri standart fiyatı"
+            elif yaklasik:
+                metin = f"Tahmini: {dev} seviyesi {ARALIK[dev][1 if s['bicak'] else 0]} VP arası. Kesin fiyat için HENRIK_API_KEY ekle."
+            else:
+                metin = "Seviyeye göre standart Riot fiyatı"
         else:
             vp, yaklasik, metin = None, False, "Battle Pass / etkinlik / ücretsiz skin"
         renk = 0xFF4655
@@ -174,14 +233,15 @@ class Valorant(commands.Cog, name="Valorant"):
             fiyat_txt = "**Mağazada satılmıyor**"
         not_txt = f["not"]
 
-        e = discord.Embed(title=f"🔫 {s['tr']}", color=renk)
+        e = discord.Embed(title=f"{'🆕 ' if s.get('yeni') else '🔫 '}{s['tr']}", color=renk)
         if s["en"] != s["tr"]:
             e.description = f"*{s['en']}*"
         e.add_field(name="💎 Fiyat", value=f"{fiyat_txt}\n-# {not_txt}", inline=True)
         e.add_field(name="🏷️ Seviye", value=f"{TIER_EMOJI.get(dev, '⚪')} {(t or {}).get('displayName') or dev or 'Yok'}", inline=True)
         e.add_field(name="🔧 Silah", value=s["silah"], inline=True)
         e.add_field(name="⬆️ Yükseltme", value=f"{s['seviye']} seviye", inline=True)
-        e.add_field(name="🎨 Varyant", value=f"{len(s['chromas'])} renk", inline=True)
+        e.add_field(name="🎨 Varyant", value=f"{len(s['chromas'])} renk" if s["chromas"] else "—", inline=True)
+        e.add_field(name="🎬 Video", value=f"{len(s.get('videolar') or [])} oyun içi video" if s.get("videolar") else "Yok", inline=True)
 
         resim = s["ikon"]
         if s["chromas"]:
@@ -305,8 +365,10 @@ class SkinView(discord.ui.View):
             ileri.callback = self._yon(1)
             self.add_item(geri)
             self.add_item(ileri)
-        if self.skin.get("video"):
-            self.add_item(discord.ui.Button(emoji="🎬", label="Videoyu izle", url=self.skin["video"], row=0))
+        if self.skin.get("videolar"):
+            vid = discord.ui.Button(emoji="🎬", label="Oyun içi video", style=discord.ButtonStyle.primary, row=0)
+            vid.callback = self._video
+            self.add_item(vid)
         if self.digerleri:
             sec = discord.ui.Select(
                 placeholder="🔎 Bunu mu demek istedin? Diğer sonuçlar...",
@@ -336,6 +398,11 @@ class SkinView(discord.ui.View):
         self._kur()
         await inter.response.edit_message(embed=await self.cog.kart(self.skin), view=self)
 
+    async def _video(self, inter: discord.Interaction):
+        v = VideoView(self.skin)
+        await inter.response.send_message(v.icerik(), view=v)
+        v.message = await inter.original_response()
+
     async def interaction_check(self, inter: discord.Interaction) -> bool:
         if inter.user.id != self.sahip:
             await inter.response.send_message("Bu arama senin değil, kendin `.check <skin>` yaz 😊", ephemeral=True)
@@ -349,6 +416,42 @@ class SkinView(discord.ui.View):
         if self.message:
             try:
                 await self.message.edit(view=self)
+            except discord.HTTPException:
+                pass
+
+
+class VideoView(discord.ui.View):
+    """Skinin oyun içi videosunu sohbete gömer (Discord mp4 linkini oynatıcı olarak gösterir); seviyeler arasında geçilir."""
+
+    def __init__(self, skin: dict):
+        super().__init__(timeout=600)
+        self.skin = skin
+        self.videolar = skin["videolar"][:25]
+        # En etkileyici olanla başla: son seviye (bitirici/animasyon)
+        seviye = [i for i, v in enumerate(self.videolar) if not v["ad"].startswith("Varyant")]
+        self.i = seviye[-1] if seviye else 0
+        self.message: discord.Message | None = None
+        if len(self.videolar) > 1:
+            sec = discord.ui.Select(
+                placeholder="🎬 Başka bir seviyenin videosunu seç…",
+                options=[discord.SelectOption(label=cut(v["ad"], 100), value=str(i), emoji="▶️") for i, v in enumerate(self.videolar)],
+            )
+            sec.callback = self._sec
+            self.sec = sec
+            self.add_item(sec)
+
+    def icerik(self) -> str:
+        v = self.videolar[self.i]
+        return f"🎬 **{self.skin['tr']}** — {v['ad']} ({self.i + 1}/{len(self.videolar)})\n{v['url']}"
+
+    async def _sec(self, inter: discord.Interaction):
+        self.i = int(self.sec.values[0])
+        await inter.response.edit_message(content=self.icerik(), view=self)
+
+    async def on_timeout(self):
+        if self.message:
+            try:
+                await self.message.edit(view=None)
             except discord.HTTPException:
                 pass
 

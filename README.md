@@ -89,7 +89,7 @@ python bot.py
 | ⭐ Genel | `.help` `.ping` `.botbilgi` `.davet` `.avatar` `.banner` `.kullanici` `.sunucu` |
 | 🎮 Roblox | `.roblox` (en çok oynanan 10 oyun, resimli) `.robloxoyun <isim>` `.robloxuser <kullanıcı>` |
 | 🎧 Müzik | `.play <şarkı/link>` `.soyle [kadın] <cümle>` `.sestest` `.skip` `.pause` `.durdur` `.kuyruk` `.np` `.ses` `.tekrar` `.karistir` `.cikar` — bot **🎧 Spotify Takılmaca** ses kanalında çalar |
-| 🔫 Valorant | `.check <skin adı>` (VP fiyatı, seviye, resim, varyantlar — sadece `valorant-skin` kanalında) `.skinkanal` |
+| 🔫 Valorant | `.check <skin adı>` (VP fiyatı, seviye, resim, varyantlar, 🎬 oyun içi videolar — sadece `valorant-skin` kanalında) `.skinkanal` |
 | 🎄 Yılbaşı | En üstte otomatik geri sayım kanalı, 1 Ocak 00:00'da @everyone kutlama • `.yilbasi` `.yilbasikur` |
 | 🪙 Kripto | `.kripto <coin>` (canlı grafik + 24S/7G/30G/1Y butonları) `.kriptotop` (seçmeli menü) `.trend` |
 | 💰 Finans | `.doviz [100 usd try]` `.altin` `.borsa <THYAO/AAPL>` |

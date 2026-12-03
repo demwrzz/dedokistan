@@ -397,8 +397,10 @@ fun RobloxEkrani() {
 @Composable
 fun ValorantEkrani() {
     var sorgu by remember { mutableStateOf<String?>(null) }
+    var oynatilan by remember { mutableStateOf<Pair<String, String>?>(null) }
+    oynatilan?.let { (baslik, url) -> VideoDiyalogu(baslik, url) { oynatilan = null } }
     Column {
-        AramaKutusu("", "Skin ara: reaver vandal, prime…") { sorgu = it }
+        AramaKutusu("", "Skin ara: reaver vandal, asil 3.0…") { sorgu = it }
         val s = sorgu
         if (s == null) {
             Text("🔫 Bir skin adı yaz, VP fiyatını ve görselini göstereyim.", color = Soluk, modifier = Modifier.padding(24.dp))
@@ -417,6 +419,10 @@ fun ValorantEkrani() {
                             Spacer(Modifier.height(10.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
+                                    if (k.optBoolean("yeni")) {
+                                        Text("🆕 YENİ", fontSize = 10.sp, fontWeight = FontWeight.Black, color = Sari,
+                                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Sari.copy(alpha = .2f)).padding(horizontal = 6.dp, vertical = 1.dp))
+                                    }
                                     Text(k.str("ad"), fontWeight = FontWeight.Black, fontSize = 17.sp)
                                     Text(k.str("silah") + (k.str("seviye").takeIf { it.isNotBlank() }?.let { " • $it" } ?: ""), color = Soluk, fontSize = 12.sp)
                                 }
@@ -428,6 +434,19 @@ fun ValorantEkrani() {
                                 )
                             }
                             if (k.str("not").isNotBlank()) Text(k.str("not"), color = Soluk, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                            val videolar = k.optJSONArray("videolar")?.harita { it }.orEmpty()
+                            if (videolar.isNotEmpty()) {
+                                Text("🎬 Oyun içi videolar", fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(videolar) { v ->
+                                        AssistChip(
+                                            onClick = { oynatilan = "${k.str("ad")} • ${v.str("ad")}" to v.str("url") },
+                                            label = { Text("▶ ${v.str("ad")}", fontSize = 12.sp) },
+                                            colors = AssistChipDefaults.assistChipColors(containerColor = Arka.copy(alpha = .55f), labelColor = Color.White),
+                                        )
+                                    }
+                                }
+                            }
                             val varyant = k.optJSONArray("varyantlar")
                             if (varyant != null && varyant.length() > 1) {
                                 LazyRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
