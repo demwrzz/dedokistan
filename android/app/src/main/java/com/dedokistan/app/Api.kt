@@ -19,10 +19,11 @@ class ApiHata(mesaj: String, val kod: Int = 0) : Exception(mesaj)
 object Api {
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)  // sohbet uzun yoklaması 25 sn bekleyebilir
         .build()
     private val JSON = "application/json; charset=utf-8".toMediaType()
-    private lateinit var prefs: android.content.SharedPreferences
+    lateinit var prefs: android.content.SharedPreferences
+        private set
 
     var sunucu: String = ""
         private set
@@ -30,6 +31,7 @@ object Api {
         private set
 
     fun baslat(ctx: Context) {
+        if (::prefs.isInitialized) return
         prefs = ctx.getSharedPreferences("dedokistan", Context.MODE_PRIVATE)
         sunucu = prefs.getString("sunucu", null)?.takeIf { it.isNotBlank() } ?: BuildConfig.SUNUCU
         token = prefs.getString("token", null)
@@ -44,19 +46,20 @@ object Api {
 
     fun tokenAyarla(t: String?) {
         token = t
-        prefs.edit().putString("token", t).apply()
+        prefs.edit().putString("token", t).remove("son_bildirim_id").apply()
     }
 
     fun q(s: String): String = URLEncoder.encode(s, "UTF-8")
 
-    suspend fun get(yol: String): JSONObject = istek("GET", yol, null)
+    suspend fun get(yol: String, arkaPlan: Boolean = false): JSONObject = istek("GET", yol, null, arkaPlan)
     suspend fun post(yol: String, govde: JSONObject = JSONObject()): JSONObject = istek("POST", yol, govde)
 
-    private suspend fun istek(yontem: String, yol: String, govde: JSONObject?): JSONObject =
+    private suspend fun istek(yontem: String, yol: String, govde: JSONObject?, arkaPlan: Boolean = false): JSONObject =
         withContext(Dispatchers.IO) {
             if (sunucu.isBlank()) throw ApiHata("Sunucu adresi ayarlı değil.")
             val b = Request.Builder().url(sunucu + yol)
             token?.let { b.header("Authorization", "Bearer $it") }
+            if (arkaPlan) b.header("X-Arka-Plan", "1")
             if (yontem == "POST") b.post((govde ?: JSONObject()).toString().toRequestBody(JSON)) else b.get()
             try {
                 http.newCall(b.build()).execute().use { r ->

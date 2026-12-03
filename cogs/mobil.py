@@ -174,6 +174,7 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         self.runner: web.AppRunner | None = None
         self.ip_sayac: dict[str, deque] = defaultdict(deque)
         self.son_mesaj: dict[int, float] = {}
+        self.yeni_mesaj = asyncio.Event()  # uzun yoklama (long-poll) bekleyenleri uyandırır
         self.hazir = asyncio.Event()       # yedek geri yüklenene kadar API beklemede
         self.yedek_kilit = asyncio.Lock()
         self.son_yedek = 0                 # en son yedeklenen değişiklik sayacı
@@ -262,7 +263,8 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         u = self.db.bir(
             "SELECT k.* FROM oturumlar o JOIN kullanicilar k ON k.id = o.kullanici_id WHERE o.token = ?", tok_ozet(tok)
         )
-        if u:
+        # Arka plan bildirim servisi "X-Arka-Plan" gönderir: kullanıcıyı online göstermesin
+        if u and request.headers.get("X-Arka-Plan") != "1":
             simdi = int(time.time())
             if simdi - u["son_gorulme"] > 15:
                 self.db.yaz("UPDATE kullanicilar SET son_gorulme = ? WHERE id = ?", simdi, u["id"], onemli=False)
@@ -391,11 +393,27 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
             sonra = int(request.query.get("sonra", "0"))
         except ValueError:
             sonra = 0
+        try:
+            bekle = min(max(float(request.query.get("bekle", "0")), 0), 30)
+        except ValueError:
+            bekle = 0
         if sonra > 0:
             rows = self.db.q("SELECT * FROM mesajlar WHERE id > ? ORDER BY id LIMIT 100", sonra)
+            if not rows and bekle:
+                # Yeni mesaj gelene kadar (en fazla `bekle` sn) bağlantıyı açık tut
+                olay = self.yeni_mesaj
+                try:
+                    await asyncio.wait_for(olay.wait(), bekle)
+                except asyncio.TimeoutError:
+                    pass
+                rows = self.db.q("SELECT * FROM mesajlar WHERE id > ? ORDER BY id LIMIT 100", sonra)
         else:
             rows = list(reversed(self.db.q("SELECT * FROM mesajlar ORDER BY id DESC LIMIT 60")))
         return web.json_response({"mesajlar": [self._mesaj_json(r, u["id"]) for r in rows]})
+
+    def _mesaj_haber(self):
+        self.yeni_mesaj.set()
+        self.yeni_mesaj = asyncio.Event()
 
     async def sohbet_gonder(self, request):
         u = self._giris_sart(request)
@@ -411,6 +429,7 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
             "INSERT INTO mesajlar (kullanici_id, kaynak, yazar, avatar, metin, zaman) VALUES (?,?,?,?,?,?)",
             u["id"], "app", u["ad"], u["avatar"], metin, int(time.time()),
         )
+        self._mesaj_haber()
         self.db.yaz("UPDATE kullanicilar SET mesaj_sayisi = mesaj_sayisi + 1 WHERE id = ?", u["id"])
         asyncio.create_task(self._discorda_ilet(u["avatar"], u["ad"], metin))
         r = self.db.bir("SELECT * FROM mesajlar WHERE id = ?", mid)
@@ -585,6 +604,7 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
             "INSERT INTO mesajlar (kullanici_id, kaynak, yazar, avatar, metin, zaman) VALUES (?,?,?,?,?,?)",
             None, "discord", m.author.display_name, m.author.display_avatar.with_size(64).url, metin[:500], int(time.time()),
         )
+        self._mesaj_haber()
 
     @commands.command(name="uygulama", aliases=["app", "apk", "mobil"], brief="Dedokistan Android uygulamasını indir")
     async def uygulama(self, ctx: commands.Context):

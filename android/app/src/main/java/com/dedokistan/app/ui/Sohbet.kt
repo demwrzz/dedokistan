@@ -21,6 +21,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dedokistan.app.Api
 import com.dedokistan.app.ApiHata
+import com.dedokistan.app.Bildirim
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.dedokistan.app.Kullanici
 import com.dedokistan.app.Mesaj
 import com.dedokistan.app.harita
@@ -46,17 +50,26 @@ fun SohbetEkrani(ben: Kullanici) {
         yeni.filter { it.id !in varOlan }.let { if (it.isNotEmpty()) mesajlar.addAll(it) }
     }
 
-    // ~3 saniyede bir yeni mesajları çek
+    // Sohbet ekrandayken bildirim gösterme, birikenleri temizle
+    val ctx = LocalContext.current
+    DisposableEffect(Unit) {
+        Bildirim.sohbetGorunuyor = true; Bildirim.temizle(ctx)
+        onDispose { Bildirim.sohbetGorunuyor = false }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { Bildirim.sohbetGorunuyor = true; Bildirim.temizle(ctx) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { Bildirim.sohbetGorunuyor = false }
+
+    // Yeni mesajları uzun yoklamayla çek: sunucu mesaj gelince anında cevap verir
     LaunchedEffect(Unit) {
         while (true) {
+            val son = mesajlar.lastOrNull()?.id ?: 0
             try {
-                val son = mesajlar.lastOrNull()?.id ?: 0
-                val r = Api.get("/api/sohbet?sonra=$son").getJSONArray("mesajlar").harita(Mesaj::json)
+                val r = Api.get("/api/sohbet?sonra=$son&bekle=20").getJSONArray("mesajlar").harita(Mesaj::json)
                 ekle(r)
                 hata = null
-            } catch (e: ApiHata) { hata = e.message }
+                delay(if (son == 0L) 3000 else 250)
+            } catch (e: ApiHata) { hata = e.message; delay(3000) }
             ilkYukleme = false
-            delay(3000)
         }
     }
     LaunchedEffect(mesajlar.size) {

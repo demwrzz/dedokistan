@@ -12,7 +12,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import com.dedokistan.app.Api
+import com.dedokistan.app.Bildirim
+import com.dedokistan.app.Gezinti
 import com.dedokistan.app.ApiHata
 import com.dedokistan.app.Kullanici
 import kotlinx.coroutines.delay
@@ -43,6 +50,19 @@ fun Uygulama() {
         }
     }
 
+    // Giriş yapılınca bildirim izni iste ve bildirim servisini başlat
+    val ctx = LocalContext.current
+    val izinIste = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { verildi ->
+        if (verildi) Bildirim.baslat(ctx)
+    }
+    LaunchedEffect(ben?.id) {
+        if (ben == null) return@LaunchedEffect
+        if (Bildirim.acikMi(ctx)) {
+            if (Bildirim.izinVar(ctx)) Bildirim.baslat(ctx)
+            else if (Build.VERSION.SDK_INT >= 33) izinIste.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     // Arka planda düzenli "buradayım" sinyali: online listesinde görünmek için
     LaunchedEffect(ben?.id) {
         while (ben != null) {
@@ -64,7 +84,7 @@ fun Uygulama() {
                 1 -> GirisEkrani(onGiris = { ben = it })
                 else -> ben?.let { k ->
                     AnaIskelet(ben = k, benGuncelle = { ben = it }, cikis = {
-                        Api.tokenAyarla(null); ben = null
+                        Bildirim.durdur(ctx); Api.tokenAyarla(null); ben = null
                     })
                 }
             }
@@ -77,6 +97,12 @@ fun Uygulama() {
 fun AnaIskelet(ben: Kullanici, benGuncelle: (Kullanici) -> Unit, cikis: () -> Unit) {
     var sekme by rememberSaveable { mutableStateOf(Sekme.Ana) }
     var detay by remember { mutableStateOf<KesfetOgesi?>(null) }
+
+    // Bildirime dokunulunca sohbet sekmesine geç
+    LaunchedEffect(Gezinti.istenenSekme) {
+        if (Gezinti.istenenSekme == "sohbet") { sekme = Sekme.Sohbet; detay = null }
+        Gezinti.istenenSekme = null
+    }
 
     BackHandler(enabled = detay != null || sekme != Sekme.Ana) {
         if (detay != null) detay = null else sekme = Sekme.Ana

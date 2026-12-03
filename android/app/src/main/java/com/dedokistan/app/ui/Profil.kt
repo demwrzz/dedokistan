@@ -25,6 +25,14 @@ import androidx.compose.ui.unit.sp
 import com.dedokistan.app.Api
 import com.dedokistan.app.ApiHata
 import com.dedokistan.app.BuildConfig
+import com.dedokistan.app.Bildirim
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.dedokistan.app.Kullanici
 import com.dedokistan.app.harita
 import kotlinx.coroutines.delay
@@ -125,6 +133,8 @@ fun ProfilEkrani(ben: Kullanici, guncelle: (Kullanici) -> Unit, cikis: () -> Uni
             mesaj?.let { Text(it, Modifier.padding(top = 8.dp), color = Soluk) }
         }
         Spacer(Modifier.height(16.dp))
+        BildirimAyari()
+        Spacer(Modifier.height(16.dp))
         Kart(Modifier.fillMaxWidth()) {
             Text("Sunucu", fontWeight = FontWeight.Bold)
             Text(Api.sunucu, color = Soluk, fontSize = 13.sp)
@@ -154,5 +164,38 @@ fun ProfilEkrani(ben: Kullanici, guncelle: (Kullanici) -> Unit, cikis: () -> Uni
             modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Kirmizi),
         ) { Icon(Icons.AutoMirrored.Rounded.Logout, null); Spacer(Modifier.width(8.dp)); Text("Çıkış yap") }
+    }
+}
+
+@Composable
+fun BildirimAyari() {
+    val ctx = LocalContext.current
+    var acik by remember { mutableStateOf(Bildirim.acikMi(ctx) && Bildirim.izinVar(ctx)) }
+    var pilKisitli by remember { mutableStateOf(Bildirim.pilKisitli(ctx)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        pilKisitli = Bildirim.pilKisitli(ctx)
+        acik = Bildirim.acikMi(ctx) && Bildirim.izinVar(ctx)
+    }
+    val izinIste = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { verildi ->
+        Bildirim.ayarla(ctx, verildi); acik = verildi
+    }
+    Kart(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("🔔 Sohbet bildirimleri", fontWeight = FontWeight.Bold)
+                Text("Uygulama kapalıyken de yeni mesajlardan haberin olsun", color = Soluk, fontSize = 12.sp)
+            }
+            Switch(acik, { yeni ->
+                if (yeni && !Bildirim.izinVar(ctx) && Build.VERSION.SDK_INT >= 33) izinIste.launch(Manifest.permission.POST_NOTIFICATIONS)
+                else { Bildirim.ayarla(ctx, yeni); acik = yeni }
+            })
+        }
+        if (acik && pilKisitli) {
+            Spacer(Modifier.height(10.dp))
+            Text("⚠️ Telefonun pil tasarrufu bildirimleri geciktirebilir.", color = Sari, fontSize = 12.sp)
+            FilledTonalButton({ Bildirim.pilKisitiniKaldir(ctx) }, Modifier.fillMaxWidth().padding(top = 6.dp), shape = RoundedCornerShape(14.dp)) {
+                Text("🔋 Pil kısıtlamasını kaldır")
+            }
+        }
     }
 }
