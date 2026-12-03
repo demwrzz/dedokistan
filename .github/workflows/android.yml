@@ -30,7 +30,8 @@ jobs:
           DEDOKISTAN_SUNUCU: ${{ vars.DEDOKISTAN_SUNUCU }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          # Maven sunucusu bazen 429 verir; 3 kez dene
+          for i in 1 2 3; do ./gradlew assembleRelease --no-daemon && break; [ $i = 3 ] && exit 1; sleep $((i * 30)); done
           cp app/build/outputs/apk/release/app-release.apk ../Dedokistan.apk
 
       - uses: actions/upload-artifact@v4
