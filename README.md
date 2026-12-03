@@ -38,6 +38,7 @@ Repoda bir `Dockerfile` var; Railway bunu kullanarak müzik için gereken **ffmp
 | `YILBASI_KANAL` | 1 Ocak kutlamasının atılacağı kanal adı (boşsa sunucunun sistem kanalı / genel). |
 | `MUZIK_KANAL` | Müzik ses kanalının adı (varsayılan `🎧 Spotify Takılmaca`). |
 | `YTDLP_COOKIES` | Opsiyonel. YouTube "bot olmadığını doğrula" hatası verirse, bir YouTube hesabının `cookies.txt` içeriği. Yoksa bot SoundCloud'a geçer. |
+| `YEDEK_SUNUCU_ID` | Bot birden fazla sunucudaysa yedek kanalının açılacağı sunucunun ID'si (boşsa en eski sunucu). |
 | `DATA_DIR` | Uygulama hesaplarının ve sohbetin saklandığı klasör (varsayılan: `/data` varsa orası). |
 | `UYGULAMA_SOHBET_KANAL` | Uygulama sohbetinin bağlı olduğu Discord kanalı (varsayılan `uygulama-sohbet`, bot kendisi açar). |
 | `NASA_API_KEY` | `.nasa` için kendi anahtarın (varsayılan `DEMO_KEY`, https://api.nasa.gov) |
@@ -52,7 +53,7 @@ Telefonda çalışan, **hesaplı ve online** uygulama. Bot, Railway'de aynı zam
 
 ### Kurulum (bir kere)
 1. **Railway → servis → Settings → Networking → Generate Domain**. Port sorarsa `8080` yaz. Çıkan adres (örn. `dedokistan-production.up.railway.app`) uygulamanın sunucu adresidir. Tarayıcıda açınca `Dedokistan API çalışıyor. 📱` yazmalı.
-2. **Hesaplar silinmesin diye Volume ekle:** Railway → servise sağ tık / **+ New → Volume** → servise bağla, **Mount path: `/data`**. (Volume yoksa her deploy'da hesaplar ve sohbet sıfırlanır.)
+2. **Yedekleme otomatik, bir şey yapmana gerek yok.** Bot hesapları ve sohbeti her değişiklikten sonra (en geç 1 dk içinde) Discord'da kendi açtığı gizli **`🔒・dedokistan-yedek`** kanalına yedekler, Railway botu yeniden başlattığında oradan geri yükler. Bu kanalı **silme**. Botun **Kanalları Yönet** izni olmalı. Hemen yedek almak için: `.yedekal` (sadece admin). *(İstersen Railway'de `/data` yoluna bir Volume da bağlayabilirsin, şart değil.)*
 3. *(Opsiyonel)* GitHub repo → **Settings → Secrets and variables → Actions → Variables → New variable**: `DEDOKISTAN_SUNUCU` = Railway adresin. Böylece uygulama adresi kendisi bilir; yoksa ilk açılışta "Sunucu adresi" kutusuna bir kere yazarsın.
 
 ### APK'yı telefona kurmak

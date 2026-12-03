@@ -5,18 +5,24 @@ Bot ile aynı süreçte, Railway'in verdiği $PORT üzerinde çalışan bir aioh
   - Global sohbet; Discord'daki "📱・uygulama-sohbet" kanalıyla iki yönlü köprü
   - Botun veri kaynakları: kripto, döviz/altın, hava, deprem, haber, Roblox, Valorant
 
-Veriler SQLite'ta tutulur: $DATA_DIR/dedokistan.db (Railway'de bir Volume'u /data'ya bağla).
+Veriler SQLite'ta tutulur: $DATA_DIR/dedokistan.db. Railway'de Volume gerekmez: veritabanı her değişiklikten
+sonra (en geç ~1 dk) Discord'daki gizli "🔒・dedokistan-yedek" kanalına yedeklenir ve bot yeniden
+başladığında oradan geri yüklenir.
 """
 from __future__ import annotations
 
 import asyncio
+import gzip
 import hashlib
 import hmac
+import io
 import logging
 import os
 import re
 import secrets
+import signal
 import sqlite3
+import tempfile
 import time
 import xml.etree.ElementTree as ET
 from collections import defaultdict, deque
@@ -25,7 +31,7 @@ from zoneinfo import ZoneInfo
 
 import discord
 from aiohttp import web
-from discord.ext import commands
+from discord.ext import commands, tasks
 
 from utils import APIError, BROWSER_UA
 
@@ -36,6 +42,9 @@ PORT = int(os.getenv("PORT", "8080"))
 SOHBET_KANAL = os.getenv("UYGULAMA_SOHBET_KANAL", "uygulama-sohbet")
 ONLINE_SANIYE = 90
 API_SURUM = 1
+YEDEK_KANAL = "dedokistan-yedek"
+YEDEK_DOSYA = "dedokistan-db.gz"
+YEDEK_SUNUCU = os.getenv("YEDEK_SUNUCU_ID", "")
 APK_LINK = "https://github.com/demwrzz/dedokistan/releases/tag/latest"
 KULLANICI_RE = re.compile(r"^[A-Za-z0-9_.çğıöşüÇĞİÖŞÜ]{3,20}$")
 AVATARLAR = ["😎", "🦊", "🐱", "🐼", "🐸", "🦁", "🐺", "👾", "🤖", "🎮", "🔥", "⚡", "🍕", "👑", "💎", "🚀"]
@@ -89,6 +98,33 @@ class DB:
             """
         )
         self.c.commit()
+        self.degisiklik = 0  # önemli yazma sayacı: yedek gerekip gerekmediğini anlamak için
+
+    def bos(self) -> bool:
+        return not self.bir("SELECT 1 FROM kullanicilar LIMIT 1") and not self.bir("SELECT 1 FROM mesajlar LIMIT 1")
+
+    def disa_aktar(self) -> bytes:
+        """Tutarlı bir anlık kopya alıp gzip'ler."""
+        with tempfile.TemporaryDirectory() as d:
+            yol = os.path.join(d, "y.db")
+            hedef = sqlite3.connect(yol)
+            self.c.backup(hedef)
+            hedef.close()
+            with open(yol, "rb") as f:
+                return gzip.compress(f.read(), 9)
+
+    def ice_aktar(self, veri: bytes) -> None:
+        """Yedeği mevcut veritabanının yerine koyar."""
+        with tempfile.TemporaryDirectory() as d:
+            yol = os.path.join(d, "y.db")
+            with open(yol, "wb") as f:
+                f.write(gzip.decompress(veri))
+            kaynak = sqlite3.connect(yol)
+            if kaynak.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                kaynak.close()
+                raise ValueError("Yedek dosyası bozuk.")
+            kaynak.backup(self.c)
+            kaynak.close()
 
     def q(self, sql: str, *a) -> list[sqlite3.Row]:
         return self.c.execute(sql, a).fetchall()
@@ -96,10 +132,17 @@ class DB:
     def bir(self, sql: str, *a) -> sqlite3.Row | None:
         return self.c.execute(sql, a).fetchone()
 
-    def yaz(self, sql: str, *a) -> int:
+    def yaz(self, sql: str, *a, onemli: bool = True) -> int:
         cur = self.c.execute(sql, a)
         self.c.commit()
+        if onemli:
+            self.degisiklik += 1
         return cur.lastrowid
+
+
+def tok_ozet(tok: str) -> str:
+    """Oturum anahtarları veritabanında (ve yedekte) düz değil, özet olarak tutulur."""
+    return hashlib.sha256(tok.encode()).hexdigest()
 
 
 def sifre_ozet(sifre: str, tuz: str) -> str:
@@ -131,6 +174,10 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         self.runner: web.AppRunner | None = None
         self.ip_sayac: dict[str, deque] = defaultdict(deque)
         self.son_mesaj: dict[int, float] = {}
+        self.hazir = asyncio.Event()       # yedek geri yüklenene kadar API beklemede
+        self.yedek_kilit = asyncio.Lock()
+        self.son_yedek = 0                 # en son yedeklenen değişiklik sayacı
+        self.yedek_hata_bildirildi = False
 
     # ----------------------------- yaşam döngüsü ------------------------ #
     async def cog_load(self):
@@ -160,14 +207,32 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         await self.runner.setup()
         await web.TCPSite(self.runner, "0.0.0.0", PORT).start()
         log.info("Mobil API %d portunda çalışıyor (veri: %s)", PORT, DATA_DIR)
+        self.yedek_dongusu.start()
+        asyncio.get_running_loop().call_later(180, self.hazir.set)  # Discord hiç bağlanamazsa bile API açılsın
+        try:
+            asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, lambda: asyncio.create_task(self._kapanis()))
+        except (NotImplementedError, RuntimeError):
+            pass
+
+    async def _kapanis(self):
+        """Railway yeniden deploy ederken SIGTERM gönderir: son değişiklikleri yedekleyip kapan."""
+        log.info("SIGTERM alındı, son yedek alınıyor…")
+        try:
+            await asyncio.wait_for(self.yedekle(), 8)
+        except Exception:  # noqa: BLE001
+            log.exception("Kapanış yedeği alınamadı")
+        await self.bot.close()
 
     async def cog_unload(self):
+        self.yedek_dongusu.cancel()
         if self.runner:
             await self.runner.cleanup()
         self.db.c.close()
 
     @web.middleware
     async def _hata_ara(self, request: web.Request, handler):
+        if not self.hazir.is_set() and request.path.startswith("/api/") and request.path != "/api/durum":
+            return hata("Sunucu yeni açıldı, veriler yükleniyor. Birkaç saniye sonra tekrar dene. ⏳", 503)
         try:
             return await handler(request)
         except web.HTTPException:
@@ -195,12 +260,12 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         if not tok:
             return None
         u = self.db.bir(
-            "SELECT k.* FROM oturumlar o JOIN kullanicilar k ON k.id = o.kullanici_id WHERE o.token = ?", tok
+            "SELECT k.* FROM oturumlar o JOIN kullanicilar k ON k.id = o.kullanici_id WHERE o.token = ?", tok_ozet(tok)
         )
         if u:
             simdi = int(time.time())
             if simdi - u["son_gorulme"] > 15:
-                self.db.yaz("UPDATE kullanicilar SET son_gorulme = ? WHERE id = ?", simdi, u["id"])
+                self.db.yaz("UPDATE kullanicilar SET son_gorulme = ? WHERE id = ?", simdi, u["id"], onemli=False)
         return u
 
     def _giris_sart(self, request: web.Request) -> sqlite3.Row:
@@ -274,13 +339,13 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
 
     async def _oturum_ac(self, uid: int):
         tok = secrets.token_urlsafe(32)
-        self.db.yaz("INSERT INTO oturumlar (token, kullanici_id, olusturma) VALUES (?,?,?)", tok, uid, int(time.time()))
+        self.db.yaz("INSERT INTO oturumlar (token, kullanici_id, olusturma) VALUES (?,?,?)", tok_ozet(tok), uid, int(time.time()))
         u = self.db.bir("SELECT * FROM kullanicilar WHERE id = ?", uid)
         return web.json_response({"token": tok, "kullanici": kullanici_json(u)})
 
     async def cikis(self, request):
         tok = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
-        self.db.yaz("DELETE FROM oturumlar WHERE token = ?", tok)
+        self.db.yaz("DELETE FROM oturumlar WHERE token = ?", tok_ozet(tok))
         return web.json_response({"ok": True})
 
     async def ben(self, request):
@@ -380,8 +445,126 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
 
     @commands.Cog.listener()
     async def on_ready(self):
+        if not self.hazir.is_set():
+            try:
+                await self.geri_yukle()
+            except Exception:  # noqa: BLE001
+                log.exception("Yedek geri yüklenemedi")
+            self.son_yedek = self.db.degisiklik
+            self.hazir.set()
         for g in self.bot.guilds:
             await self.kanal_kur(g)
+
+    # ------------------------------ yedekleme --------------------------- #
+    def _yedek_kanallari(self) -> list[discord.TextChannel]:
+        return [c for g in self.bot.guilds for c in g.text_channels if YEDEK_KANAL in c.name.lower()]
+
+    async def _yedek_kanali(self) -> discord.TextChannel | None:
+        kanallar = self._yedek_kanallari()
+        if YEDEK_SUNUCU:
+            kanallar = [c for c in kanallar if str(c.guild.id) == YEDEK_SUNUCU] or kanallar
+        if kanallar:
+            return kanallar[0]
+        adaylar = [g for g in self.bot.guilds if g.me.guild_permissions.manage_channels]
+        if YEDEK_SUNUCU:
+            adaylar = [g for g in adaylar if str(g.id) == YEDEK_SUNUCU] or adaylar
+        if not adaylar:
+            return None
+        g = min(adaylar, key=lambda x: x.id)
+        try:
+            ch = await g.create_text_channel(
+                f"🔒・{YEDEK_KANAL}",
+                overwrites={
+                    g.default_role: discord.PermissionOverwrite(view_channel=False),
+                    g.me: discord.PermissionOverwrite(view_channel=True, send_messages=True, attach_files=True, read_message_history=True, manage_messages=True),
+                },
+                topic="Dedokistan uygulamasının otomatik veritabanı yedekleri. Bu kanalı SİLME, mesajlarına dokunma!",
+                reason="Mobil uygulama veritabanı yedeği",
+            )
+            await ch.send(
+                "🔒 Bu kanal **Dedokistan uygulamasının hesap ve sohbet yedeklerini** tutar. Bot yeniden başladığında verileri buradan geri yükler.\n"
+                "⚠️ **Kanalı silme, dosyalara dokunma.** Şifreler şifrelenmiş halde saklanır."
+            )
+            return ch
+        except discord.HTTPException:
+            log.exception("Yedek kanalı açılamadı")
+            return None
+
+    async def geri_yukle(self):
+        if not self.db.bos():
+            log.info("Yerel veritabanı dolu, yedekten geri yükleme gerekmiyor.")
+            return
+        en_yeni: discord.Attachment | None = None
+        zaman = None
+        for ch in self._yedek_kanallari():
+            try:
+                async for m in ch.history(limit=50):
+                    if m.author.id != self.bot.user.id:
+                        continue
+                    for a in m.attachments:
+                        if a.filename == YEDEK_DOSYA and (zaman is None or m.created_at > zaman):
+                            en_yeni, zaman = a, m.created_at
+                    if en_yeni and m.created_at <= zaman:
+                        break
+            except discord.HTTPException:
+                continue
+        if not en_yeni:
+            log.info("Discord'da yedek bulunamadı, boş veritabanıyla başlanıyor.")
+            return
+        veri = await en_yeni.read()
+        await asyncio.get_running_loop().run_in_executor(None, self.db.ice_aktar, veri)
+        uye = self.db.bir("SELECT COUNT(*) n FROM kullanicilar")["n"]
+        mesaj = self.db.bir("SELECT COUNT(*) n FROM mesajlar")["n"]
+        log.info("Yedek geri yüklendi (%s): %d üye, %d mesaj", zaman, uye, mesaj)
+
+    async def yedekle(self, zorla: bool = False) -> bool:
+        async with self.yedek_kilit:
+            surum = self.db.degisiklik
+            if not zorla and surum == self.son_yedek:
+                return False
+            ch = await self._yedek_kanali()
+            if not ch:
+                if not self.yedek_hata_bildirildi:
+                    log.warning("Yedek kanalı yok ve açılamıyor (botun 'Kanalları Yönet' izni gerekli).")
+                    self.yedek_hata_bildirildi = True
+                return False
+            self.db.yaz("DELETE FROM mesajlar WHERE id <= (SELECT MAX(id) - 5000 FROM mesajlar)", onemli=False)
+            self.db.yaz("DELETE FROM oturumlar WHERE olusturma < ?", int(time.time()) - 180 * 86400, onemli=False)
+            veri = await asyncio.get_running_loop().run_in_executor(None, self.db.disa_aktar)
+            uye = self.db.bir("SELECT COUNT(*) n FROM kullanicilar")["n"]
+            mesaj = self.db.bir("SELECT COUNT(*) n FROM mesajlar")["n"]
+            yeni = await ch.send(
+                f"🗄️ Uygulama yedeği • 👥 {uye} üye • 💬 {mesaj} mesaj • <t:{int(time.time())}:R>",
+                file=discord.File(io.BytesIO(veri), filename=YEDEK_DOSYA),
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+            self.son_yedek = surum
+            # Son 3 yedeği tut, eskilerini sil
+            tutulan = 0
+            async for m in ch.history(limit=50):
+                if m.author.id == self.bot.user.id and any(a.filename == YEDEK_DOSYA for a in m.attachments):
+                    tutulan += 1
+                    if tutulan > 3 and m.id != yeni.id:
+                        try:
+                            await m.delete()
+                        except discord.HTTPException:
+                            pass
+            return True
+
+    @tasks.loop(minutes=1)
+    async def yedek_dongusu(self):
+        if not self.hazir.is_set() or not self.bot.is_ready():
+            return
+        try:
+            await self.yedekle()
+        except Exception:  # noqa: BLE001
+            log.exception("Yedekleme başarısız")
+
+    @commands.command(name="yedekal", brief="Uygulama verilerini hemen Discord'a yedekle (admin)", hidden=True)
+    @commands.has_permissions(administrator=True)
+    async def yedekal(self, ctx: commands.Context):
+        ok = await self.yedekle(zorla=True)
+        await ctx.send("✅ Yedek alındı." if ok else "❌ Yedek alınamadı: botun **Kanalları Yönet** izni olmalı.")
 
     @commands.Cog.listener()
     async def on_guild_join(self, guild):
