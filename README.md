@@ -95,6 +95,7 @@ python bot.py
 | 💰 Finans | `.doviz [100 usd try]` `.altin` `.borsa <THYAO/AAPL>` |
 | 🧠 Bilgi | `.wiki` `.hava` `.saat` `.ulke` `.tdk` `.ingilizce` `.ceviri` `.deprem` `.namaz` `.tatil` `.haber` `.ip` `.github` `.paket/.npm/.pypi` `.nasa` `.iss` `.astronot` `.urban` `.sayi` |
 | 🎬 Film, Müzik & Oyun | `.film` `.dizi` `.anime` `.manga` `.muzik` `.sozler` `.steam` `.minecraft` `.pokemon` `.kitap` `.tarif` `.kokteyl` |
+| 📖 Argo Sözlük | `.yeni sözlük` (rastgele 10 kelime ve küfürlü karşılığı, 🔄 ile yenile) |
 | 🎉 Eğlence | `.zar` `.yazitura` `.8ball` `.sec` `.rastgele` `.ask` `.espri` `.saka` `.tavsiye` `.bilgi` `.quiz` `.kedi` `.kopek` `.tilki` `.meme` |
 | 🛠️ Araçlar | `.hesapla` `.birim` `.qr` `.kisalt` `.sifre` `.anket` `.hatirlat` `.base64` `.ters` `.say` `.renk` `.ekran` `.google` |
 | 🛡️ Moderasyon | `.sil` `.at` `.yasakla` `.yasakkaldir` `.sustur` `.susturkaldir` `.yavasmod` |
