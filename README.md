@@ -61,6 +61,7 @@ Ana sayfadaki **Kripto Cüzdanım** butonu, Trust Wallet / Exodus mantığında 
 - **Desteklenenler:** Bitcoin (bc1… SegWit), Ethereum, BNB Smart Chain, Polygon, Base, Arbitrum; USDT/USDC; sözleşme adresiyle istediğin token
 - **Al:** QR kod + adres kopyalama • **Gönder:** adres kontrolü, MAX, ağ ücreti gösterimi, BTC için yavaş/normal/hızlı
 - **Güvenlik:** 12 kelime (BIP39) yalnızca cihazda, şifreyle AES-256-GCM kilitli; telefonda ayrıca Android Keystore. Sunucuya hiçbir şey gitmez, bakiyeler doğrudan blokzincirden okunur. Kelimeler ekran görüntüsüne ve yedeklemeye kapalıdır.
+- **Yeni cüzdan** 12 kelimeyi göstermeden hemen açılır; yedeklenene kadar cüzdanda uyarı şeridi ve 6 saatte bir hatırlatma çıkar (Cüzdanım → Yedekle).
 - Aynı 12 kelime Trust Wallet / Exodus / MetaMask'ta da aynı adresleri verir (m/44'/60'/0'/0/0 ve m/84'/0'/0'/0/0).
 - Testler: `cd android && ./gradlew :masaustu:test` (BIP39/84/143/173/350 test vektörleri)
 

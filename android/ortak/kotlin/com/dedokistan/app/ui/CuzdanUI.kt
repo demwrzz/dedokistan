@@ -61,6 +61,7 @@ private sealed interface CEkran {
     data class Sec(val gonder: Boolean) : CEkran
     data object Ayarlar : CEkran
     data object TokenEkle : CEkran
+    data object Yedekle : CEkran
 }
 
 // --------------------------------- biçim --------------------------------- //
@@ -113,6 +114,7 @@ fun CuzdanEkrani(kapat: () -> Unit) {
                     is CEkran.Sec -> VarlikSec(e.gonder, geri) { v -> yigin.removeAt(yigin.lastIndex); git(if (e.gonder) CEkran.Gonder(v) else CEkran.Al(v)) }
                     CEkran.Ayarlar -> Ayarlar(git, geri)
                     CEkran.TokenEkle -> TokenEkle(geri)
+                    CEkran.Yedekle -> YedekleEkrani(geri)
                 }
             }
         }
@@ -146,6 +148,26 @@ private fun Portfoy(git: (CEkran) -> Unit, kapat: () -> Unit) {
         IconButton({ git(CEkran.Ayarlar) }) { Icon(Icons.Rounded.Settings, "Ayarlar") }
     }, geri = kapat)
 
+    // Yedeklenmemiş cüzdan: ara ara (6 saatte bir) açılır uyarı
+    var hatirlat by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(800); if (Cuzdan.hatirlatmaZamani()) { hatirlat = true; Cuzdan.hatirlatildi() } }
+    if (hatirlat) {
+        AlertDialog(
+            onDismissRequest = { hatirlat = false },
+            icon = { Text("🔑", fontSize = 36.sp) },
+            title = { Text("Cüzdanını yedekle", textAlign = TextAlign.Center) },
+            text = {
+                Text(
+                    "12 kurtarma kelimeni henüz yedeklemedin. Telefonun kaybolur, bozulur ya da uygulama silinirse " +
+                        "cüzdandaki her şey kaybolur. 2 dakikanı alır.",
+                    textAlign = TextAlign.Center,
+                )
+            },
+            confirmButton = { Button({ hatirlat = false; git(CEkran.Yedekle) }) { Text("Şimdi yedekle") } },
+            dismissButton = { TextButton({ hatirlat = false }) { Text("Sonra hatırlat") } },
+        )
+    }
+
     val liste = Cuzdan.varliklar
         .filter { !sifirGizle || Cuzdan.miktar(it).signum() > 0 }
         .sortedWith(compareByDescending<Varlik> { Cuzdan.deger(it) }.thenByDescending { Cuzdan.miktar(it).signum() })
@@ -178,6 +200,7 @@ private fun Portfoy(git: (CEkran) -> Unit, kapat: () -> Unit) {
                 }
             }
         }
+        if (!Cuzdan.yedeklendi) item { YedekSeridi { git(CEkran.Yedekle) } }
         Cuzdan.hata?.let { h -> item { Text("⚠️ $h", color = Sari, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp)) } }
         item {
             Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -340,6 +363,10 @@ private fun Al(v: Varlik, geri: () -> Unit) {
     LaunchedEffect(kopyalandi) { if (kopyalandi) { delay(2000); kopyalandi = false } }
     UstCubuk("${v.sembol} al", geri = geri)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (!Cuzdan.yedeklendi) Text(
+            "🔑 Para almadan önce kurtarma kelimelerini yedeklemeni öneririz (Cüzdanım → Şimdi yedekle).",
+            color = Kirmizi, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 12.dp),
+        )
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Sari.copy(alpha = .15f)).padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -556,6 +583,7 @@ private fun Ayarlar(git: (CEkran) -> Unit, geri: () -> Unit) {
             Bilgi("Bitcoin", kisaAdres(Cuzdan.hesap?.btc.orEmpty()))
             Bilgi("EVM (ETH/BNB/POL/Base/Arb)", kisaAdres(Cuzdan.hesap?.evm.orEmpty()))
         }
+        if (!Cuzdan.yedeklendi) AyarSatiri("⚠️", "Cüzdanı yedekle", "Henüz yedeklenmedi! 12 kelimeyi yaz ve doğrula", Sari) { git(CEkran.Yedekle) }
         AyarSatiri("🔑", "Kurtarma kelimelerini göster", "Şifren sorulur") { diyalog = 1 }
         AyarSatiri("🔒", "Şifreyi değiştir", "Eski şifren gerekir") { diyalog = 2 }
         AyarSatiri("➕", "Token ekle", "Sözleşme adresiyle") { git(CEkran.TokenEkle) }
@@ -712,3 +740,51 @@ private fun TokenEkle(geri: () -> Unit) {
 
 @Composable
 private fun Modifier.horizontalScrollSafe(): Modifier = this.then(Modifier.horizontalScroll(rememberScrollState()))
+
+// ------------------------------- yedekleme ------------------------------- //
+@Composable
+private fun YedekSeridi(yedekle: () -> Unit) {
+    Row(
+        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(Kirmizi.copy(alpha = .18f)).border(1.dp, Kirmizi.copy(alpha = .5f), RoundedCornerShape(18.dp))
+            .clickable(onClick = yedekle).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("⚠️", fontSize = 24.sp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Cüzdanın yedeklenmedi", fontWeight = FontWeight.Bold)
+            Text("Telefon kaybolursa paran da gider. 12 kelimeni şimdi yedekle.", color = Soluk, fontSize = 12.sp)
+        }
+        Spacer(Modifier.width(8.dp))
+        FilledTonalButton(yedekle, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Yedekle", fontSize = 13.sp) }
+    }
+}
+
+/** Önce şifre sorar, sonra uyarı → kelimeler → doğrulama. */
+@Composable
+private fun YedekleEkrani(geri: () -> Unit) {
+    var kelimeler by remember { mutableStateOf<String?>(null) }
+    var bitti by remember { mutableStateOf(false) }
+    val k = kelimeler
+    when {
+        bitti -> {
+            UstCubuk("Cüzdan yedeklendi", geri = geri)
+            Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(Modifier.height(40.dp))
+                Text("✅", fontSize = 64.sp)
+                Text("Harika, cüzdanın yedeklendi!", fontSize = 22.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+                Text("Kağıdı güvenli bir yerde sakla. Telefonun kaybolsa bile 12 kelimeyle paranı geri alabilirsin.",
+                    color = Soluk, textAlign = TextAlign.Center, modifier = Modifier.padding(12.dp))
+                Spacer(Modifier.height(16.dp))
+                Button(geri, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) { Text("Cüzdana dön", fontWeight = FontWeight.Bold) }
+            }
+        }
+        k == null -> {
+            UstCubuk("Cüzdanı yedekle", geri = geri)
+            // Şifre doğruysa diyalog kapanır ama ekrandan çıkılmaz; Vazgeç'te geri dönülür
+            SifreDiyalogu("Yedeklemek için şifreni gir", "Devam", { if (kelimeler == null) geri() }) { s -> kelimeler = Cuzdan.kelimeler(s) }
+        }
+        else -> YedeklemeAkisi(k, bitti = { kelimeler = null; bitti = true }, iptal = geri)
+    }
+}

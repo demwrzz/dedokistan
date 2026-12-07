@@ -38,11 +38,15 @@ object Cuzdan {
         get() = gizliD.value
         set(v) { gizliD.value = v; depo.mantikKoy("gizli", v) }
 
+    /** Kurtarma kelimeleri kullanıcıya gösterilip doğrulandı mı? (Yeni cüzdanda "sonra" denebilir.) */
+    var yedeklendi by mutableStateOf(true); private set
+
     val varliklar: List<Varlik> get() = VARSAYILAN_VARLIKLAR + ozelTokenler
 
     fun baslat(d: Depo, c: CihazKasasi?) {
         if (::depo.isInitialized) return
         depo = d; cihaz = c
+        yedeklendi = d.mantik("yedeklendi", true)
         hesap = d.yazi("hesap")?.let { runCatching { JSONObject(it).let { o -> Hesap(o.getString("evm"), o.getString("btc")) } }.getOrNull() }
         ozelTokenler = d.yazi("tokenler")?.let { s ->
             runCatching {
@@ -62,7 +66,7 @@ object Cuzdan {
     fun adres(v: Varlik) = hesap?.let { if (v.zincir == Zincir.BTC) it.btc else it.evm } ?: ""
 
     // --------------------------- oluştur / aç / sil --------------------------- //
-    suspend fun olustur(kelimeler: String, sifre: String) = withContext(Dispatchers.Default) {
+    suspend fun olustur(kelimeler: String, sifre: String, yedekli: Boolean = true) = withContext(Dispatchers.Default) {
         val k = Anahtar.duzenle(kelimeler)
         if (!Anahtar.gecerliMi(k)) throw CuzdanHata("Kurtarma kelimeleri geçersiz. Yazımı ve sırayı kontrol et.")
         val a = Anahtar.turet(k)
@@ -71,9 +75,23 @@ object Cuzdan {
         val h = Hesap(a.evmAdres, a.btcAdres)
         depo.yaziKoy("kasa", kasa)
         depo.yaziKoy("hesap", JSONObject().put("evm", h.evm).put("btc", h.btc).toString())
+        depo.mantikKoy("yedeklendi", yedekli)
+        depo.sayiKoy("son_hatirlatma", System.currentTimeMillis())
+        yedeklendi = yedekli
         bakiyeler = emptyMap()
         hesap = h
     }
+
+    // ---------------------------- yedek hatırlatma ---------------------------- //
+    private const val HATIRLATMA_ARALIGI = 6 * 60 * 60 * 1000L  // en fazla 6 saatte bir açılır pencere
+
+    fun yedeklendiIsaretle() { depo.mantikKoy("yedeklendi", true); yedeklendi = true }
+
+    /** Yedeklenmemiş cüzdanda ara ara (6 saatte bir) uyarı penceresi gösterilsin mi? */
+    fun hatirlatmaZamani(): Boolean =
+        !yedeklendi && System.currentTimeMillis() - depo.sayi("son_hatirlatma") >= HATIRLATMA_ARALIGI
+
+    fun hatirlatildi() = depo.sayiKoy("son_hatirlatma", System.currentTimeMillis())
 
     suspend fun kelimeler(sifre: String): String = withContext(Dispatchers.Default) {
         Kasa.ac(depo.yazi("kasa") ?: throw CuzdanHata("Cüzdan bulunamadı."), sifre, cihaz)
@@ -93,6 +111,7 @@ object Cuzdan {
 
     fun sil() {
         depo.yaziKoy("kasa", null); depo.yaziKoy("hesap", null); depo.yaziKoy("tokenler", null)
+        depo.mantikKoy("yedeklendi", true); yedeklendi = true
         hesap = null; ozelTokenler = emptyList(); bakiyeler = emptyMap()
     }
 

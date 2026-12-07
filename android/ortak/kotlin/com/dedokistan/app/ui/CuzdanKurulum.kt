@@ -45,7 +45,7 @@ fun CuzdanKurulum(kapat: () -> Unit) {
             Adim.Uyari, Adim.IceAktar -> Adim.Karsilama
             Adim.Kelimeler -> Adim.Uyari
             Adim.Dogrula -> Adim.Kelimeler
-            Adim.Sifre -> if (yeni) Adim.Dogrula else Adim.IceAktar
+            Adim.Sifre -> if (yeni) Adim.Karsilama else Adim.IceAktar
         }
     }
 
@@ -61,14 +61,14 @@ fun CuzdanKurulum(kapat: () -> Unit) {
                 Adim.Uyari, Adim.IceAktar -> Adim.Karsilama
                 Adim.Kelimeler -> Adim.Uyari
                 Adim.Dogrula -> Adim.Kelimeler
-                Adim.Sifre -> if (yeni) Adim.Dogrula else Adim.IceAktar
+                Adim.Sifre -> if (yeni) Adim.Karsilama else Adim.IceAktar
             }
         }
         AnimatedContent(adim, transitionSpec = { (slideInHorizontally { it / 4 } + fadeIn()) togetherWith fadeOut() }, label = "kurulum") { a ->
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
                 when (a) {
                     Adim.Karsilama -> Karsilama(
-                        yeniOlustur = { yeni = true; kelimeler = Anahtar.yeniKelimeler(); adim = Adim.Uyari },
+                        yeniOlustur = { yeni = true; kelimeler = Anahtar.yeniKelimeler(); adim = Adim.Sifre },  // kelimeler sonra yedeklenebilir
                         iceAktar = { yeni = false; kelimeler = ""; adim = Adim.IceAktar },
                     )
                     Adim.Uyari -> Uyari { adim = Adim.Kelimeler }
@@ -274,7 +274,11 @@ private fun SifreBelirle(kelimeler: String, yeni: Boolean) {
     var calisiyor by remember { mutableStateOf(false) }
     var hata by remember { mutableStateOf<String?>(null) }
     val kapsam = rememberCoroutineScope()
-    Text("Para gönderirken ve kelimeleri görürken bu şifre sorulacak. Unutursan 12 kelimeyle geri yükleyebilirsin.", color = Soluk)
+    Text(
+        if (yeni) "Para gönderirken ve kelimeleri görürken bu şifre sorulacak. 12 kurtarma kelimeni sonra cüzdandan yedekleyebilirsin; biz ara ara hatırlatacağız. 🔔"
+        else "Para gönderirken ve kelimeleri görürken bu şifre sorulacak. Unutursan 12 kelimeyle geri yükleyebilirsin.",
+        color = Soluk,
+    )
     Spacer(Modifier.height(16.dp))
     SifreAlani(s1, { s1 = it; hata = null }, "Şifre (en az 8 karakter)")
     Spacer(Modifier.height(10.dp))
@@ -301,7 +305,7 @@ private fun SifreBelirle(kelimeler: String, yeni: Boolean) {
                 s1 != s2 -> hata = "Şifreler aynı değil."
                 else -> kapsam.launch {
                     calisiyor = true
-                    try { Cuzdan.olustur(kelimeler, s1) } catch (e: Exception) { hata = e.message; calisiyor = false }
+                    try { Cuzdan.olustur(kelimeler, s1, yedekli = !yeni) } catch (e: Exception) { hata = e.message; calisiyor = false }
                 }
             }
         },
@@ -332,5 +336,26 @@ fun UstCubuk(baslik: String, sag: @Composable RowScope.() -> Unit = {}, geri: ()
         IconButton(geri) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Geri") }
         Text(baslik, fontSize = 20.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f), maxLines = 1)
         sag()
+    }
+}
+
+private enum class YAdim { Uyari, Kelimeler, Dogrula }
+
+/** Cüzdan oluşturulduktan sonra "Şimdi yedekle": uyarı → 12 kelime → doğrulama. */
+@Composable
+fun YedeklemeAkisi(kelimeler: String, bitti: () -> Unit, iptal: () -> Unit) {
+    var adim by remember { mutableStateOf(YAdim.Uyari) }
+    val geri = { when (adim) { YAdim.Uyari -> iptal(); YAdim.Kelimeler -> adim = YAdim.Uyari; YAdim.Dogrula -> adim = YAdim.Kelimeler } }
+    GeriTusu(true) { geri() }
+    GizliEkran()
+    UstCubuk(when (adim) { YAdim.Uyari -> "Cüzdanı yedekle"; YAdim.Kelimeler -> "Kurtarma kelimelerin"; YAdim.Dogrula -> "Kelimeleri doğrula" }) { geri() }
+    AnimatedContent(adim, transitionSpec = { (slideInHorizontally { it / 4 } + fadeIn()) togetherWith fadeOut() }, label = "yedek") { a ->
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+            when (a) {
+                YAdim.Uyari -> Uyari { adim = YAdim.Kelimeler }
+                YAdim.Kelimeler -> KelimeleriGoster(kelimeler) { adim = YAdim.Dogrula }
+                YAdim.Dogrula -> Dogrula(kelimeler) { Cuzdan.yedeklendiIsaretle(); bitti() }
+            }
+        }
     }
 }

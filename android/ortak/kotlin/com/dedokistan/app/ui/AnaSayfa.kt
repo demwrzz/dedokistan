@@ -178,6 +178,7 @@ fun CuzdanKarti(ac: () -> Unit) {
             if (var_) {
                 val c = com.dedokistan.app.cuzdan.Cuzdan
                 Text(if (c.gizli) "••••" else if (c.toplam == 0.0) (if (c.tl) "0,00 ₺" else "$0,00") else if (c.tl) para(c.toplam, "₺") else para(c.toplam), fontWeight = FontWeight.Black, fontSize = 20.sp)
+                if (!c.yedeklendi) Text("⚠️ Yedeklenmedi, dokun ve yedekle", color = Sari, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             } else Text("BTC, ETH, USDT… gönder, al, sakla. Anahtar sende!", color = Color.White.copy(alpha = .85f), fontSize = 13.sp)
         }
         Text("➜", fontSize = 22.sp)
