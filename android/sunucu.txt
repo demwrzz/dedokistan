@@ -1,0 +1,3 @@
+# Uygulamanın bağlanacağı sunucu (Railway adresi). Örn: dedokistan-production.up.railway.app
+# Bu dosyaya adres yazılınca uygulama girişte sunucu SORMAZ, hep bunu kullanır.
+

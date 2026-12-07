@@ -52,9 +52,9 @@ Telefonda çalışan, **hesaplı ve online** uygulama. Bot, Railway'de aynı zam
 **Özellikler:** kayıt / giriş • 💬 global sohbet (Discord'daki `📱・uygulama-sohbet` kanalıyla **iki yönlü** bağlı) • 🟢 kim online listesi • profil (avatar + hakkımda) • 🎄 yılbaşı sayacı • 🪙 kripto (canlı grafik) • 💵 döviz/altın • 🌤️ hava • 🌍 deprem • 📰 haber • 🎮 Roblox top oyunlar • 🔫 Valorant skin fiyatları. Animasyonlu koyu tema.
 
 ### Kurulum (bir kere)
-1. **Railway → servis → Settings → Networking → Generate Domain**. Port sorarsa `8080` yaz. Çıkan adres (örn. `dedokistan-production.up.railway.app`) uygulamanın sunucu adresidir. Tarayıcıda açınca `Dedokistan API çalışıyor. 📱` yazmalı.
+1. **Railway → servis → Settings → Networking → Generate Domain**. Port sorarsa `8080` yaz. Çıkan adres (örn. `dedokistan-production.up.railway.app`) uygulamanın sunucu adresidir. Tarayıcıda açınca Dedokistan web uygulaması (giriş ekranı) açılmalı.
 2. **Yedekleme otomatik, bir şey yapmana gerek yok.** Bot hesapları ve sohbeti her değişiklikten sonra (en geç 1 dk içinde) Discord'da kendi açtığı gizli **`🔒・dedokistan-yedek`** kanalına yedekler, Railway botu yeniden başlattığında oradan geri yükler. Bu kanalı **silme**. Botun **Kanalları Yönet** izni olmalı. Hemen yedek almak için: `.yedekal` (sadece admin). *(İstersen Railway'de `/data` yoluna bir Volume da bağlayabilirsin, şart değil.)*
-3. *(Opsiyonel)* GitHub repo → **Settings → Secrets and variables → Actions → Variables → New variable**: `DEDOKISTAN_SUNUCU` = Railway adresin. Böylece uygulama adresi kendisi bilir; yoksa ilk açılışta "Sunucu adresi" kutusuna bir kere yazarsın.
+3. Railway adresini **`android/sunucu.txt`** dosyasına yaz (ya da GitHub → Settings → Secrets and variables → Actions → Variables → `DEDOKISTAN_SUNUCU`). Adres gömülü olunca uygulama girişte **sunucu sormaz**, herkes direkt kullanıcı adı + şifreyle girer.
 
 ### 👛 Kripto Cüzdan (uygulama içinde)
 Ana sayfadaki **Kripto Cüzdanım** butonu, Trust Wallet / Exodus mantığında **anahtarı sende olan** bir cüzdan açar:
@@ -64,6 +64,14 @@ Ana sayfadaki **Kripto Cüzdanım** butonu, Trust Wallet / Exodus mantığında 
 - **Yeni cüzdan** 12 kelimeyi göstermeden hemen açılır; yedeklenene kadar cüzdanda uyarı şeridi ve 6 saatte bir hatırlatma çıkar (Cüzdanım → Yedekle).
 - Aynı 12 kelime Trust Wallet / Exodus / MetaMask'ta da aynı adresleri verir (m/44'/60'/0'/0/0 ve m/84'/0'/0'/0/0).
 - Testler: `cd android && ./gradlew :masaustu:test` (BIP39/84/143/173/350 test vektörleri)
+
+### 🍎 iPhone / iPad (web uygulaması)
+App Store'suz iPhone'a uygulama kurmanın yolu: bot kendi adresinde web uygulaması da sunar.
+1. iPhone'da **Safari**'yle Railway adresini aç (`https://….up.railway.app`, Discord'da `.uygulama` yazınca **🍎 iPhone (Web)** butonu da açar).
+2. **Paylaş** → **Ana Ekrana Ekle** → **Ekle**. Simgesiyle açılır, adres çubuğu olmadan tam ekran çalışır.
+- Aynı hesap, aynı global sohbet; Keşfet'teki kripto, döviz, hava, deprem, haber, Roblox, Valorant hepsi var.
+- Kripto cüzdan güvenlik için yalnızca Android ve Windows uygulamasında.
+- Kod: `web/` (tek sayfa `index.html`, `manifest.webmanifest`, `sw.js`).
 
 ### 💻 Bilgisayar (Windows) sürümü
 Telefondakinin aynısı, aynı hesapla giriş yapılır. GitHub → **Releases → `latest`** → **Dedokistan-Kurulum.exe**'yi indirip çalıştır; masaüstüne ve Başlat menüsüne kısayol eklenir.

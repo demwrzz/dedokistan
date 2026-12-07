@@ -27,6 +27,7 @@ import time
 import xml.etree.ElementTree as ET
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import discord
@@ -42,6 +43,16 @@ PORT = int(os.getenv("PORT", "8080"))
 SOHBET_KANAL = os.getenv("UYGULAMA_SOHBET_KANAL", "uygulama-sohbet")
 ONLINE_SANIYE = 90
 API_SURUM = 1
+
+# iPhone için web uygulaması (Safari → Paylaş → Ana Ekrana Ekle)
+WEB_KLASORU = Path(__file__).resolve().parent.parent / "web"
+WEB_DOSYALARI = {
+    "manifest.webmanifest": ("application/manifest+json", "no-cache"),
+    "sw.js": ("text/javascript", "no-cache"),
+    "ikon-180.png": ("image/png", "public, max-age=604800"),
+    "ikon-192.png": ("image/png", "public, max-age=604800"),
+    "ikon-512.png": ("image/png", "public, max-age=604800"),
+}
 YEDEK_KANAL = "dedokistan-yedek"
 YEDEK_DOSYA = "dedokistan-db.gz"
 YEDEK_SUNUCU = os.getenv("YEDEK_SUNUCU_ID", "")
@@ -212,6 +223,8 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         app = web.Application(middlewares=[self._hata_ara])
         r = app.router
         r.add_get("/", self.kok)
+        for dosya in WEB_DOSYALARI:
+            r.add_get("/" + dosya, self.web_dosya)
         r.add_get("/api/durum", self.durum)
         r.add_post("/api/kayit", self.kayit)
         r.add_post("/api/giris", self.giris)
@@ -320,7 +333,19 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
 
     # ------------------------------ genel ------------------------------- #
     async def kok(self, request):
+        # iPhone/tarayıcı için web uygulaması (web/index.html); yoksa düz yazı
+        sayfa = WEB_KLASORU / "index.html"
+        if sayfa.is_file():
+            return web.FileResponse(sayfa, headers={"Cache-Control": "no-cache"})
         return web.Response(text="Dedokistan API çalışıyor. 📱", content_type="text/plain")
+
+    async def web_dosya(self, request):
+        ad = request.path.lstrip("/")
+        yol = WEB_KLASORU / ad
+        if ad not in WEB_DOSYALARI or not yol.is_file():
+            raise web.HTTPNotFound()
+        tur, onbellek = WEB_DOSYALARI[ad]
+        return web.FileResponse(yol, headers={"Content-Type": tur, "Cache-Control": onbellek})
 
     async def durum(self, request):
         simdi = int(time.time())
@@ -653,10 +678,16 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         e.add_field(name="👥 Üye", value=str(uye))
         domain = os.getenv("RAILWAY_PUBLIC_DOMAIN")
         if domain:
-            e.add_field(name="🌐 Sunucu adresi", value=f"`{domain}`", inline=False)
+            e.add_field(
+                name="🍎 iPhone / iPad",
+                value=f"Safari'de **https://{domain}** aç → **Paylaş** → **Ana Ekrana Ekle**. Uygulama gibi çalışır!",
+                inline=False,
+            )
         v = discord.ui.View()
         v.add_item(discord.ui.Button(label="Telefon (APK)", emoji="📱", url=APK_LINK))
         v.add_item(discord.ui.Button(label="Bilgisayar (Windows)", emoji="💻", url="https://github.com/demwrzz/dedokistan/releases/download/latest/Dedokistan-Kurulum.exe"))
+        if domain:
+            v.add_item(discord.ui.Button(label="iPhone (Web)", emoji="🍎", url=f"https://{domain}"))
         await ctx.send(embed=e, view=v)
 
     @commands.command(name="yenilikler", aliases=["guncellemeler", "changelog", "updatelog", "neyeni"], brief="Bota ve uygulamaya gelen son yenilikler")

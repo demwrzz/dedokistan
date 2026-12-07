@@ -131,7 +131,7 @@ fun GirisEkrani(onGiris: (Kullanici) -> Unit) {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { gonder() }),
             )
-            AnimatedVisibility(sunucuAcik) {
+            AnimatedVisibility(sunucuAcik && !Api.sabitSunucu) {
                 OutlinedTextField(
                     sunucu, { sunucu = it.trim() }, Modifier.fillMaxWidth().padding(top = 10.dp),
                     label = { Text("Sunucu adresi") }, placeholder = { Text("xxx.up.railway.app") },
@@ -153,7 +153,7 @@ fun GirisEkrani(onGiris: (Kullanici) -> Unit) {
                 }
             }
         }
-        TextButton({ sunucuAcik = !sunucuAcik }, Modifier.padding(top = 8.dp)) {
+        if (!Api.sabitSunucu) TextButton({ sunucuAcik = !sunucuAcik }, Modifier.padding(top = 8.dp)) {
             Icon(Icons.Rounded.Settings, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
             Text("Sunucu ayarı", color = Soluk)
         }

@@ -46,18 +46,30 @@ object Api {
     var token: String? = null
         private set
 
+    /** Sunucu adresi uygulamaya gömülüyse giriş ekranı sunucu sormaz. */
+    var sabitSunucu: Boolean = false
+        private set
+
     fun baslat(d: Depo, varsayilanSunucu: String) {
         if (::depo.isInitialized) return
         depo = d
-        sunucu = d.yazi("sunucu")?.takeIf { it.isNotBlank() } ?: varsayilanSunucu
+        sabitSunucu = varsayilanSunucu.isNotBlank()
+        sunucu = if (sabitSunucu) adresDuzelt(varsayilanSunucu)
+                 else d.yazi("sunucu")?.takeIf { it.isNotBlank() } ?: ""
         token = d.yazi("token")
     }
 
     val hazirMi: Boolean get() = ::depo.isInitialized
 
-    fun sunucuAyarla(adres: String) {
+    private fun adresDuzelt(adres: String): String {
         var a = adres.trim().trimEnd('/')
         if (a.isNotEmpty() && !a.startsWith("http")) a = "https://$a"
+        return a
+    }
+
+    fun sunucuAyarla(adres: String) {
+        if (sabitSunucu) return
+        val a = adresDuzelt(adres)
         sunucu = a
         depo.yaziKoy("sunucu", a)
     }

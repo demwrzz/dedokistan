@@ -4,9 +4,13 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// Varsayılan sunucu adresi: derlerken -PSUNUCU=... veya DEDOKISTAN_SUNUCU ortam değişkeni.
-// Boşsa uygulama ilk açılışta adresi sorar.
-val sunucu: String = (findProperty("SUNUCU") as String?) ?: System.getenv("DEDOKISTAN_SUNUCU") ?: ""
+// Sunucu adresi: -PSUNUCU=..., DEDOKISTAN_SUNUCU değişkeni ya da android/sunucu.txt.
+// Doluysa uygulama girişte sunucu sormaz, hep bu adresi kullanır.
+val sunucu: String = listOf(
+    findProperty("SUNUCU") as String?,
+    System.getenv("DEDOKISTAN_SUNUCU"),
+    rootProject.file("sunucu.txt").takeIf { it.exists() }?.readLines()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() && !it.startsWith("#") },
+).firstOrNull { !it.isNullOrBlank() }?.trim().orEmpty()
 val surumKodu: Int = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 
 android {
