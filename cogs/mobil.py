@@ -56,7 +56,8 @@ WEB_DOSYALARI = {
 YEDEK_KANAL = "dedokistan-yedek"
 YEDEK_DOSYA = "dedokistan-db.gz"
 YEDEK_SUNUCU = os.getenv("YEDEK_SUNUCU_ID", "")
-APK_LINK = "https://github.com/demwrzz/dedokistan/releases/tag/latest"
+APK_LINK = "https://github.com/demwrzz/dedokistan/releases/tag/latest"  # indirme sayfası
+APK_DOSYA = "https://github.com/demwrzz/dedokistan/releases/download/latest/Dedokistan.apk"  # doğrudan APK
 GITHUB_SURUM = "https://github.com/demwrzz/dedokistan/releases/download/latest"
 KULLANICI_RE = re.compile(r"^[A-Za-z0-9_.çğıöşüÇĞİÖŞÜ]{3,20}$")
 AVATARLAR = ["😎", "🦊", "🐱", "🐼", "🐸", "🦁", "🐺", "👾", "🤖", "🎮", "🔥", "⚡", "🍕", "👑", "💎", "🚀"]
@@ -684,7 +685,7 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
                 inline=False,
             )
         v = discord.ui.View()
-        v.add_item(discord.ui.Button(label="Telefon (APK)", emoji="📱", url=APK_LINK))
+        v.add_item(discord.ui.Button(label="Android (APK indir)", emoji="📱", url=APK_DOSYA))
         v.add_item(discord.ui.Button(label="Bilgisayar (Windows)", emoji="💻", url="https://github.com/demwrzz/dedokistan/releases/download/latest/Dedokistan-Kurulum.exe"))
         if domain:
             v.add_item(discord.ui.Button(label="iPhone (Web)", emoji="🍎", url=f"https://{domain}"))
