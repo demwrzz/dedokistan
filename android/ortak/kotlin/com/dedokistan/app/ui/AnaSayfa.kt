@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -24,7 +25,7 @@ import org.json.JSONObject
 import java.util.Calendar
 
 @Composable
-fun AnaSayfa(ben: Kullanici, git: (KesfetOgesi) -> Unit, sohbet: () -> Unit) {
+fun AnaSayfa(ben: Kullanici, git: (KesfetOgesi) -> Unit, sohbet: () -> Unit, cuzdan: () -> Unit) {
     var durum by remember { mutableStateOf<JSONObject?>(null) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -69,6 +70,7 @@ fun AnaSayfa(ben: Kullanici, git: (KesfetOgesi) -> Unit, sohbet: () -> Unit) {
                 }
             }
         }
+        item { CuzdanKarti(cuzdan) }
         item { Text("Hızlı erişim", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 10.dp)) }
         item {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -155,5 +157,29 @@ fun MiniPiyasa(tikla: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** Ana sayfadaki kripto cüzdan butonu. */
+@Composable
+fun CuzdanKarti(ac: () -> Unit) {
+    val var_ = com.dedokistan.app.cuzdan.Cuzdan.hesap != null
+    LaunchedEffect(var_) { if (var_) runCatching { com.dedokistan.app.cuzdan.Cuzdan.yenile() } }
+    Row(
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF1E9E6A), Color(0xFF2F6BFF))))
+            .clickable(onClick = ac).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("👛", fontSize = 34.sp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Kripto Cüzdanım", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            if (var_) {
+                val c = com.dedokistan.app.cuzdan.Cuzdan
+                Text(if (c.gizli) "••••" else if (c.toplam == 0.0) (if (c.tl) "0,00 ₺" else "$0,00") else if (c.tl) para(c.toplam, "₺") else para(c.toplam), fontWeight = FontWeight.Black, fontSize = 20.sp)
+            } else Text("BTC, ETH, USDT… gönder, al, sakla. Anahtar sende!", color = Color.White.copy(alpha = .85f), fontSize = 13.sp)
+        }
+        Text("➜", fontSize = 22.sp)
     }
 }

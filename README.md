@@ -56,6 +56,14 @@ Telefonda çalışan, **hesaplı ve online** uygulama. Bot, Railway'de aynı zam
 2. **Yedekleme otomatik, bir şey yapmana gerek yok.** Bot hesapları ve sohbeti her değişiklikten sonra (en geç 1 dk içinde) Discord'da kendi açtığı gizli **`🔒・dedokistan-yedek`** kanalına yedekler, Railway botu yeniden başlattığında oradan geri yükler. Bu kanalı **silme**. Botun **Kanalları Yönet** izni olmalı. Hemen yedek almak için: `.yedekal` (sadece admin). *(İstersen Railway'de `/data` yoluna bir Volume da bağlayabilirsin, şart değil.)*
 3. *(Opsiyonel)* GitHub repo → **Settings → Secrets and variables → Actions → Variables → New variable**: `DEDOKISTAN_SUNUCU` = Railway adresin. Böylece uygulama adresi kendisi bilir; yoksa ilk açılışta "Sunucu adresi" kutusuna bir kere yazarsın.
 
+### 👛 Kripto Cüzdan (uygulama içinde)
+Ana sayfadaki **Kripto Cüzdanım** butonu, Trust Wallet / Exodus mantığında **anahtarı sende olan** bir cüzdan açar:
+- **Desteklenenler:** Bitcoin (bc1… SegWit), Ethereum, BNB Smart Chain, Polygon, Base, Arbitrum; USDT/USDC; sözleşme adresiyle istediğin token
+- **Al:** QR kod + adres kopyalama • **Gönder:** adres kontrolü, MAX, ağ ücreti gösterimi, BTC için yavaş/normal/hızlı
+- **Güvenlik:** 12 kelime (BIP39) yalnızca cihazda, şifreyle AES-256-GCM kilitli; telefonda ayrıca Android Keystore. Sunucuya hiçbir şey gitmez, bakiyeler doğrudan blokzincirden okunur. Kelimeler ekran görüntüsüne ve yedeklemeye kapalıdır.
+- Aynı 12 kelime Trust Wallet / Exodus / MetaMask'ta da aynı adresleri verir (m/44'/60'/0'/0/0 ve m/84'/0'/0'/0/0).
+- Testler: `cd android && ./gradlew :masaustu:test` (BIP39/84/143/173/350 test vektörleri)
+
 ### 💻 Bilgisayar (Windows) sürümü
 Telefondakinin aynısı, aynı hesapla giriş yapılır. GitHub → **Releases → `latest`** → **Dedokistan-Kurulum.exe**'yi indirip çalıştır; masaüstüne ve Başlat menüsüne kısayol eklenir.
 - Windows "bilinmeyen yayımcı" uyarısı verirse: **Ek bilgi → Yine de çalıştır**.

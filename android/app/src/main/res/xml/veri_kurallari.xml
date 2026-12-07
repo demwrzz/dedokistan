@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cüzdan (şifreli kurtarma kelimeleri) yedeklemeye ve cihaz aktarımına dahil edilmez -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="dedokistan_cuzdan.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="dedokistan_cuzdan.xml" />
+    </device-transfer>
+</data-extraction-rules>

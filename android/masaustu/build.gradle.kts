@@ -44,6 +44,10 @@ dependencies {
     implementation("org.json:json:20240303")
     implementation("io.coil-kt.coil3:coil-compose:3.0.4")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.0.4")
+    // Kripto cüzdan: anahtar türetme/imzalama ve QR kod
+    implementation("org.web3j:crypto:4.9.8")
+    implementation("com.google.zxing:core:3.5.3")
+    testImplementation(kotlin("test"))
 }
 
 compose.desktop {

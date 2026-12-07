@@ -64,3 +64,6 @@ fun VideoDiyalogu(baslik: String, url: String, kapat: () -> Unit) {
         kapat()
     }
 }
+
+@Composable
+fun GizliEkran() {}

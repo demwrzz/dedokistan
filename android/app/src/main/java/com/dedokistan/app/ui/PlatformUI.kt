@@ -156,3 +156,14 @@ fun VideoDiyalogu(baslik: String, url: String, kapat: () -> Unit) {
         }
     }
 }
+
+/** Ekran görüntüsü/kaydı alınmasını engeller (kurtarma kelimeleri gösterilirken). */
+@Composable
+fun GizliEkran() {
+    val ctx = LocalContext.current
+    DisposableEffect(Unit) {
+        val w = (ctx as? android.app.Activity)?.window
+        w?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { w?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
+    }
+}

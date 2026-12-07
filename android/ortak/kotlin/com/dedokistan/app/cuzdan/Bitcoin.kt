@@ -1,0 +1,272 @@
+package com.dedokistan.app.cuzdan
+
+import org.bouncycastle.crypto.digests.RIPEMD160Digest
+import org.web3j.crypto.ECKeyPair
+import org.web3j.crypto.Sign
+import java.io.ByteArrayOutputStream
+import java.math.BigInteger
+import java.security.MessageDigest
+
+/** Bitcoin native SegWit (bc1q…, BIP84) adresleri ve işlem imzalama. */
+object Bitcoin {
+    const val TOZ_SINIRI = 546L          // bunun altındaki çıktılar ağda kabul edilmez
+    const val SAT = 100_000_000L
+
+    // ------------------------------- hash ------------------------------- //
+    fun sha256(b: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(b)
+    fun sha256d(b: ByteArray): ByteArray = sha256(sha256(b))
+    fun hash160(b: ByteArray): ByteArray {
+        val s = sha256(b)
+        val d = RIPEMD160Digest(); d.update(s, 0, s.size)
+        return ByteArray(20).also { d.doFinal(it, 0) }
+    }
+
+    fun sikistirilmisAcikAnahtar(k: ECKeyPair): ByteArray = Sign.publicPointFromPrivate(k.privateKey).getEncoded(true)
+
+    fun adres(k: ECKeyPair): String = Bech32.segwitKodla("bc", 0, hash160(sikistirilmisAcikAnahtar(k)))
+
+    // ------------------------------ adres → script ------------------------------ //
+    /** Gönderilecek adresin çıktı betiği (scriptPubKey). Geçersizse null. */
+    fun cikisBetigi(adres: String): ByteArray? {
+        val a = adres.trim()
+        if (a.lowercase().startsWith("bc1")) {
+            val (ver, prog) = Bech32.segwitCoz("bc", a) ?: return null
+            val op = if (ver == 0) 0x00 else 0x50 + ver
+            return byteArrayOf(op.toByte(), prog.size.toByte()) + prog
+        }
+        val b = Base58.kontrolluCoz(a) ?: return null
+        if (b.size != 21) return null
+        val h = b.copyOfRange(1, 21)
+        return when (b[0].toInt() and 0xFF) {
+            0x00 -> byteArrayOf(0x76, 0xA9.toByte(), 0x14) + h + byteArrayOf(0x88.toByte(), 0xAC.toByte())  // 1…  P2PKH
+            0x05 -> byteArrayOf(0xA9.toByte(), 0x14) + h + byteArrayOf(0x87.toByte())                       // 3…  P2SH
+            else -> null
+        }
+    }
+
+    fun gecerliAdres(adres: String) = cikisBetigi(adres) != null
+
+    // ------------------------------- işlem ------------------------------- //
+    data class Utxo(val txid: String, val vout: Int, val deger: Long)
+    data class Cikis(val betik: ByteArray, val deger: Long)
+
+    /** P2WPKH girişli işlemin sanal boyutu (vbyte) — ücret hesabı için. */
+    fun tahminiBoyut(giris: Int, cikislar: List<ByteArray>): Int {
+        val temel = 4 + 1 + giris * (32 + 4 + 1 + 4) + 1 + cikislar.sumOf { 8 + 1 + it.size } + 4
+        val tanik = 2 + giris * (1 + 1 + 72 + 1 + 33)
+        return (temel * 4 + tanik + 3) / 4
+    }
+
+    private fun ByteArrayOutputStream.le32(v: Long) { for (i in 0 until 4) write(((v shr (8 * i)) and 0xFF).toInt()) }
+    private fun ByteArrayOutputStream.le64(v: Long) { for (i in 0 until 8) write(((v shr (8 * i)) and 0xFF).toInt()) }
+    private fun ByteArrayOutputStream.varint(v: Int) {
+        when {
+            v < 0xFD -> write(v)
+            v <= 0xFFFF -> { write(0xFD); write(v and 0xFF); write(v shr 8) }
+            else -> { write(0xFE); le32(v.toLong()) }
+        }
+    }
+    private fun ByteArrayOutputStream.bytes(b: ByteArray) = write(b, 0, b.size)
+    private fun ByteArrayOutputStream.betik(b: ByteArray) { varint(b.size); bytes(b) }
+    private fun txidBayt(txid: String) = hex(txid).reversedArray()
+
+    /** BIP143 imza özeti (P2WPKH girişi için). */
+    fun imzaOzeti(
+        surum: Long, girisler: List<Utxo>, siralar: List<Long>, cikislar: List<Cikis>, kilit: Long,
+        index: Int, pubKeyHash: ByteArray, sighash: Int = 1,
+    ): ByteArray {
+        val onceki = ByteArrayOutputStream().apply { girisler.forEach { bytes(txidBayt(it.txid)); le32(it.vout.toLong()) } }.toByteArray()
+        val sira = ByteArrayOutputStream().apply { siralar.forEach { le32(it) } }.toByteArray()
+        val cik = ByteArrayOutputStream().apply { cikislar.forEach { le64(it.deger); betik(it.betik) } }.toByteArray()
+        val kod = byteArrayOf(0x76, 0xA9.toByte(), 0x14) + pubKeyHash + byteArrayOf(0x88.toByte(), 0xAC.toByte())
+        val g = girisler[index]
+        val o = ByteArrayOutputStream().apply {
+            le32(surum)
+            bytes(sha256d(onceki)); bytes(sha256d(sira))
+            bytes(txidBayt(g.txid)); le32(g.vout.toLong())
+            betik(kod); le64(g.deger); le32(siralar[index])
+            bytes(sha256d(cik)); le32(kilit); le32(sighash.toLong())
+        }
+        return sha256d(o.toByteArray())
+    }
+
+    /** ECDSA imzası (RFC6979, düşük-S) DER biçiminde. */
+    fun imzala(ozet: ByteArray, k: ECKeyPair): ByteArray {
+        val s = k.sign(ozet)
+        fun tam(x: BigInteger): ByteArray = x.toByteArray().let { if (it.size > 1 && it[0] == 0.toByte() && it[1] >= 0) it.copyOfRange(1, it.size) else it }
+        val r = tam(s.r); val ss = tam(s.s)
+        val ic = byteArrayOf(0x02, r.size.toByte()) + r + byteArrayOf(0x02, ss.size.toByte()) + ss
+        return byteArrayOf(0x30, ic.size.toByte()) + ic
+    }
+
+    class Imzali(val hex: String, val txid: String, val vboyut: Int)
+
+    /** Tüm girişleri bu anahtara ait P2WPKH olan işlemi oluşturup imzalar. */
+    fun islemOlustur(k: ECKeyPair, girisler: List<Utxo>, cikislar: List<Cikis>): Imzali {
+        val surum = 2L; val kilit = 0L
+        val siralar = girisler.map { 0xFFFFFFFDL }  // RBF açık: gerekirse ücret artırılabilir
+        val pub = sikistirilmisAcikAnahtar(k)
+        val pkh = hash160(pub)
+        val taniklar = girisler.indices.map { i ->
+            val ozet = imzaOzeti(surum, girisler, siralar, cikislar, kilit, i, pkh)
+            listOf(imzala(ozet, k) + byteArrayOf(0x01), pub)
+        }
+        fun govde(o: ByteArrayOutputStream) {
+            o.varint(girisler.size)
+            girisler.forEachIndexed { i, g -> o.bytes(txidBayt(g.txid)); o.le32(g.vout.toLong()); o.varint(0); o.le32(siralar[i]) }
+            o.varint(cikislar.size)
+            cikislar.forEach { o.le64(it.deger); o.betik(it.betik) }
+        }
+        val tam = ByteArrayOutputStream().apply {
+            le32(surum); write(0); write(1); govde(this)
+            taniklar.forEach { t -> varint(t.size); t.forEach { betik(it) } }
+            le32(kilit)
+        }.toByteArray()
+        val yalin = ByteArrayOutputStream().apply { le32(surum); govde(this); le32(kilit) }.toByteArray()
+        val txid = hex(sha256d(yalin).reversedArray())
+        val vboyut = (yalin.size * 3 + tam.size + 3) / 4
+        return Imzali(hex(tam), txid, vboyut)
+    }
+
+    class Plan(val girisler: List<Utxo>, val cikislar: List<Cikis>, val ucret: Long, val gonderilen: Long)
+
+    /**
+     * Para seçimi: büyükten küçüğe UTXO ekler. tutar == null ise hepsini (MAX) gönderir.
+     * Para üstü aynı adrese geri döner.
+     */
+    fun planla(utxolar: List<Utxo>, hedef: ByteArray, tutar: Long?, satPerVb: Long, kendiBetik: ByteArray): Plan {
+        val sirali = utxolar.sortedByDescending { it.deger }
+        if (sirali.isEmpty()) throw CuzdanHata("Bu adreste harcanabilir BTC yok.")
+        if (tutar == null) {
+            val toplam = sirali.sumOf { it.deger }
+            val ucret = satPerVb * tahminiBoyut(sirali.size, listOf(hedef))
+            val gonder = toplam - ucret
+            if (gonder < TOZ_SINIRI) throw CuzdanHata("Bakiye, ağ ücretini karşılamıyor.")
+            return Plan(sirali, listOf(Cikis(hedef, gonder)), ucret, gonder)
+        }
+        if (tutar < TOZ_SINIRI) throw CuzdanHata("En az $TOZ_SINIRI satoshi gönderebilirsin.")
+        val secilen = mutableListOf<Utxo>()
+        var toplam = 0L
+        for (u in sirali) {
+            secilen += u; toplam += u.deger
+            val ucretUstlu = satPerVb * tahminiBoyut(secilen.size, listOf(hedef, kendiBetik))
+            val ustu = toplam - tutar - ucretUstlu
+            if (ustu >= TOZ_SINIRI) return Plan(secilen.toList(), listOf(Cikis(hedef, tutar), Cikis(kendiBetik, ustu)), ucretUstlu, tutar)
+            val ucretUstsuz = satPerVb * tahminiBoyut(secilen.size, listOf(hedef))
+            if (toplam - tutar - ucretUstsuz >= 0) {
+                // Para üstü toz kadar küçükse ücrete eklenir
+                return Plan(secilen.toList(), listOf(Cikis(hedef, tutar)), toplam - tutar, tutar)
+            }
+        }
+        throw CuzdanHata("Yetersiz bakiye (ağ ücreti dahil).")
+    }
+}
+
+// ------------------------------- kodlamalar ------------------------------- //
+fun hex(b: ByteArray): String = b.joinToString("") { "%02x".format(it) }
+fun hex(s: String): ByteArray {
+    val t = s.removePrefix("0x")
+    require(t.length % 2 == 0)
+    return ByteArray(t.length / 2) { t.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+}
+
+object Base58 {
+    private const val ALFABE = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+    fun coz(s: String): ByteArray? {
+        var n = BigInteger.ZERO
+        for (c in s) {
+            val i = ALFABE.indexOf(c); if (i < 0) return null
+            n = n * BigInteger.valueOf(58) + BigInteger.valueOf(i.toLong())
+        }
+        var b = n.toByteArray()
+        if (b.size > 1 && b[0] == 0.toByte()) b = b.copyOfRange(1, b.size)
+        if (n == BigInteger.ZERO) b = ByteArray(0)
+        val sifir = s.takeWhile { it == '1' }.length
+        return ByteArray(sifir) + b
+    }
+
+    fun kontrolluCoz(s: String): ByteArray? {
+        val b = coz(s) ?: return null
+        if (b.size < 5) return null
+        val veri = b.copyOfRange(0, b.size - 4)
+        val kontrol = Bitcoin.sha256d(veri).copyOfRange(0, 4)
+        return if (kontrol.contentEquals(b.copyOfRange(b.size - 4, b.size))) veri else null
+    }
+}
+
+/** BIP173 (bech32) ve BIP350 (bech32m). */
+object Bech32 {
+    private const val ALFABE = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+    private const val BECH32 = 1
+    private const val BECH32M = 0x2bc830a3
+
+    private fun polymod(v: IntArray): Int {
+        val g = intArrayOf(0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3)
+        var chk = 1
+        for (x in v) {
+            val b = chk ushr 25
+            chk = ((chk and 0x1ffffff) shl 5) xor x
+            for (i in 0 until 5) if ((b ushr i) and 1 == 1) chk = chk xor g[i]
+        }
+        return chk
+    }
+
+    private fun hrpGenislet(hrp: String): IntArray =
+        (hrp.map { it.code ushr 5 } + 0 + hrp.map { it.code and 31 }).toIntArray()
+
+    private fun kodla(hrp: String, veri: IntArray, sabit: Int): String {
+        val v = hrpGenislet(hrp) + veri + IntArray(6)
+        val pm = polymod(v) xor sabit
+        val kontrol = IntArray(6) { (pm ushr (5 * (5 - it))) and 31 }
+        return hrp + "1" + (veri + kontrol).joinToString("") { ALFABE[it].toString() }
+    }
+
+    private fun coz(s: String): Triple<String, IntArray, Int>? {
+        if (s.length > 90 || (s.lowercase() != s && s.uppercase() != s)) return null
+        val t = s.lowercase()
+        val p = t.lastIndexOf('1')
+        if (p < 1 || p + 7 > t.length) return null
+        val hrp = t.substring(0, p)
+        val veri = IntArray(t.length - p - 1)
+        for (j in veri.indices) {
+            val i = ALFABE.indexOf(t[p + 1 + j]); if (i < 0) return null
+            veri[j] = i
+        }
+        val c = polymod(hrpGenislet(hrp) + veri)
+        val tur = when (c) { BECH32 -> BECH32; BECH32M -> BECH32M; else -> return null }
+        return Triple(hrp, veri.copyOfRange(0, veri.size - 6), tur)
+    }
+
+    private fun bitCevir(veri: IntArray, from: Int, to: Int, doldur: Boolean): IntArray? {
+        var acc = 0; var bits = 0
+        val out = ArrayList<Int>()
+        val maxv = (1 shl to) - 1
+        for (v in veri) {
+            if (v < 0 || (v ushr from) != 0) return null
+            acc = (acc shl from) or v; bits += from
+            while (bits >= to) { bits -= to; out += (acc ushr bits) and maxv }
+        }
+        if (doldur) { if (bits > 0) out += (acc shl (to - bits)) and maxv }
+        else if (bits >= from || ((acc shl (to - bits)) and maxv) != 0) return null
+        return out.toIntArray()
+    }
+
+    fun segwitKodla(hrp: String, surum: Int, program: ByteArray): String {
+        val veri = intArrayOf(surum) + bitCevir(program.map { it.toInt() and 0xFF }.toIntArray(), 8, 5, true)!!
+        return kodla(hrp, veri, if (surum == 0) BECH32 else BECH32M)
+    }
+
+    /** Geçerli bir segwit adresiyse (sürüm, program) döner. */
+    fun segwitCoz(hrp: String, adres: String): Pair<Int, ByteArray>? {
+        val (h, veri, tur) = coz(adres) ?: return null
+        if (h != hrp || veri.isEmpty()) return null
+        val surum = veri[0]
+        if (surum > 16) return null
+        val prog = bitCevir(veri.copyOfRange(1, veri.size), 5, 8, false) ?: return null
+        if (prog.size < 2 || prog.size > 40) return null
+        if (surum == 0 && prog.size != 20 && prog.size != 32) return null
+        if ((surum == 0 && tur != BECH32) || (surum != 0 && tur != BECH32M)) return null
+        return surum to ByteArray(prog.size) { prog[it].toByte() }
+    }
+}

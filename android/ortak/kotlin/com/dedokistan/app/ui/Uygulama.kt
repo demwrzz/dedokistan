@@ -81,6 +81,7 @@ fun Uygulama() {
 fun AnaIskelet(ben: Kullanici, benGuncelle: (Kullanici) -> Unit, cikis: () -> Unit) {
     var sekme by rememberSaveable { mutableStateOf(Sekme.Ana) }
     var detay by remember { mutableStateOf<KesfetOgesi?>(null) }
+    var cuzdanAcik by rememberSaveable { mutableStateOf(false) }
 
     // Güncellemeden sonra yenilikleri göster
     YeniliklerKancasi()
@@ -123,7 +124,7 @@ fun AnaIskelet(ben: Kullanici, benGuncelle: (Kullanici) -> Unit, cikis: () -> Un
                 label = "sekme",
             ) { s ->
                 when (s) {
-                    Sekme.Ana -> AnaSayfa(ben, git = { o -> detay = o; sekme = Sekme.Kesfet }, sohbet = { sekme = Sekme.Sohbet })
+                    Sekme.Ana -> AnaSayfa(ben, git = { o -> detay = o; sekme = Sekme.Kesfet }, sohbet = { sekme = Sekme.Sohbet }, cuzdan = { cuzdanAcik = true })
                     Sekme.Sohbet -> SohbetEkrani(ben)
                     Sekme.Kesfet -> KesfetEkrani(detay, sec = { detay = it })
                     Sekme.Online -> OnlineEkrani(ben)
@@ -131,5 +132,10 @@ fun AnaIskelet(ben: Kullanici, benGuncelle: (Kullanici) -> Unit, cikis: () -> Un
                 }
             }
         }
+    }
+
+    // Kripto cüzdan tam ekran açılır
+    AnimatedVisibility(cuzdanAcik, enter = slideInVertically { it / 3 } + fadeIn(), exit = slideOutVertically { it / 3 } + fadeOut()) {
+        CuzdanEkrani { cuzdanAcik = false }
     }
 }

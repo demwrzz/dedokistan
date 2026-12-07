@@ -1,0 +1,714 @@
+package com.dedokistan.app.ui
+
+import androidx.compose.animation.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.dedokistan.app.cuzdan.*
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.math.BigDecimal
+import java.math.BigInteger
+import java.math.RoundingMode
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private sealed interface CEkran {
+    data object Portfoy : CEkran
+    data class Detay(val v: Varlik) : CEkran
+    data class Al(val v: Varlik) : CEkran
+    data class Gonder(val v: Varlik) : CEkran
+    data class Sec(val gonder: Boolean) : CEkran
+    data object Ayarlar : CEkran
+    data object TokenEkle : CEkran
+}
+
+// --------------------------------- biçim --------------------------------- //
+private val TR = DecimalFormatSymbols(Locale("tr", "TR"))
+
+fun miktarYazi(x: BigDecimal, en: Int = 8): String =
+    DecimalFormat("#,##0." + "#".repeat(en), TR).apply { roundingMode = RoundingMode.DOWN }.format(x)
+
+private fun fiat(x: Double?): String = when {
+    Cuzdan.gizli -> "••••"
+    x == 0.0 -> if (Cuzdan.tl) "0,00 ₺" else "$0,00"
+    Cuzdan.tl -> para(x, "₺")
+    else -> para(x)
+}
+private fun kisaAdres(a: String) = if (a.length > 16) a.take(8) + "…" + a.takeLast(6) else a
+
+/** Ekrandan girilen tutarı ("0,5" / "1.25") en küçük birime çevirir. */
+fun tutarCoz(s: String, ondalik: Int): BigInteger? {
+    val t = s.trim().replace(" ", "").replace(',', '.')
+    if (t.isEmpty() || t.count { it == '.' } > 1) return null
+    val d = t.toBigDecimalOrNull() ?: return null
+    if (d.signum() <= 0 || d.stripTrailingZeros().scale() > ondalik) return null
+    return d.taban(ondalik)
+}
+
+// --------------------------------- kök --------------------------------- //
+@Composable
+fun CuzdanEkrani(kapat: () -> Unit) {
+    CanliArkaPlan {
+        if (Cuzdan.hesap == null) { CuzdanKurulum(kapat); return@CanliArkaPlan }
+        val yigin = remember { mutableStateListOf<CEkran>(CEkran.Portfoy) }
+        val git: (CEkran) -> Unit = { yigin.add(it) }
+        val geri: () -> Unit = { if (yigin.size > 1) yigin.removeAt(yigin.lastIndex) else kapat() }
+        GeriTusu(true, geri)
+
+        // Açıkken bakiyeleri düzenli yenile
+        LaunchedEffect(Cuzdan.hesap) { while (true) { runCatching { Cuzdan.yenile() }; delay(60_000) } }
+
+        AnimatedContent(
+            yigin.last(),
+            transitionSpec = { (slideInHorizontally { it / 5 } + fadeIn()) togetherWith fadeOut() },
+            label = "cuzdan",
+        ) { e ->
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                when (e) {
+                    CEkran.Portfoy -> Portfoy(git, kapat)
+                    is CEkran.Detay -> Detay(e.v, git, geri)
+                    is CEkran.Al -> Al(e.v, geri)
+                    is CEkran.Gonder -> Gonder(e.v, geri)
+                    is CEkran.Sec -> VarlikSec(e.gonder, geri) { v -> yigin.removeAt(yigin.lastIndex); git(if (e.gonder) CEkran.Gonder(v) else CEkran.Al(v)) }
+                    CEkran.Ayarlar -> Ayarlar(git, geri)
+                    CEkran.TokenEkle -> TokenEkle(geri)
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------ varlık simgesi ------------------------------ //
+@Composable
+fun VarlikLogo(v: Varlik, boyut: Dp = 42.dp) {
+    Box(Modifier.size(boyut)) {
+        ResimVeyaEmoji(v.logo.ifBlank { null }, "🪙", Modifier.size(boyut).clip(CircleShape).background(Yuzey2), emojiBoyut = (boyut.value / 2).toInt())
+        // Ağ rozeti: tokenlerde ve Base/Arbitrum'daki ETH'de hangi ağda olduğunu gösterir
+        if (!v.yerel || v.zincir == Zincir.BASE || v.zincir == Zincir.ARBITRUM) {
+            ResimVeyaEmoji(
+                v.zincir.logo, "", Modifier.size(boyut * .42f).align(Alignment.BottomEnd).clip(CircleShape)
+                    .border(2.dp, Arka, CircleShape).background(Color.White),
+            )
+        }
+    }
+}
+
+private fun agEtiketi(v: Varlik) = if (v.yerel && v.zincir in setOf(Zincir.BTC, Zincir.ETH, Zincir.BSC, Zincir.POLYGON)) v.ad else "${v.sembol} · ${v.zincir.ad}"
+
+// --------------------------------- portföy --------------------------------- //
+@Composable
+private fun Portfoy(git: (CEkran) -> Unit, kapat: () -> Unit) {
+    val kapsam = rememberCoroutineScope()
+    var sifirGizle by remember { mutableStateOf(false) }
+    UstCubuk("👛 Cüzdanım", sag = {
+        IconButton({ Cuzdan.gizli = !Cuzdan.gizli }) { Icon(if (Cuzdan.gizli) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, "Gizle") }
+        IconButton({ git(CEkran.Ayarlar) }) { Icon(Icons.Rounded.Settings, "Ayarlar") }
+    }, geri = kapat)
+
+    val liste = Cuzdan.varliklar
+        .filter { !sifirGizle || Cuzdan.miktar(it).signum() > 0 }
+        .sortedWith(compareByDescending<Varlik> { Cuzdan.deger(it) }.thenByDescending { Cuzdan.miktar(it).signum() })
+
+    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+        item {
+            Column(
+                Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(AnaGradyan).padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("Toplam bakiye", color = Color.White.copy(alpha = .8f))
+                AnimatedContent(fiat(Cuzdan.toplam), label = "toplam") { Text(it, fontSize = 36.sp, fontWeight = FontWeight.Black) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val dg = Cuzdan.toplamDegisim
+                    if (!Cuzdan.gizli && dg != null) Text(yuzde(dg) + "  24s", fontSize = 13.sp, color = Color.White.copy(alpha = .9f))
+                    Spacer(Modifier.width(10.dp))
+                    Row(Modifier.clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = .2f))) {
+                        listOf(true to "₺", false to "$").forEach { (t, s) ->
+                            Text(s, Modifier.clip(RoundedCornerShape(10.dp)).background(if (Cuzdan.tl == t) Color.White.copy(alpha = .3f) else Color.Transparent)
+                                .clickable { Cuzdan.tl = t }.padding(horizontal = 12.dp, vertical = 4.dp), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    EylemDugmesi(Icons.Rounded.ArrowUpward, "Gönder") { git(CEkran.Sec(true)) }
+                    EylemDugmesi(Icons.Rounded.ArrowDownward, "Al") { git(CEkran.Sec(false)) }
+                    EylemDugmesi(Icons.Rounded.Refresh, if (Cuzdan.yukleniyor) "…" else "Yenile") { kapsam.launch { Cuzdan.yenile() } }
+                    EylemDugmesi(Icons.Rounded.Add, "Token") { git(CEkran.TokenEkle) }
+                }
+            }
+        }
+        Cuzdan.hata?.let { h -> item { Text("⚠️ $h", color = Sari, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp)) } }
+        item {
+            Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Varlıklar", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
+                if (Cuzdan.yukleniyor) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                FilterChip(sifirGizle, { sifirGizle = !sifirGizle }, { Text("Sıfırları gizle", fontSize = 12.sp) })
+            }
+        }
+        items(liste, key = { it.id }) { v -> VarlikSatiri(v) { git(CEkran.Detay(v)) } }
+        item {
+            Text(
+                "🔐 Anahtarların yalnızca bu cihazda, şifreyle kilitli. Dedokistan ekibi dahil hiç kimse kelimelerini istemez; isteyen dolandırıcıdır.",
+                color = Soluk, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun EylemDugmesi(ikon: androidx.compose.ui.graphics.vector.ImageVector, ad: String, tikla: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(52.dp).clip(CircleShape).background(Color.White.copy(alpha = .22f)).clickable(onClick = tikla), contentAlignment = Alignment.Center) {
+            Icon(ikon, ad, tint = Color.White)
+        }
+        Text(ad, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+@Composable
+private fun VarlikSatiri(v: Varlik, tikla: () -> Unit) {
+    val m = Cuzdan.miktar(v)
+    val f = Cuzdan.fiyatlar[v.id]
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(Yuzey.copy(alpha = .85f)).clickable(onClick = tikla).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        VarlikLogo(v)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(agEtiketi(v), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row {
+                Text(fiat(Cuzdan.fiyat(v)), color = Soluk, fontSize = 12.sp)
+                if (f?.degisim != null) Text("  " + yuzde(f.degisim), color = yuzdeRenk(f.degisim), fontSize = 12.sp)
+            }
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(if (Cuzdan.gizli) "••••" else miktarYazi(m, 6) + " " + v.sembol, fontWeight = FontWeight.Bold,
+                color = if (m.signum() > 0) Color.White else Soluk, maxLines = 1)
+            if (f != null && m.signum() > 0) Text(fiat(Cuzdan.deger(v)), color = Soluk, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun VarlikSec(gonder: Boolean, geri: () -> Unit, sec: (Varlik) -> Unit) {
+    UstCubuk(if (gonder) "Ne göndereceksin?" else "Ne alacaksın?", geri = geri)
+    var ara by remember { mutableStateOf("") }
+    OutlinedTextField(ara, { ara = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), placeholder = { Text("Ara: BTC, USDT, Base…") },
+        leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true, shape = RoundedCornerShape(16.dp))
+    val l = Cuzdan.varliklar.filter {
+        val q = ara.trim().lowercase()
+        q.isEmpty() || it.sembol.lowercase().contains(q) || it.ad.lowercase().contains(q) || it.zincir.ad.lowercase().contains(q)
+    }.let { if (gonder) it.sortedByDescending { v -> Cuzdan.miktar(v).signum() } else it }
+    LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) { items(l, key = { it.id }) { v -> VarlikSatiri(v) { sec(v) } } }
+}
+
+// --------------------------------- detay --------------------------------- //
+@Composable
+private fun Detay(v: Varlik, git: (CEkran) -> Unit, geri: () -> Unit) {
+    val uri = LocalUriHandler.current
+    val adres = Cuzdan.adres(v)
+    UstCubuk(agEtiketi(v), geri = geri)
+    val (d, tekrar) = rememberYukleyici(v.id) { if (v.zincir == Zincir.BTC) BtcAg.gecmis(adres) else Evm.gecmis(v, adres) }
+    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+        item {
+            Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                VarlikLogo(v, 72.dp)
+                Spacer(Modifier.height(12.dp))
+                Text(if (Cuzdan.gizli) "••••" else miktarYazi(Cuzdan.miktar(v)) + " " + v.sembol, fontSize = 30.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+                Text(fiat(Cuzdan.deger(v)), color = Soluk)
+                Spacer(Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button({ git(CEkran.Gonder(v)) }, shape = RoundedCornerShape(16.dp)) { Icon(Icons.Rounded.ArrowUpward, null); Spacer(Modifier.width(6.dp)); Text("Gönder") }
+                    FilledTonalButton({ git(CEkran.Al(v)) }, shape = RoundedCornerShape(16.dp)) { Icon(Icons.Rounded.ArrowDownward, null); Spacer(Modifier.width(6.dp)); Text("Al") }
+                }
+                Spacer(Modifier.height(10.dp))
+                Kart(Modifier.fillMaxWidth()) {
+                    Bilgi("Ağ", v.zincir.ad)
+                    Cuzdan.fiyat(v)?.let { Bilgi("Fiyat", fiat(it) + "  " + yuzde(Cuzdan.fiyatlar[v.id]?.degisim)) }
+                    v.sozlesme?.let { Bilgi("Sözleşme", kisaAdres(it)) }
+                    Bilgi("Adresin", kisaAdres(adres))
+                }
+            }
+        }
+        item {
+            Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("İşlem geçmişi", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
+                TextButton({ uri.openUri(v.zincir.adresLinki(if (v.yerel) adres else "$adres")) }) {
+                    Text("Gezginde aç"); Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp))
+                }
+            }
+        }
+        item {
+            DurumGoster(d, tekrar, iskelet = { YukleniyorListe(3, 60) }) { l ->
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when {
+                        l == null -> Text("Bu ağın geçmişi uygulamada gösterilemiyor. \"Gezginde aç\" ile bakabilirsin.", color = Soluk, fontSize = 13.sp)
+                        l.isEmpty() -> Text("Henüz işlem yok. \"Al\" ile adresini paylaş ve ilk kriptonu al! 🚀", color = Soluk, fontSize = 13.sp)
+                        else -> l.take(30).forEach { IslemSatiri(v, it) { uri.openUri(v.zincir.islemLinki(it.hash)) } }
+                    }
+                }
+            }
+        }
+        if (v.ozel) item {
+            TextButton({ Cuzdan.tokenSil(v); geri() }, Modifier.padding(16.dp)) { Text("🗑️ Bu tokeni listeden kaldır", color = Kirmizi) }
+        }
+    }
+}
+
+@Composable
+private fun Bilgi(a: String, b: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(a, color = Soluk, modifier = Modifier.weight(1f))
+        Text(b, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
+    }
+}
+
+@Composable
+private fun IslemSatiri(v: Varlik, i: Islem, tikla: () -> Unit) {
+    val giden = i.miktar.signum() < 0
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Yuzey.copy(alpha = .85f)).clickable(onClick = tikla).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(38.dp).clip(CircleShape).background((if (giden) Kirmizi else Yesil).copy(alpha = .2f)), contentAlignment = Alignment.Center) {
+            Icon(if (giden) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward, null, tint = if (giden) Kirmizi else Yesil)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text((if (giden) "Gönderildi" else "Alındı") + if (!i.onayli) " · ⏳ bekliyor" else if (!i.basarili) " · ❌ başarısız" else "", fontWeight = FontWeight.Bold)
+            Text((if (i.karsi.isBlank()) "" else (if (giden) "Kime: " else "Kimden: ") + kisaAdres(i.karsi) + " · ") + tarih(i.zaman), color = Soluk, fontSize = 12.sp, maxLines = 1)
+        }
+        Text(
+            if (Cuzdan.gizli) "••••" else (if (giden) "-" else "+") + miktarYazi(i.miktar.abs().birim(v.ondalik), 6),
+            color = if (giden) Kirmizi else Yesil, fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+private fun tarih(s: Long) = if (s <= 0) "" else SimpleDateFormat("d MMM HH:mm", Locale("tr")).format(Date(s * 1000))
+
+// ---------------------------------- al ---------------------------------- //
+@Composable
+private fun Al(v: Varlik, geri: () -> Unit) {
+    val adres = Cuzdan.adres(v)
+    val pano = LocalClipboardManager.current
+    var kopyalandi by remember { mutableStateOf(false) }
+    LaunchedEffect(kopyalandi) { if (kopyalandi) { delay(2000); kopyalandi = false } }
+    UstCubuk("${v.sembol} al", geri = geri)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Sari.copy(alpha = .15f)).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("⚠️", fontSize = 20.sp); Spacer(Modifier.width(8.dp))
+            Text(
+                if (v.zincir == Zincir.BTC) "Bu adrese sadece Bitcoin (BTC) gönder."
+                else "Bu adrese sadece ${v.zincir.ad} ağı üzerinden ${v.sembol} gönder. Başka ağdan gönderilen para kaybolabilir.",
+                fontSize = 13.sp,
+            )
+        }
+        Spacer(Modifier.height(20.dp))
+        Box(Modifier.clip(RoundedCornerShape(24.dp)).background(Color.White).padding(16.dp)) {
+            QrKod(if (v.zincir == Zincir.BTC) "bitcoin:$adres" else adres, Modifier.size(220.dp))
+            Box(Modifier.align(Alignment.Center).clip(CircleShape).background(Color.White).padding(4.dp)) { VarlikLogo(v, 44.dp) }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("${v.zincir.ad} adresin", color = Soluk, fontSize = 13.sp)
+        SelectionContainer {
+            Text(adres, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center, fontSize = 15.sp, modifier = Modifier.padding(vertical = 6.dp))
+        }
+        Spacer(Modifier.height(10.dp))
+        Button({ pano.setText(AnnotatedString(adres)); kopyalandi = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+            Icon(if (kopyalandi) Icons.Rounded.Check else Icons.Rounded.ContentCopy, null); Spacer(Modifier.width(8.dp))
+            Text(if (kopyalandi) "Kopyalandı!" else "Adresi kopyala", fontWeight = FontWeight.Bold)
+        }
+        if (v.zincir.evm) Text(
+            "İpucu: Bu adres Ethereum, BNB Chain, Polygon, Base ve Arbitrum'da aynıdır.",
+            color = Soluk, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 14.dp),
+        )
+    }
+}
+
+@Composable
+fun QrKod(metin: String, modifier: Modifier) {
+    val m = remember(metin) {
+        QRCodeWriter().encode(metin, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 0, EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.H))
+    }
+    Canvas(modifier) {
+        val h = size.minDimension / m.width
+        for (y in 0 until m.height) for (x in 0 until m.width) {
+            if (m.get(x, y)) drawRect(Color.Black, Offset(x * h, y * h), Size(h + .5f, h + .5f))
+        }
+    }
+}
+
+// -------------------------------- gönder -------------------------------- //
+@Composable
+private fun Gonder(v: Varlik, geri: () -> Unit) {
+    val pano = LocalClipboardManager.current
+    val uri = LocalUriHandler.current
+    val kapsam = rememberCoroutineScope()
+    var alici by remember { mutableStateOf("") }
+    var tutar by remember { mutableStateOf("") }
+    var max by remember { mutableStateOf(false) }
+    var hiz by remember { mutableIntStateOf(1) }
+    var ucretler by remember { mutableStateOf<BtcAg.Ucretler?>(null) }
+    var taslak by remember { mutableStateOf<Cuzdan.Taslak?>(null) }
+    var sifre by remember { mutableStateOf("") }
+    var calisiyor by remember { mutableStateOf(false) }
+    var hata by remember { mutableStateOf<String?>(null) }
+    var sonuc by remember { mutableStateOf<String?>(null) }
+    val bakiye = Cuzdan.miktar(v)
+
+    if (v.zincir == Zincir.BTC) LaunchedEffect(Unit) { ucretler = runCatching { BtcAg.ucretler() }.getOrNull() }
+
+    UstCubuk(if (sonuc != null) "Gönderildi" else if (taslak != null) "Onayla" else "${v.sembol} gönder", geri = {
+        if (taslak != null && sonuc == null && !calisiyor) { taslak = null; sifre = ""; hata = null } else geri()
+    })
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        // ---------- 3) sonuç ----------
+        sonuc?.let { hash ->
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("🚀", fontSize = 64.sp)
+                Text("İşlem ağa gönderildi!", fontSize = 22.sp, fontWeight = FontWeight.Black)
+                Text("Onaylanması ağa göre birkaç saniye ile birkaç dakika sürebilir.", color = Soluk, textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp))
+                SelectionContainer { Text(hash, fontFamily = FontFamily.Monospace, fontSize = 12.sp, textAlign = TextAlign.Center, color = Soluk) }
+                Spacer(Modifier.height(18.dp))
+                Button({ uri.openUri(v.zincir.islemLinki(hash)) }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                    Text("İşlemi gezginde gör"); Spacer(Modifier.width(6.dp)); Icon(Icons.AutoMirrored.Rounded.OpenInNew, null)
+                }
+                TextButton(geri, Modifier.padding(top = 8.dp)) { Text("Tamam") }
+            }
+            return@Column
+        }
+
+        // ---------- 2) onay ----------
+        taslak?.let { t ->
+            val ucretVarlik = Cuzdan.varliklar.first { it.zincir == v.zincir && it.yerel }
+            val ucret = t.ucret.birim(t.ucretOndalik)
+            val ucretFiat = (Cuzdan.fiyat(ucretVarlik) ?: 0.0) * ucret.toDouble()
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                VarlikLogo(v, 64.dp)
+                Spacer(Modifier.height(10.dp))
+                Text("-" + miktarYazi(t.gonderilen.birim(v.ondalik)) + " " + v.sembol, fontSize = 30.sp, fontWeight = FontWeight.Black)
+                Cuzdan.fiyat(v)?.let { Text(fiat(it * t.gonderilen.birim(v.ondalik).toDouble()), color = Soluk) }
+            }
+            Spacer(Modifier.height(16.dp))
+            Kart(Modifier.fillMaxWidth()) {
+                Bilgi("Ağ", v.zincir.ad)
+                Text("Alıcı", color = Soluk, modifier = Modifier.padding(top = 4.dp))
+                Text(t.alici, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                Spacer(Modifier.height(6.dp))
+                Bilgi("Ağ ücreti", "≈ " + miktarYazi(ucret, 8) + " " + ucretVarlik.sembol)
+                if (ucretFiat > 0) Bilgi("", "≈ " + (if (Cuzdan.tl) para(ucretFiat, "₺") else para(ucretFiat)))
+            }
+            Text(
+                "⚠️ Kripto işlemleri geri alınamaz. Adresi ve ağı son kez kontrol et.",
+                color = Sari, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp),
+            )
+            SifreAlani(sifre, { sifre = it; hata = null }, "Cüzdan şifren")
+            hata?.let { Text(it, color = Kirmizi, modifier = Modifier.padding(top = 10.dp)) }
+            Spacer(Modifier.height(18.dp))
+            Button(
+                {
+                    kapsam.launch {
+                        calisiyor = true; hata = null
+                        try { sonuc = Cuzdan.gonder(t, sifre); sifre = "" } catch (e: Exception) { hata = e.message ?: "Gönderilemedi." }
+                        calisiyor = false
+                    }
+                },
+                Modifier.fillMaxWidth().height(54.dp), enabled = sifre.isNotEmpty() && !calisiyor, shape = RoundedCornerShape(16.dp),
+            ) {
+                if (calisiyor) { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp); Spacer(Modifier.width(10.dp)); Text("İmzalanıyor ve gönderiliyor…") }
+                else { Icon(Icons.AutoMirrored.Rounded.Send, null); Spacer(Modifier.width(8.dp)); Text("Onayla ve gönder", fontWeight = FontWeight.Bold) }
+            }
+            return@Column
+        }
+
+        // ---------- 1) form ----------
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            VarlikLogo(v, 36.dp); Spacer(Modifier.width(10.dp))
+            Column {
+                Text(agEtiketi(v), fontWeight = FontWeight.Bold)
+                Text("Bakiye: " + miktarYazi(bakiye) + " " + v.sembol, color = Soluk, fontSize = 13.sp)
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        OutlinedTextField(
+            alici, { alici = it.trim(); hata = null }, Modifier.fillMaxWidth(),
+            label = { Text("Alıcı adresi") },
+            placeholder = { Text(if (v.zincir == Zincir.BTC) "bc1… / 1… / 3…" else "0x…") },
+            trailingIcon = { IconButton({ pano.getText()?.text?.let { alici = it.trim().removePrefix("bitcoin:").substringBefore('?') } }) { Icon(Icons.Rounded.ContentPaste, "Yapıştır") } },
+            isError = alici.isNotEmpty() && !Cuzdan.adresGecerli(v, alici),
+            supportingText = {
+                if (alici.isNotEmpty() && !Cuzdan.adresGecerli(v, alici)) Text(if (v.zincir == Zincir.BTC) "Geçerli bir Bitcoin adresi değil" else "Geçerli bir ${v.zincir.ad} adresi değil")
+                else if (alici.equals(Cuzdan.adres(v), true)) Text("Bu senin kendi adresin")
+            },
+            singleLine = true, textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 14.sp), shape = RoundedCornerShape(16.dp),
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            if (max) "MAX" else tutar, { tutar = it; max = false; hata = null }, Modifier.fillMaxWidth(),
+            label = { Text("Tutar (${v.sembol})") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            trailingIcon = { TextButton({ max = true }) { Text("MAX", fontWeight = FontWeight.Black) } },
+            supportingText = {
+                val d = tutarCoz(tutar, v.ondalik)?.birim(v.ondalik)
+                when {
+                    max -> Text("Ağ ücreti düşülerek tüm bakiye gönderilir")
+                    tutar.isNotBlank() && d == null -> Text("Geçersiz tutar")
+                    d != null && d > bakiye -> Text("Bakiyeden fazla", color = Kirmizi)
+                    d != null && Cuzdan.fiyat(v) != null -> Text("≈ " + fiat(Cuzdan.fiyat(v)!! * d.toDouble()))
+                }
+            },
+            singleLine = true, shape = RoundedCornerShape(16.dp),
+        )
+        if (v.zincir == Zincir.BTC) {
+            Text("İşlem hızı", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val u = ucretler
+                listOf("🐢 Yavaş" to u?.yavas, "🚗 Normal" to u?.normal, "🚀 Hızlı" to u?.hizli).forEachIndexed { i, (a, s) ->
+                    FilterChip(hiz == i, { hiz = i }, { Text(a + (s?.let { "\n$it sat/vB" } ?: ""), fontSize = 12.sp) }, Modifier.weight(1f))
+                }
+            }
+        } else if (!v.yerel) {
+            Text("Ağ ücreti ${v.zincir.ad} ağının kendi parasıyla (${v.ucretSembol}) ödenir.", color = Soluk, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        }
+        hata?.let { Text(it, color = Kirmizi, modifier = Modifier.padding(top = 12.dp)) }
+        Spacer(Modifier.height(20.dp))
+        val miktar = if (max) null else tutarCoz(tutar, v.ondalik)
+        Button(
+            {
+                kapsam.launch {
+                    calisiyor = true; hata = null
+                    try {
+                        val oran = ucretler?.let { listOf(it.yavas, it.normal, it.hizli)[hiz] } ?: 0L
+                        taslak = Cuzdan.taslak(v, alici, miktar, oran)
+                    } catch (e: Exception) { hata = e.message ?: "Hazırlanamadı." }
+                    calisiyor = false
+                }
+            },
+            Modifier.fillMaxWidth().height(54.dp),
+            enabled = !calisiyor && Cuzdan.adresGecerli(v, alici) && (max || miktar != null),
+            shape = RoundedCornerShape(16.dp),
+        ) {
+            if (calisiyor) { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp); Spacer(Modifier.width(10.dp)); Text("Ücret hesaplanıyor…") }
+            else Text("Devam", fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+// -------------------------------- ayarlar -------------------------------- //
+@Composable
+private fun Ayarlar(git: (CEkran) -> Unit, geri: () -> Unit) {
+    val kapsam = rememberCoroutineScope()
+    var diyalog by remember { mutableStateOf(0) }  // 1: kelimeler 2: şifre değiştir 3: sil
+    var kelimeler by remember { mutableStateOf<String?>(null) }
+    UstCubuk("Cüzdan ayarları", geri = geri)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Kart(Modifier.fillMaxWidth()) {
+            Text("Adreslerin", fontWeight = FontWeight.Bold)
+            Bilgi("Bitcoin", kisaAdres(Cuzdan.hesap?.btc.orEmpty()))
+            Bilgi("EVM (ETH/BNB/POL/Base/Arb)", kisaAdres(Cuzdan.hesap?.evm.orEmpty()))
+        }
+        AyarSatiri("🔑", "Kurtarma kelimelerini göster", "Şifren sorulur") { diyalog = 1 }
+        AyarSatiri("🔒", "Şifreyi değiştir", "Eski şifren gerekir") { diyalog = 2 }
+        AyarSatiri("➕", "Token ekle", "Sözleşme adresiyle") { git(CEkran.TokenEkle) }
+        AyarSatiri("💱", "Para birimi: " + if (Cuzdan.tl) "Türk Lirası (₺)" else "Dolar ($)", "Değiştirmek için dokun") { Cuzdan.tl = !Cuzdan.tl }
+        AyarSatiri("🗑️", "Cüzdanı bu cihazdan sil", "Kelimelerin yoksa paran kaybolur!", Kirmizi) { diyalog = 3 }
+        kelimeler?.let { k ->
+            GizliEkran()
+            Kart(Modifier.fillMaxWidth()) {
+                Text("🔑 Kurtarma kelimelerin", fontWeight = FontWeight.Bold)
+                Text("Kimseye gösterme. Ekran görüntüsü alma.", color = Kirmizi, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
+                KelimeIzgarasi(k)
+                TextButton({ kelimeler = null }) { Text("Gizle") }
+            }
+        }
+    }
+
+    when (diyalog) {
+        1 -> SifreDiyalogu("Kelimeleri göster", "Göster", { diyalog = 0 }) { s -> kelimeler = Cuzdan.kelimeler(s) }
+        2 -> SifreDegistirDiyalogu { diyalog = 0 }
+        3 -> {
+            var onay by remember { mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = { diyalog = 0 },
+                title = { Text("Cüzdan silinsin mi?") },
+                text = {
+                    Column {
+                        Text("Kurtarma kelimelerini bir yere yazmadıysan cüzdandaki her şey SONSUZA KADAR kaybolur. Onaylamak için SİL yaz.")
+                        OutlinedTextField(onay, { onay = it }, Modifier.padding(top = 10.dp), singleLine = true)
+                    }
+                },
+                confirmButton = {
+                    val tamam = onay.trim().uppercase(Locale("tr")) == "SİL"
+                    TextButton({ Cuzdan.sil(); diyalog = 0 }, enabled = tamam) { Text("Sil", color = if (tamam) Kirmizi else Soluk) }
+                },
+                dismissButton = { TextButton({ diyalog = 0 }) { Text("Vazgeç") } },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AyarSatiri(emoji: String, baslik: String, alt: String, renk: Color = Color.White, tikla: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Yuzey.copy(alpha = .85f)).clickable(onClick = tikla).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(emoji, fontSize = 22.sp); Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(baslik, fontWeight = FontWeight.Bold, color = renk)
+            Text(alt, color = Soluk, fontSize = 12.sp)
+        }
+        Icon(Icons.Rounded.ChevronRight, null, tint = Soluk)
+    }
+}
+
+@Composable
+private fun SifreDiyalogu(baslik: String, dugme: String, kapat: () -> Unit, tamam: suspend (String) -> Unit) {
+    val kapsam = rememberCoroutineScope()
+    var s by remember { mutableStateOf("") }
+    var hata by remember { mutableStateOf<String?>(null) }
+    var calisiyor by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = kapat,
+        title = { Text(baslik) },
+        text = {
+            Column {
+                SifreAlani(s, { s = it; hata = null }, "Cüzdan şifren")
+                hata?.let { Text(it, color = Kirmizi, modifier = Modifier.padding(top = 8.dp)) }
+            }
+        },
+        confirmButton = {
+            TextButton({
+                kapsam.launch {
+                    calisiyor = true
+                    try { tamam(s); kapat() } catch (e: Exception) { hata = e.message }
+                    calisiyor = false
+                }
+            }, enabled = s.isNotEmpty() && !calisiyor) { Text(if (calisiyor) "…" else dugme) }
+        },
+        dismissButton = { TextButton(kapat) { Text("Vazgeç") } },
+    )
+}
+
+@Composable
+private fun SifreDegistirDiyalogu(kapat: () -> Unit) {
+    val kapsam = rememberCoroutineScope()
+    var eski by remember { mutableStateOf("") }
+    var yeni by remember { mutableStateOf("") }
+    var hata by remember { mutableStateOf<String?>(null) }
+    var calisiyor by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = kapat,
+        title = { Text("Şifreyi değiştir") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SifreAlani(eski, { eski = it; hata = null }, "Eski şifre")
+                SifreAlani(yeni, { yeni = it; hata = null }, "Yeni şifre (en az 8)")
+                hata?.let { Text(it, color = Kirmizi) }
+            }
+        },
+        confirmButton = {
+            TextButton({
+                if (yeni.length < 8) { hata = "Yeni şifre en az 8 karakter olmalı."; return@TextButton }
+                kapsam.launch {
+                    calisiyor = true
+                    try { Cuzdan.sifreDegistir(eski, yeni); kapat() } catch (e: Exception) { hata = e.message }
+                    calisiyor = false
+                }
+            }, enabled = eski.isNotEmpty() && yeni.isNotEmpty() && !calisiyor) { Text(if (calisiyor) "…" else "Değiştir") }
+        },
+        dismissButton = { TextButton(kapat) { Text("Vazgeç") } },
+    )
+}
+
+// ------------------------------- token ekle ------------------------------- //
+@Composable
+private fun TokenEkle(geri: () -> Unit) {
+    val kapsam = rememberCoroutineScope()
+    var zincir by remember { mutableStateOf(Zincir.ETH) }
+    var adres by remember { mutableStateOf("") }
+    var hata by remember { mutableStateOf<String?>(null) }
+    var calisiyor by remember { mutableStateOf(false) }
+    var eklendi by remember { mutableStateOf<Varlik?>(null) }
+    UstCubuk("Token ekle", geri = geri)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        Text("Ağ", fontWeight = FontWeight.Bold)
+        Row(Modifier.padding(vertical = 8.dp).horizontalScrollSafe(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Zincir.entries.filter { it.evm }.forEach { z ->
+                FilterChip(zincir == z, { zincir = z; eklendi = null }, { Text(z.ad, fontSize = 12.sp) },
+                    leadingIcon = { ResimVeyaEmoji(z.logo, "", Modifier.size(18.dp).clip(CircleShape)) })
+            }
+        }
+        OutlinedTextField(
+            adres, { adres = it.trim(); hata = null; eklendi = null }, Modifier.fillMaxWidth(),
+            label = { Text("Token sözleşme adresi (0x…)") }, singleLine = true,
+            textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 14.sp), shape = RoundedCornerShape(16.dp),
+        )
+        Text("Sözleşme adresini CoinGecko'daki token sayfasından veya projenin resmi sitesinden al. Sahte tokenlere dikkat!",
+            color = Soluk, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        hata?.let { Text(it, color = Kirmizi, modifier = Modifier.padding(top = 10.dp)) }
+        eklendi?.let { Text("✅ ${it.ad} (${it.sembol}) eklendi!", color = Yesil, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp)) }
+        Spacer(Modifier.height(20.dp))
+        Button({
+            kapsam.launch {
+                calisiyor = true
+                try { eklendi = Cuzdan.tokenEkle(zincir, adres); adres = ""; Cuzdan.yenile() } catch (e: Exception) { hata = e.message }
+                calisiyor = false
+            }
+        }, Modifier.fillMaxWidth().height(52.dp), enabled = adres.isNotEmpty() && !calisiyor, shape = RoundedCornerShape(16.dp)) {
+            Text(if (calisiyor) "Token aranıyor…" else "Ekle", fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun Modifier.horizontalScrollSafe(): Modifier = this.then(Modifier.horizontalScroll(rememberScrollState()))
