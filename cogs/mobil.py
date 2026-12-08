@@ -107,6 +107,11 @@ class DB:
         self.c = sqlite3.connect(yol, check_same_thread=False)
         self.c.row_factory = sqlite3.Row
         self.c.execute("PRAGMA journal_mode=WAL")
+        self.sema()
+        self.degisiklik = 0  # önemli yazma sayacı: yedek gerekip gerekmediğini anlamak için
+
+    def sema(self) -> None:
+        """Tabloları oluşturur. Eski bir yedek geri yüklendiğinde de çağrılır (yeni tablolar eksik kalmasın)."""
         self.c.executescript(
             """
             CREATE TABLE IF NOT EXISTS kullanicilar (
@@ -141,7 +146,6 @@ class DB:
             """
         )
         self.c.commit()
-        self.degisiklik = 0  # önemli yazma sayacı: yedek gerekip gerekmediğini anlamak için
 
     def bos(self) -> bool:
         return not self.bir("SELECT 1 FROM kullanicilar LIMIT 1") and not self.bir("SELECT 1 FROM mesajlar LIMIT 1")
@@ -168,6 +172,7 @@ class DB:
                 raise ValueError("Yedek dosyası bozuk.")
             kaynak.backup(self.c)
             kaynak.close()
+        self.sema()
 
     def q(self, sql: str, *a) -> list[sqlite3.Row]:
         return self.c.execute(sql, a).fetchall()
@@ -666,7 +671,11 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
             return await ctx.send("🗑️ Deneme odası kapatıldı.")
         if not yer.isdigit() or not 0 < int(yer) < 10**13:
             simdi = self.deneme_yeri()
-            return await ctx.send(f"Kullanım: `.robloxyer <place ID veya oyun linki>` · şu an: `{simdi or 'ayarlı değil'}`")
+            return await ctx.send(
+                f"🎮 **Roblox Deneme Odası** · şu an: {f'https://www.roblox.com/games/{simdi}' if simdi else '`ayarlı değil`'}\n"
+                "1. Repodaki `roblox/DedokistanDenemeOdasi.rbxlx` dosyasını Roblox Studio'da aç\n"
+                "2. **File → Publish to Roblox** ile yayınla, Game Settings'ten **Public** yap\n"
+                "3. Buraya yaz: `.robloxyer <place ID veya oyun linki>` (kapatmak için `.robloxyer sil`)")
         self.db.yaz("INSERT OR REPLACE INTO ayarlar(anahtar, deger) VALUES('roblox_yer', ?)", yer)
         await ctx.send(f"✅ Deneme odası ayarlandı: https://www.roblox.com/games/{yer}\nUygulamada **Roblox'ta giy ve yürü** butonu artık çalışıyor.")
 
