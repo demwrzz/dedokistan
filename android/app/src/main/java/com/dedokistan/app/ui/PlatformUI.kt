@@ -17,6 +17,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -165,5 +171,79 @@ fun GizliEkran() {
         val w = (ctx as? android.app.Activity)?.window
         w?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         onDispose { w?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
+    }
+}
+
+/**
+ * Roblox'un kendi sitesi uygulamanın içinde (gerçek 3D "Try On" ve avatar editörü).
+ * Giriş doğrudan roblox.com'a yapılır; Dedokistan sayfaya kod eklemez, oturuma ya da şifreye dokunmaz.
+ * Roblox dışındaki bağlantılar dış tarayıcıda açılır.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun RobloxTarayici(url: String, kapat: () -> Unit) {
+    val ctx = LocalContext.current
+    var web by remember { mutableStateOf<android.webkit.WebView?>(null) }
+    var ilerleme by remember { mutableIntStateOf(0) }
+    var baslik by remember { mutableStateOf("Roblox") }
+    var geriVar by remember { mutableStateOf(false) }
+    BackHandler { if (geriVar) web?.goBack() else kapat() }
+    DisposableEffect(Unit) { onDispose { web?.destroy() } }
+    androidx.compose.ui.window.Dialog(kapat, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false)) {
+    Column(Modifier.fillMaxSize().background(Arka).statusBarsPadding().navigationBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(kapat) { Icon(Icons.Rounded.Close, "Kapat") }
+            Column(Modifier.weight(1f)) {
+                Text(baslik, fontWeight = FontWeight.SemiBold, maxLines = 1, fontSize = 15.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Lock, null, Modifier.size(11.dp), tint = Yesil)
+                    Spacer(Modifier.width(3.dp))
+                    Text("roblox.com", color = Soluk, fontSize = 11.sp)
+                }
+            }
+            IconButton({ web?.reload() }) { Icon(Icons.Rounded.Refresh, "Yenile") }
+            IconButton({ runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web?.url ?: url))) } }) {
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Tarayıcıda aç")
+            }
+        }
+        if (ilerleme in 1..99) LinearProgressIndicator({ ilerleme / 100f }, Modifier.fillMaxWidth().height(2.dp), color = Color(0xFF00B06F), trackColor = Color.Transparent)
+        else Spacer(Modifier.height(2.dp))
+        androidx.compose.ui.viewinterop.AndroidView(
+            factory = { c ->
+                android.webkit.CookieManager.getInstance().setAcceptCookie(true)
+                android.webkit.WebView(c).apply {
+                    android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)  // doğrulama (captcha) için
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.useWideViewPort = true
+                    settings.loadWithOverviewMode = true
+                    settings.builtInZoomControls = true
+                    settings.displayZoomControls = false
+                    settings.mediaPlaybackRequiresUserGesture = true
+                    // Masaüstü sitesi: "Try On" ve 3D görünüm orada
+                    settings.userAgentString = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                    setBackgroundColor(android.graphics.Color.parseColor("#232527"))
+                    webChromeClient = object : android.webkit.WebChromeClient() {
+                        override fun onProgressChanged(v: android.webkit.WebView, p: Int) { ilerleme = p }
+                        override fun onReceivedTitle(v: android.webkit.WebView, t: String?) { if (!t.isNullOrBlank()) baslik = t.removeSuffix(" - Roblox").take(60) }
+                    }
+                    webViewClient = object : android.webkit.WebViewClient() {
+                        override fun shouldOverrideUrlLoading(v: android.webkit.WebView, r: android.webkit.WebResourceRequest): Boolean {
+                            val h = r.url.host.orEmpty()
+                            val izinli = h == "roblox.com" || h.endsWith(".roblox.com") || h.endsWith(".rbxcdn.com") ||
+                                h.endsWith("arkoselabs.com") || h.endsWith("funcaptcha.com") || h.endsWith("hcaptcha.com")
+                            if (izinli && r.url.scheme == "https") return false
+                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, r.url)) }
+                            return true
+                        }
+                        override fun doUpdateVisitedHistory(v: android.webkit.WebView, u: String?, reload: Boolean) { geriVar = v.canGoBack() }
+                    }
+                    loadUrl(url)
+                    web = this
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
     }
 }

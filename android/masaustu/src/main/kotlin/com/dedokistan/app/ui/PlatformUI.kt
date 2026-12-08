@@ -67,3 +67,13 @@ fun VideoDiyalogu(baslik: String, url: String, kapat: () -> Unit) {
 
 @Composable
 fun GizliEkran() {}
+
+/** PC'de Roblox sayfası (gerçek 3D "Try On") varsayılan tarayıcıda açılır. */
+@Composable
+fun RobloxTarayici(url: String, kapat: () -> Unit) {
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    LaunchedEffect(url) {
+        runCatching { uri.openUri(url) }
+        kapat()
+    }
+}

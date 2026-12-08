@@ -585,7 +585,9 @@ function rbxDetay(el, id) {
       <div class="satir" style="margin:12px 4px;align-items:flex-end"><div class="esnek"><div class="soluk kucuk">${o.degerli ? "Değer" : "Değer (RAP)"}</div>
         <div style="font-size:26px;font-weight:700;font-variant-numeric:tabular-nums">${robuxIkon(22)} ${robux(o.deger)}</div></div>
         <div class="sag"><div class="soluk kucuk">RAP</div><div class="kalin soluk">${robuxIkon(13)} ${robux(o.rap)}</div></div></div>
-      <button class="dugme" id="dDene" style="background:#00B06F;color:#fff;font-size:16px">👕 Avatarda dene</button>
+      <a class="dugme" href="${esc(o.link)}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;background:#00B06F;color:#fff;font-size:16px">Gerçek avatarında dene<div style="font-size:11px;font-weight:500;opacity:.85">Roblox'un kendi 3D "Try On"u</div></a>
+      <button class="dugme ikincil" id="dDene" style="margin-top:8px">👕 Hızlı önizleme · kombin yap</button>
+      <p class="soluk kucuk" style="margin:8px 4px 0">Roblox'ta giriş yapıp eşyanın altındaki <b>Try On</b>'a bas; eşya avatarında birebir görünür.</p>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px">${bilgi.map(([a, b]) => `<div class="kart" style="padding:12px"><div class="soluk kucuk">${a}</div><div class="kalin">${esc(b)}</div></div>`).join("")}</div>
       ${o.gecmis.length > 1 ? `<h2>Satış fiyatı geçmişi</h2><div class="kart">${grafik(o.gecmis.map((p, i) => [i, p.f])).replace("Son 7 gün", esc(o.gecmis[0].t + " → " + o.gecmis[o.gecmis.length - 1].t))}</div>` : ""}
       ${o.aciklama ? `<h2>Açıklama</h2><p class="soluk" style="margin:0 4px;font-size:14px">${esc(o.aciklama)}</p>` : ""}

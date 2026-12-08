@@ -114,6 +114,15 @@ object RobloxDolap {
     class Avatar(val ad: String, val gorunen: String, val resim: String, val sinir: Sinir?)
 
     val esyalar = mutableStateListOf<Esya>()
+    /** Uygulama içinde açık Roblox sayfası (gerçek 3D deneme). */
+    var tarayici by mutableStateOf<String?>(null)
+    /** Açmadan önce bir kez gösterilen açıklama. */
+    var ipucu by mutableStateOf<String?>(null)
+
+    fun robloxtaAc(url: String) {
+        val goruldu = runCatching { Api.depo.mantik("roblox_ipucu", false) }.getOrDefault(false)
+        if (goruldu) tarayici = url else ipucu = url
+    }
     var avatar by mutableStateOf<Avatar?>(null)
     var secili by mutableStateOf<Long?>(null)
 
@@ -169,6 +178,8 @@ fun RobloxLimitedlar() {
     var ekran by remember { mutableIntStateOf(0) }   // 0 liste • 1 detay • 2 avatarda dene
     var secili by remember { mutableStateOf<Long?>(null) }
     var oncekiEkran by remember { mutableIntStateOf(0) }
+    RobloxDolap.tarayici?.let { u -> RobloxTarayici(u) { RobloxDolap.tarayici = null } }
+    RobloxDolap.ipucu?.let { u -> RobloxIpucu(u) }
     GeriTusu(ekran != 0) { ekran = if (ekran == 2 && secili != null && oncekiEkran == 1) 1 else 0 }
     AnimatedContent(
         ekran,
@@ -332,10 +343,18 @@ private fun LimitedDetay(id: Long, geri: () -> Unit, dene: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(16.dp))
-                Button({ RobloxDolap.ekle(o); dene() }, Modifier.fillMaxWidth().height(54.dp), shape = CircleShape,
+                Button({ RobloxDolap.robloxtaAc(o.str("link")) }, Modifier.fillMaxWidth().height(56.dp), shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = RobloxYesil, contentColor = Color.White)) {
-                    Icon(Icons.Rounded.Checkroom, null); Spacer(Modifier.width(8.dp))
-                    Text("Avatarda dene", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Icon(Icons.Rounded.ViewInAr, null); Spacer(Modifier.width(8.dp))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Gerçek avatarında dene", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        Text("Roblox'un kendi 3D \"Try On\"u", fontSize = 11.sp, color = Color.White.copy(alpha = .8f))
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton({ RobloxDolap.ekle(o); dene() }, Modifier.fillMaxWidth().height(48.dp), shape = CircleShape) {
+                    Icon(Icons.Rounded.Checkroom, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                    Text("Hızlı önizleme · kombin yap")
                 }
                 Spacer(Modifier.height(16.dp))
                 // bilgi ızgarası
@@ -431,6 +450,22 @@ private fun AvatardaDene(geri: () -> Unit, limitedEkle: () -> Unit) {
                 },
             )
             hata?.let { Text(it, color = Kirmizi, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, start = 8.dp)) }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier.fillMaxWidth().basilabilir(.98f) {
+                    val e = RobloxDolap.esyalar.firstOrNull { it.id == RobloxDolap.secili }
+                    RobloxDolap.robloxtaAc(if (e != null) "https://www.roblox.com/catalog/${e.id}" else "https://www.roblox.com/my/avatar")
+                }.clip(RoundedCornerShape(16.dp)).background(RobloxYesil.copy(alpha = .12f)).border(1.dp, RobloxYesil.copy(alpha = .35f), RoundedCornerShape(16.dp)).padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.ViewInAr, null, tint = RobloxYesil)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Birebir 3D görmek ister misin?", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text("Seçili eşyayı Roblox'ta gerçek avatarında dene", color = Soluk, fontSize = 12.sp)
+                }
+                Icon(Icons.Rounded.ChevronRight, null, tint = Soluk)
+            }
             Spacer(Modifier.height(12.dp))
             Sahne()
             Spacer(Modifier.height(12.dp))
@@ -543,4 +578,44 @@ private fun Sahne() {
         })
         Text("@" + av.ad, Modifier.align(Alignment.BottomStart).padding(12.dp), color = Soluk, fontSize = 12.sp)
     }
+}
+
+/** Roblox sayfası açılmadan önce bir kez: ne olacağını ve girişin güvenliğini anlatır. */
+@Composable
+private fun RobloxIpucu(url: String) {
+    AlertDialog(
+        onDismissRequest = { RobloxDolap.ipucu = null },
+        icon = { Icon(Icons.Rounded.ViewInAr, null, tint = RobloxYesil) },
+        title = { Text("Roblox'ta gerçek avatarınla dene") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(
+                    "1" to "Roblox'un kendi sayfası açılır. İlk seferde Roblox hesabınla giriş yap; sonra hep girişli kalır.",
+                    "2" to "Eşyanın resminin altındaki \"Try On\" düğmesine bas: eşya, Roblox'taki avatarının üstünde birebir görünür.",
+                    "3" to "\"3D\"ye geçip parmağınla döndür, yakınlaştır. Tıpkı oyundaki avatar editörü gibi.",
+                ).forEach { (n, t) ->
+                    Row {
+                        Box(Modifier.size(22.dp).clip(CircleShape).background(RobloxYesil.copy(alpha = .16f)), contentAlignment = Alignment.Center) {
+                            Text(n, color = RobloxYesil, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text(t, fontSize = 14.sp)
+                    }
+                }
+                Row(Modifier.clip(RoundedCornerShape(12.dp)).background(Yuzey2).padding(10.dp)) {
+                    Icon(Icons.Rounded.Lock, null, Modifier.size(16.dp), tint = Soluk)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Giriş doğrudan roblox.com'a yapılır. Dedokistan şifreni ya da Roblox oturumunu görmez, kaydetmez.", color = Soluk, fontSize = 12.sp)
+                }
+            }
+        },
+        confirmButton = {
+            Button({
+                runCatching { Api.depo.mantikKoy("roblox_ipucu", true) }
+                RobloxDolap.ipucu = null; RobloxDolap.tarayici = url
+            }, colors = ButtonDefaults.buttonColors(containerColor = RobloxYesil, contentColor = Color.White)) { Text("Roblox'u aç") }
+        },
+        dismissButton = { TextButton({ RobloxDolap.ipucu = null }) { Text("Vazgeç") } },
+        containerColor = Yuzey,
+    )
 }
