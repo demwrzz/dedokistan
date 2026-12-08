@@ -78,7 +78,7 @@ object Evm {
     }
 
     /** Toplu RPC (bakiyeler için). */
-    private suspend fun toplu(z: Zincir, cagrilar: List<Pair<String, JSONArray>>): List<Any?> {
+    suspend fun toplu(z: Zincir, cagrilar: List<Pair<String, JSONArray>>): List<Any?> {
         var son: Exception? = null
         for (url in z.rpc) {
             try {
@@ -186,7 +186,7 @@ object Evm {
 
         // Base gibi OP-Stack ağlarında ayrıca küçük bir "L1 veri ücreti" var
         var l1 = BigInteger.ZERO
-        if (z == Zincir.BASE) {
+        if (z.opStack) {
             l1 = try {
                 val veri = TransactionEncoder.encode(olustur(BigInteger.ZERO))
                 val cagri = FunctionEncoder.encode(Function("getL1Fee", listOf(DynamicBytes(veri + ByteArray(68))), emptyList()))
@@ -266,41 +266,57 @@ object Evm {
 /** Geçmişteki bir işlem. miktar < 0 ise gönderilen. */
 data class Islem(val hash: String, val miktar: BigInteger, val karsi: String, val zaman: Long, val basarili: Boolean, val onayli: Boolean)
 
-// ================================ Bitcoin ağı ================================ //
-object BtcAg {
-    private val API = listOf("https://mempool.space/api", "https://blockstream.info/api")
+// ============================ UTXO ağları (BTC/LTC/DOGE) ============================ //
+interface UtxoKaynak {
+    data class Ucretler(val yavas: Long, val normal: Long, val hizli: Long)
+    suspend fun bakiye(adres: String): BigInteger
+    suspend fun utxolar(adres: String): List<Bitcoin.Utxo>
+    /** Birim/vbyte ücret oranları. */
+    suspend fun ucretler(): Ucretler
+    suspend fun yayinla(txHex: String): String
+    suspend fun gecmis(adres: String): List<Islem>
 
+    companion object {
+        fun icin(z: Zincir): UtxoKaynak = when (z) {
+            Zincir.LTC -> LtcAg
+            Zincir.DOGE -> DogeAg
+            else -> BtcAg
+        }
+    }
+}
+
+/** mempool.space tarzı (Esplora) API: Bitcoin ve Litecoin. */
+open class EsploraAg(private val apiler: List<String>, private val adi: String, private val ucretApi: String, private val yedekUcret: String?) : UtxoKaynak {
     private suspend fun <T> dene(f: suspend (String) -> T): T {
         var son: Exception? = null
-        for (a in API) try { return f(a) } catch (e: Exception) { son = e }
-        throw (son as? CuzdanHata) ?: CuzdanHata("Bitcoin ağına ulaşılamadı.")
+        for (a in apiler) try { return f(a) } catch (e: Exception) { son = e }
+        throw (son as? CuzdanHata) ?: CuzdanHata("$adi ağına ulaşılamadı.")
     }
 
-    suspend fun bakiye(adres: String): BigInteger = dene { api ->
+    override suspend fun bakiye(adres: String): BigInteger = dene { api ->
         val o = JSONObject(Ag.getir("$api/address/$adres"))
         fun t(k: String) = o.getJSONObject(k).let { it.getLong("funded_txo_sum") - it.getLong("spent_txo_sum") }
         BigInteger.valueOf(t("chain_stats") + t("mempool_stats"))
     }
 
-    suspend fun utxolar(adres: String): List<Bitcoin.Utxo> = dene { api ->
+    override suspend fun utxolar(adres: String): List<Bitcoin.Utxo> = dene { api ->
         val a = JSONArray(Ag.getir("$api/address/$adres/utxo"))
         (0 until a.length()).map { a.getJSONObject(it) }.map { Bitcoin.Utxo(it.getString("txid"), it.getInt("vout"), it.getLong("value")) }
     }
 
-    data class Ucretler(val yavas: Long, val normal: Long, val hizli: Long)
-
-    suspend fun ucretler(): Ucretler = try {
-        val o = JSONObject(Ag.getir("https://mempool.space/api/v1/fees/recommended"))
-        Ucretler(o.optLong("hourFee", 1).coerceAtLeast(1), o.optLong("halfHourFee", 2).coerceAtLeast(1), o.optLong("fastestFee", 3).coerceAtLeast(1))
+    override suspend fun ucretler(): UtxoKaynak.Ucretler = try {
+        val o = JSONObject(Ag.getir(ucretApi))
+        UtxoKaynak.Ucretler(o.optLong("hourFee", 1).coerceAtLeast(1), o.optLong("halfHourFee", 2).coerceAtLeast(1), o.optLong("fastestFee", 3).coerceAtLeast(1))
     } catch (e: Exception) {
-        val o = JSONObject(Ag.getir("https://blockstream.info/api/fee-estimates"))
+        val y = yedekUcret ?: throw e
+        val o = JSONObject(Ag.getir(y))
         fun f(k: String) = kotlin.math.ceil(o.optDouble(k, 2.0)).toLong().coerceAtLeast(1)
-        Ucretler(f("6"), f("3"), f("1"))
+        UtxoKaynak.Ucretler(f("6"), f("3"), f("1"))
     }
 
-    suspend fun yayinla(txHex: String): String = dene { api -> Ag.gonder("$api/tx", txHex, json = false).trim() }
+    override suspend fun yayinla(txHex: String): String = dene { api -> Ag.gonder("$api/tx", txHex, json = false).trim() }
 
-    suspend fun gecmis(adres: String): List<Islem> = dene { api ->
+    override suspend fun gecmis(adres: String): List<Islem> = dene { api ->
         val a = JSONArray(Ag.getir("$api/address/$adres/txs"))
         (0 until a.length()).map { a.getJSONObject(it) }.map { t ->
             var gelen = 0L; var giden = 0L; var karsi = ""
@@ -322,13 +338,75 @@ object BtcAg {
     }
 }
 
+object BtcAg : EsploraAg(listOf("https://mempool.space/api", "https://blockstream.info/api"), "Bitcoin",
+    "https://mempool.space/api/v1/fees/recommended", "https://blockstream.info/api/fee-estimates")
+
+object LtcAg : EsploraAg(listOf("https://litecoinspace.org/api"), "Litecoin",
+    "https://litecoinspace.org/api/v1/fees/recommended", null)
+
+/** Dogecoin: BlockCypher (anahtarsız; saatlik istek sınırı olduğu için bakiye kısa süre önbelleklenir). */
+object DogeAg : UtxoKaynak {
+    private const val API = "https://api.blockcypher.com/v1/doge/main"
+    private var onbellek: Triple<String, Long, BigInteger>? = null
+
+    override suspend fun bakiye(adres: String): BigInteger {
+        onbellek?.let { (a, t, b) -> if (a == adres && System.currentTimeMillis() - t < 180_000) return b }
+        val b = BigInteger.valueOf(JSONObject(Ag.getir("$API/addrs/$adres/balance")).getLong("final_balance"))
+        onbellek = Triple(adres, System.currentTimeMillis(), b)
+        return b
+    }
+
+    override suspend fun utxolar(adres: String): List<Bitcoin.Utxo> {
+        val o = JSONObject(Ag.getir("$API/addrs/$adres?unspentOnly=true&includeScript=false&limit=2000"))
+        val l = mutableListOf<Bitcoin.Utxo>()
+        for (k in listOf("txrefs", "unconfirmed_txrefs")) o.optJSONArray(k)?.let { a ->
+            for (i in 0 until a.length()) a.getJSONObject(i).let {
+                if (it.optInt("tx_output_n", -1) >= 0 && !it.optBoolean("spent", false))
+                    l += Bitcoin.Utxo(it.getString("tx_hash"), it.getInt("tx_output_n"), it.getLong("value"))
+            }
+        }
+        return l.distinctBy { it.txid to it.vout }
+    }
+
+    /** BlockCypher tahminleri çok yüksek olabiliyor; 0,01–0,05 DOGE/kB aralığında tutulur. */
+    override suspend fun ucretler(): UtxoKaynak.Ucretler {
+        val kb = runCatching { JSONObject(Ag.getir(API)).getLong("low_fee_per_kb") }.getOrDefault(1_000_000L).coerceIn(1_000_000L, 5_000_000L)
+        val b = (kb + 999) / 1000
+        return UtxoKaynak.Ucretler(b, b, b * 2)
+    }
+
+    override suspend fun yayinla(txHex: String): String {
+        val o = JSONObject(Ag.gonder("$API/txs/push", JSONObject().put("tx", txHex).toString()))
+        onbellek = null
+        return o.optJSONObject("tx")?.optString("hash").orEmpty()
+    }
+
+    override suspend fun gecmis(adres: String): List<Islem> {
+        val o = JSONObject(Ag.getir("$API/addrs/$adres?limit=50"))
+        class T(var net: Long = 0, var zaman: Long = 0, var onayli: Boolean = false)
+        val islemler = LinkedHashMap<String, T>()
+        for (k in listOf("unconfirmed_txrefs", "txrefs")) o.optJSONArray(k)?.let { a ->
+            for (i in 0 until a.length()) a.getJSONObject(i).let {
+                val t = islemler.getOrPut(it.getString("tx_hash")) { T() }
+                val v = it.getLong("value")
+                if (it.optInt("tx_input_n", -1) >= 0) t.net -= v else t.net += v
+                val z = it.optString("confirmed").ifBlank { it.optString("received") }
+                t.zaman = runCatching { Instant.parse(z).epochSecond }.getOrDefault(System.currentTimeMillis() / 1000)
+                t.onayli = it.optInt("confirmations", 0) > 0
+            }
+        }
+        return islemler.map { (h, t) -> Islem(h, BigInteger.valueOf(t.net), "", t.zaman, true, t.onayli) }
+    }
+}
+
 // ================================ Fiyatlar ================================ //
 data class Fiyat(val usd: Double, val tl: Double, val degisim: Double?)
 
 object Fiyatlar {
-    private val PLATFORM = mapOf(
+    val PLATFORM = mapOf(
         Zincir.ETH to "ethereum", Zincir.BSC to "binance-smart-chain", Zincir.POLYGON to "polygon-pos",
-        Zincir.BASE to "base", Zincir.ARBITRUM to "arbitrum-one",
+        Zincir.BASE to "base", Zincir.ARBITRUM to "arbitrum-one", Zincir.OPTIMISM to "optimistic-ethereum",
+        Zincir.AVAX to "avalanche", Zincir.SOL to "solana",
     )
 
     private fun fiyat(o: JSONObject) = Fiyat(o.optDouble("usd", 0.0), o.optDouble("try", 0.0),
@@ -336,22 +414,40 @@ object Fiyatlar {
 
     /** CoinGecko'da kayıtlıysa tokenin resmi logosu. */
     suspend fun tokenLogosu(z: Zincir, sozlesme: String): String? = runCatching {
+        if (z == Zincir.SOL) return Jupiter.bilgi(listOf(sozlesme))[sozlesme]?.logo
         val p = PLATFORM[z] ?: return null
         JSONObject(Ag.getir("https://api.coingecko.com/api/v3/coins/$p/contract/${sozlesme.lowercase()}"))
             .getJSONObject("image").getString("large").substringBefore('?')
             .replace("coin-images.coingecko.com", "assets.coingecko.com")
     }.getOrNull()
 
+    @Volatile private var sonKur: Double? = null
+
     /** Varlık kimliği → fiyat. */
     suspend fun getir(varliklar: List<Varlik>): Map<String, Fiyat> {
         val sonuc = HashMap<String, Fiyat>()
         val idler = varliklar.mapNotNull { it.cgId }.distinct()
         if (idler.isNotEmpty()) {
-            val o = JSONObject(Ag.getir("https://api.coingecko.com/api/v3/simple/price?ids=${idler.joinToString(",")}&vs_currencies=usd,try&include_24hr_change=true"))
-            for (v in varliklar) v.cgId?.let { id -> o.optJSONObject(id)?.let { sonuc[v.id] = fiyat(it) } }
+            runCatching {
+                val o = JSONObject(Ag.getir("https://api.coingecko.com/api/v3/simple/price?ids=${idler.joinToString(",")}&vs_currencies=usd,try&include_24hr_change=true"))
+                for (v in varliklar) v.cgId?.let { id -> o.optJSONObject(id)?.let { sonuc[v.id] = fiyat(it) } }
+            }.onFailure { if (varliklar.none { it.zincir == Zincir.SOL }) throw it }
+        }
+        // Solana tokenleri (meme coinler dahil): Jupiter fiyatı; TL için USD/TRY oranı.
+        // CoinGecko yanıt vermezse SOL ve Solana stabilleri de Jupiter'den gelir.
+        val solTokenler = varliklar.filter { it.zincir == Zincir.SOL && it.id !in sonuc && (it.sozlesme != null || it.yerel) }
+        if (solTokenler.isNotEmpty()) runCatching {
+            val usdTry = sonuc.values.firstOrNull { it.usd > 0 && it.tl > 0 }?.let { it.tl / it.usd }
+                ?: runCatching { JSONObject(Ag.getir("https://api.coingecko.com/api/v3/simple/price?ids=tether&vs_currencies=usd,try")).getJSONObject("tether").let { it.getDouble("try") / it.getDouble("usd") } }.getOrNull()
+                ?: runCatching { JSONObject(Ag.getir("https://open.er-api.com/v6/latest/USD")).getJSONObject("rates").getDouble("TRY") }.getOrNull()
+                ?: sonKur ?: error("kur yok")
+            sonKur = usdTry
+            val mint = { v: Varlik -> v.sozlesme ?: Jupiter.SOL_MINT }
+            val f = Jupiter.fiyatlar(solTokenler.map(mint))
+            for (v in solTokenler) f[mint(v)]?.let { (usd, d) -> sonuc[v.id] = Fiyat(usd, usd * usdTry, d) }
         }
         // Kullanıcının eklediği tokenler: sözleşme adresinden fiyat
-        for ((z, liste) in varliklar.filter { it.cgId == null && it.sozlesme != null }.groupBy { it.zincir }) {
+        for ((z, liste) in varliklar.filter { it.cgId == null && it.sozlesme != null && it.zincir != Zincir.SOL }.groupBy { it.zincir }) {
             val p = PLATFORM[z] ?: continue
             runCatching {
                 val o = JSONObject(Ag.getir("https://api.coingecko.com/api/v3/simple/token_price/$p?contract_addresses=${liste.joinToString(",") { it.sozlesme!!.lowercase() }}&vs_currencies=usd,try&include_24hr_change=true"))
@@ -359,6 +455,38 @@ object Fiyatlar {
             }
         }
         return sonuc
+    }
+}
+
+// ============================ Jupiter (Solana tokenleri) ============================ //
+object Jupiter {
+    private const val API = "https://lite-api.jup.ag"
+    const val SOL_MINT = "So11111111111111111111111111111111111111112"
+    data class Token(val mint: String, val ad: String, val sembol: String, val ondalik: Int, val logo: String, val dogrulanmis: Boolean, val usd: Double?, val piyasa: Double?)
+
+    private fun token(o: JSONObject) = Token(
+        o.getString("id"), o.optString("name"), o.optString("symbol"), o.optInt("decimals"), o.optString("icon"),
+        o.optBoolean("isVerified"), o.optDouble("usdPrice").takeIf { !it.isNaN() }, o.optDouble("mcap").takeIf { !it.isNaN() },
+    )
+
+    /** Ad, sembol ya da mint adresiyle arama (yeni çıkan meme coinler dahil). */
+    suspend fun ara(q: String): List<Token> {
+        val a = JSONArray(Ag.getir("$API/tokens/v2/search?query=${java.net.URLEncoder.encode(q.trim(), "UTF-8")}"))
+        return (0 until a.length()).map { token(a.getJSONObject(it)) }
+    }
+
+    /** Mint adreslerinden token bilgisi (en fazla 100'er). */
+    suspend fun bilgi(mintler: List<String>): Map<String, Token> =
+        mintler.distinct().chunked(100).flatMap { p -> runCatching { ara(p.joinToString(",")) }.getOrDefault(emptyList()) }.associateBy { it.mint }
+
+    /** mint → (USD fiyatı, 24s değişim %). */
+    suspend fun fiyatlar(mintler: List<String>): Map<String, Pair<Double, Double?>> {
+        val s = HashMap<String, Pair<Double, Double?>>()
+        for (p in mintler.distinct().chunked(50)) {
+            val o = JSONObject(Ag.getir("$API/price/v3?ids=${p.joinToString(",")}"))
+            for (k in o.keys()) o.optJSONObject(k)?.let { s[k] = it.optDouble("usdPrice", 0.0) to it.optDouble("priceChange24h").takeIf { d -> !d.isNaN() } }
+        }
+        return s
     }
 }
 

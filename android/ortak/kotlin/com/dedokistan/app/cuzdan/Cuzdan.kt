@@ -21,7 +21,18 @@ object Cuzdan {
     private lateinit var depo: Depo
     private var cihaz: CihazKasasi? = null
 
-    data class Hesap(val evm: String, val btc: String)
+    /** Adresler. ltc/doge/sol: eski sürümde oluşturulan cüzdanlarda şifreyle bir kez etkinleştirilene kadar null. */
+    data class Hesap(val evm: String, val btc: String, val ltc: String? = null, val doge: String? = null, val sol: String? = null) {
+        val eksik: Boolean get() = ltc == null || doge == null || sol == null
+        fun json(): String = JSONObject().put("evm", evm).put("btc", btc).put("ltc", ltc).put("doge", doge).put("sol", sol).toString()
+        companion object {
+            fun oku(s: String) = JSONObject(s).let { o ->
+                fun n(k: String) = o.optString(k).takeIf { it.isNotBlank() && !o.isNull(k) }
+                Hesap(o.getString("evm"), o.getString("btc"), n("ltc"), n("doge"), n("sol"))
+            }
+            fun anahtarlardan(a: Anahtar.Anahtarlar) = Hesap(a.evmAdres, a.btcAdres, a.ltcAdres, a.dogeAdres, a.solAdres)
+        }
+    }
 
     var hesap by mutableStateOf<Hesap?>(null); private set
     var ozelTokenler by mutableStateOf<List<Varlik>>(emptyList()); private set
@@ -41,13 +52,18 @@ object Cuzdan {
     /** Kurtarma kelimeleri kullanıcıya gösterilip doğrulandı mı? (Yeni cüzdanda "sonra" denebilir.) */
     var yedeklendi by mutableStateOf(true); private set
 
-    val varliklar: List<Varlik> get() = VARSAYILAN_VARLIKLAR + ozelTokenler
+    /** Adresi olan ağlardaki varlıklar (eski cüzdanda yeni ağlar etkinleşene kadar gizli). */
+    val varliklar: List<Varlik> get() = (VARSAYILAN_VARLIKLAR + ozelTokenler).filter { adres(it).isNotEmpty() }
+
+    /** Kullanıcının listeden kaldırdığı (otomatik bulunsa da gösterilmeyecek) tokenler. */
+    private var gizlenenler: Set<String> = emptySet()
 
     fun baslat(d: Depo, c: CihazKasasi?) {
         if (::depo.isInitialized) return
         depo = d; cihaz = c
         yedeklendi = d.mantik("yedeklendi", true)
-        hesap = d.yazi("hesap")?.let { runCatching { JSONObject(it).let { o -> Hesap(o.getString("evm"), o.getString("btc")) } }.getOrNull() }
+        hesap = d.yazi("hesap")?.let { runCatching { Hesap.oku(it) }.getOrNull() }
+        gizlenenler = d.yazi("gizlenen_tokenler")?.let { runCatching { JSONArray(it).let { a -> (0 until a.length()).map(a::getString).toSet() } }.getOrNull() } ?: emptySet()
         ozelTokenler = d.yazi("tokenler")?.let { s ->
             runCatching {
                 val a = JSONArray(s)
@@ -63,7 +79,16 @@ object Cuzdan {
     val hazirMi get() = ::depo.isInitialized
     val varMi get() = hesap != null && depo.yazi("kasa") != null
 
-    fun adres(v: Varlik) = hesap?.let { if (v.zincir == Zincir.BTC) it.btc else it.evm } ?: ""
+    fun adres(v: Varlik) = adres(v.zincir)
+    fun adres(z: Zincir): String = hesap?.let {
+        when (z) {
+            Zincir.BTC -> it.btc
+            Zincir.LTC -> it.ltc
+            Zincir.DOGE -> it.doge
+            Zincir.SOL -> it.sol
+            else -> it.evm
+        }
+    }.orEmpty()
 
     // --------------------------- oluştur / aç / sil --------------------------- //
     suspend fun olustur(kelimeler: String, sifre: String, yedekli: Boolean = true) = withContext(Dispatchers.Default) {
@@ -72,9 +97,9 @@ object Cuzdan {
         val a = Anahtar.turet(k)
         val kasa = Kasa.kilitle(k, sifre, cihaz)
         check(Kasa.ac(kasa, sifre, cihaz) == k)  // kaydetmeden önce geri açılabildiğinden emin ol
-        val h = Hesap(a.evmAdres, a.btcAdres)
+        val h = Hesap.anahtarlardan(a)
         depo.yaziKoy("kasa", kasa)
-        depo.yaziKoy("hesap", JSONObject().put("evm", h.evm).put("btc", h.btc).toString())
+        depo.yaziKoy("hesap", h.json())
         depo.mantikKoy("yedeklendi", yedekli)
         depo.sayiKoy("son_hatirlatma", System.currentTimeMillis())
         yedeklendi = yedekli
@@ -100,8 +125,18 @@ object Cuzdan {
     /** Şifreyi doğrular ve imzalama anahtarlarını üretir; adreslerin kayıtlıyla aynı olduğunu kontrol eder. */
     suspend fun anahtarlar(sifre: String): Anahtar.Anahtarlar = withContext(Dispatchers.Default) {
         val a = Anahtar.turet(kelimeler(sifre))
-        if (a.evmAdres != hesap?.evm || a.btcAdres != hesap?.btc) throw CuzdanHata("Cüzdan verisi tutarsız. 12 kelimeyle geri yükle.")
+        val h = hesap
+        if (h == null || a.evmAdres != h.evm || a.btcAdres != h.btc) throw CuzdanHata("Cüzdan verisi tutarsız. 12 kelimeyle geri yükle.")
+        val yeni = Hesap.anahtarlardan(a)
+        if (h.eksik) { depo.yaziKoy("hesap", yeni.json()); hesap = yeni }   // eski cüzdan: yeni ağları etkinleştir
+        else if (yeni != h) throw CuzdanHata("Cüzdan verisi tutarsız. 12 kelimeyle geri yükle.")
         a
+    }
+
+    /** Eski sürümde oluşturulmuş cüzdanda Solana, Litecoin ve Dogecoin adreslerini üretir. */
+    suspend fun aglariEtkinlestir(sifre: String) {
+        anahtarlar(sifre)
+        runCatching { yenile() }
     }
 
     suspend fun sifreDegistir(eski: String, yeni: String) = withContext(Dispatchers.Default) {
@@ -110,7 +145,8 @@ object Cuzdan {
     }
 
     fun sil() {
-        depo.yaziKoy("kasa", null); depo.yaziKoy("hesap", null); depo.yaziKoy("tokenler", null)
+        depo.yaziKoy("kasa", null); depo.yaziKoy("hesap", null); depo.yaziKoy("tokenler", null); depo.yaziKoy("gizlenen_tokenler", null)
+        gizlenenler = emptySet(); sonKesif = 0L
         depo.mantikKoy("yedeklendi", true); yedeklendi = true
         hesap = null; ozelTokenler = emptyList(); bakiyeler = emptyMap()
     }
@@ -121,12 +157,21 @@ object Cuzdan {
         if (yukleniyor) return
         yukleniyor = true; hata = null
         try {
+            if (System.currentTimeMillis() - sonKesif > KESIF_ARALIGI) {
+                sonKesif = System.currentTimeMillis()
+                runCatching { tokenleriKesfet() }
+            }
             coroutineScope {
-                val f = async { runCatching { Fiyatlar.getir(varliklar) }.getOrNull() }
-                val isler = varliklar.groupBy { it.zincir }.map { (z, l) ->
+                val liste = varliklar
+                val f = async { runCatching { Fiyatlar.getir(liste) }.getOrNull() }
+                val isler = liste.groupBy { it.zincir }.map { (z, l) ->
                     async {
                         runCatching {
-                            if (z == Zincir.BTC) mapOf("btc" to BtcAg.bakiye(h.btc)) else Evm.bakiyeler(z, h.evm, l)
+                            when (z.tur) {
+                                Tur.UTXO -> mapOf(l.first { it.yerel }.id to UtxoKaynak.icin(z).bakiye(adres(z)))
+                                Tur.SOLANA -> solBakiyeleri(adres(z), l)
+                                Tur.EVM -> Evm.bakiyeler(z, h.evm, l)
+                            }
                         }
                     }
                 }
@@ -138,6 +183,60 @@ object Cuzdan {
                 if (hatali > 0) hata = "Bazı ağlara ulaşılamadı, bakiyeler eksik olabilir."
             }
         } finally { yukleniyor = false }
+    }
+
+    private suspend fun solBakiyeleri(adres: String, l: List<Varlik>): Map<String, BigInteger> = coroutineScope {
+        val sol = async { Solana.bakiye(adres) }
+        val tokenler = Solana.tokenHesaplari(adres).groupBy { it.mint }.mapValues { (_, h) -> h.fold(BigInteger.ZERO) { a, t -> a + t.miktar } }
+        l.associate { v -> v.id to if (v.yerel) BigInteger.valueOf(sol.await()) else (tokenler[v.sozlesme] ?: BigInteger.ZERO) }
+    }
+
+    // --------------------------- token keşfi --------------------------- //
+    private const val KESIF_ARALIGI = 10 * 60 * 1000L
+    private var sonKesif = 0L
+
+    /**
+     * Adreste bulunan tokenleri kendiliğinden listeye ekler:
+     *  - Solana: tüm SPL token hesapları (Jupiter'de kayıtlı olanlar; meme coinler dahil)
+     *  - EVM: Blockscout'un fiyatını bildiği ERC-20'ler (sahte "airdrop" tokenler elenir)
+     */
+    suspend fun tokenleriKesfet() = coroutineScope {
+        val h = hesap ?: return@coroutineScope
+        val mevcut = (VARSAYILAN_VARLIKLAR + ozelTokenler).map { it.zincir to it.sozlesme?.lowercase() }.toSet()
+        fun yeniMi(z: Zincir, s: String) = (z to s.lowercase()) !in mevcut && "${z.name}:${s.lowercase()}" !in gizlenenler
+
+        val sol = async {
+            val solAdres = h.sol ?: return@async emptyList()
+            val hesaplar = runCatching { Solana.tokenHesaplari(solAdres) }.getOrDefault(emptyList())
+                .filter { it.miktar.signum() > 0 && yeniMi(Zincir.SOL, it.mint) }
+            if (hesaplar.isEmpty()) return@async emptyList()
+            val bilgi = Jupiter.bilgi(hesaplar.map { it.mint })
+            hesaplar.distinctBy { it.mint }.mapNotNull { t ->
+                val j = bilgi[t.mint] ?: return@mapNotNull null
+                Varlik("ozel-sol-${t.mint.lowercase()}", j.ad.ifBlank { j.sembol }.take(40), j.sembol.take(12), Zincir.SOL, t.ondalik, t.mint, null, j.logo, ozel = true)
+            }
+        }
+        val evm = Zincir.entries.filter { it.evm && it.gecmisApi != null }.map { z ->
+            async {
+                runCatching {
+                    val a = JSONArray(Ag.getir("${z.gecmisApi}/api/v2/addresses/${h.evm}/token-balances"))
+                    (0 until a.length()).map { a.getJSONObject(it) }.mapNotNull { o ->
+                        val t = o.optJSONObject("token") ?: return@mapNotNull null
+                        val s = t.optString("address_hash").ifBlank { t.optString("address") }
+                        if (t.optString("type") != "ERC-20" || t.isNull("exchange_rate") || !yeniMi(z, s)) return@mapNotNull null
+                        if (BigInteger(o.optString("value", "0").ifBlank { "0" }).signum() <= 0) return@mapNotNull null
+                        val ondalik = t.optString("decimals").toIntOrNull() ?: return@mapNotNull null
+                        Varlik("ozel-${z.name.lowercase()}-${s.lowercase()}", t.optString("name").take(40), t.optString("symbol").take(12), z,
+                            ondalik, s, null, t.optString("icon_url").takeIf { it.startsWith("http") }.orEmpty(), ozel = true)
+                    }
+                }.getOrDefault(emptyList())
+            }
+        }
+        val bulunan = (sol.await() + evm.flatMap { it.await() }).distinctBy { it.id }
+        if (bulunan.isNotEmpty()) {
+            ozelTokenler = ozelTokenler + bulunan.filter { b -> ozelTokenler.none { it.id == b.id } }
+            tokenleriKaydet()
+        }
     }
 
     fun miktar(v: Varlik): BigDecimal = (bakiyeler[v.id] ?: BigInteger.ZERO).birim(v.ondalik)
@@ -159,17 +258,76 @@ object Cuzdan {
     // ------------------------------ özel token ------------------------------ //
     suspend fun tokenEkle(z: Zincir, sozlesme: String): Varlik {
         val s = sozlesme.trim()
-        if (!Regex("^0x[0-9a-fA-F]{40}$").matches(s)) throw CuzdanHata("Geçersiz sözleşme adresi.")
-        if (varliklar.any { it.zincir == z && it.sozlesme.equals(s, true) }) throw CuzdanHata("Bu token zaten listede.")
-        val (sembol, ad, ondalik) = Evm.tokenBilgisi(z, s)
-        val logo = Fiyatlar.tokenLogosu(z, s).orEmpty()
-        val v = Varlik("ozel-${z.name.lowercase()}-${s.lowercase()}", ad, sembol, z, ondalik, s, null, logo, ozel = true)
+        if (z == Zincir.SOL) {
+            if (!Solana.gecerliAdres(s)) throw CuzdanHata("Geçersiz token (mint) adresi.")
+        } else if (!z.evm || !Regex("^0x[0-9a-fA-F]{40}$").matches(s)) throw CuzdanHata("Geçersiz sözleşme adresi.")
+        if ((VARSAYILAN_VARLIKLAR + ozelTokenler).any { it.zincir == z && it.sozlesme.equals(s, true) }) throw CuzdanHata("Bu token zaten listede.")
+        val v = if (z == Zincir.SOL) {
+            val (ondalik, _) = Solana.mintBilgisi(s)
+            val j = runCatching { Jupiter.bilgi(listOf(s))[s] }.getOrNull()
+            Varlik("ozel-sol-${s.lowercase()}", (j?.ad ?: "Token").take(40), (j?.sembol ?: s.take(4)).take(12), z, ondalik, s, null, j?.logo.orEmpty(), ozel = true)
+        } else {
+            val (sembol, ad, ondalik) = Evm.tokenBilgisi(z, s)
+            val logo = Fiyatlar.tokenLogosu(z, s).orEmpty()
+            Varlik("ozel-${z.name.lowercase()}-${s.lowercase()}", ad, sembol, z, ondalik, s, null, logo, ozel = true)
+        }
+        gizlenenler = gizlenenler - "${z.name}:${s.lowercase()}"; gizlenenleriKaydet()
         ozelTokenler = ozelTokenler + v
         tokenleriKaydet()
         return v
     }
 
-    fun tokenSil(v: Varlik) { ozelTokenler = ozelTokenler - v; tokenleriKaydet() }
+    fun tokenSil(v: Varlik) {
+        ozelTokenler = ozelTokenler - v; tokenleriKaydet()
+        v.sozlesme?.let { gizlenenler = gizlenenler + "${v.zincir.name}:${it.lowercase()}"; gizlenenleriKaydet() }
+    }
+
+    private fun gizlenenleriKaydet() = depo.yaziKoy("gizlenen_tokenler", JSONArray(gizlenenler.toList()).toString())
+
+    /** "Token ekle" aramasında bir sonuç. */
+    data class Aday(val ad: String, val sembol: String, val zincir: Zincir, val sozlesme: String, val logo: String, val dogrulanmis: Boolean, val piyasa: Double?)
+
+    private val cgCoinOnbellek = java.util.concurrent.ConcurrentHashMap<String, JSONObject>()
+
+    /** Adla token arar: EVM ağları için CoinGecko, Solana için Jupiter (yeni meme coinler dahil). */
+    suspend fun tokenAra(q: String): List<Aday> = coroutineScope {
+        val sorgu = q.trim()
+        if (sorgu.length < 2) return@coroutineScope emptyList()
+        val solana = async {
+            runCatching { Jupiter.ara(sorgu) }.getOrDefault(emptyList())
+                .sortedWith(compareByDescending<Jupiter.Token> { it.dogrulanmis }.thenByDescending { it.piyasa ?: 0.0 })
+                .take(10).map { Aday(it.ad, it.sembol, Zincir.SOL, it.mint, it.logo, it.dogrulanmis, it.piyasa) }
+        }
+        val evm = async {
+            runCatching {
+                val coins = JSONObject(Ag.getir("https://api.coingecko.com/api/v3/search?query=${java.net.URLEncoder.encode(sorgu, "UTF-8")}"))
+                    .getJSONArray("coins").let { a -> (0 until minOf(a.length(), 4)).map { a.getJSONObject(it) } }
+                var anaAg: String? = null
+                coins.mapIndexed { i, c ->
+                    async {
+                        runCatching {
+                            val id = c.getString("id")
+                            val d = cgCoinOnbellek[id] ?: JSONObject(Ag.getir("https://api.coingecko.com/api/v3/coins/$id?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false"))
+                                .also { cgCoinOnbellek[id] = it }
+                            val pl = d.optJSONObject("platforms") ?: JSONObject()
+                            if (i == 0) anaAg = d.optString("asset_platform_id").ifEmpty { null }
+                            Fiyatlar.PLATFORM.filterKeys { it.evm }.mapNotNull { (z, p) ->
+                                val s = pl.optString(p).takeIf { Regex("^0x[0-9a-fA-F]{40}$").matches(it) } ?: return@mapNotNull null
+                                Aday(d.optString("name"), d.optString("symbol").uppercase(), z, s,
+                                    d.optJSONObject("image")?.optString("large").orEmpty(), true, null)
+                            }
+                        }.getOrDefault(emptyList())
+                    }
+                }.flatMap { it.await() } to anaAg
+            }.getOrDefault(emptyList<Aday>() to null)
+        }
+        val mevcut = (VARSAYILAN_VARLIKLAR + ozelTokenler).map { it.zincir to it.sozlesme?.lowercase() }.toSet()
+        val (e, anaAg) = evm.await()
+        // Coinin asıl ağı başta: önce o ağdaki sonuç, Solana coiniyse Solana sonuçları önce.
+        val sirali = if (anaAg == "solana") solana.await() + e
+            else e.sortedByDescending { Fiyatlar.PLATFORM[it.zincir] == anaAg && it.ad == e.firstOrNull()?.ad } + solana.await()
+        sirali.filter { (it.zincir to it.sozlesme.lowercase()) !in mevcut }
+    }
 
     private fun tokenleriKaydet() {
         val a = JSONArray()
@@ -182,34 +340,56 @@ object Cuzdan {
 
     // ------------------------------- gönder ------------------------------- //
     /** Hazırlanmış (henüz imzalanmamış) gönderim. */
-    sealed class Taslak(val varlik: Varlik, val alici: String, val gonderilen: BigInteger, val ucret: BigInteger) {
-        class Btc(v: Varlik, alici: String, val plan: Bitcoin.Plan) : Taslak(v, alici, BigInteger.valueOf(plan.gonderilen), BigInteger.valueOf(plan.ucret))
+    sealed class Taslak(val varlik: Varlik, val alici: String, val gonderilen: BigInteger, val ucret: BigInteger, val not: String? = null) {
+        class Utxo(v: Varlik, alici: String, val plan: Bitcoin.Plan) : Taslak(v, alici, BigInteger.valueOf(plan.gonderilen), BigInteger.valueOf(plan.ucret))
         class Evm_(v: Varlik, alici: String, val h: Evm.Hazirlik) : Taslak(v, alici, h.gonderilen, h.tahminiUcret)
-        val ucretOndalik get() = if (varlik.zincir == Zincir.BTC) 8 else 18
+        class Sol(v: Varlik, alici: String, val h: Solana.Hazirlik) : Taslak(v, alici, h.gonderilen, h.ucret, h.not)
+        val ucretOndalik get() = when (varlik.zincir.tur) { Tur.UTXO -> 8; Tur.SOLANA -> 9; Tur.EVM -> 18 }
     }
 
-    fun adresGecerli(v: Varlik, a: String): Boolean =
-        if (v.zincir == Zincir.BTC) Bitcoin.gecerliAdres(a)
-        else Regex("^0x[0-9a-fA-F]{40}$").matches(a.trim()) && (a.trim().drop(2).let { it == it.lowercase() || it == it.uppercase() } ||
+    fun adresGecerli(v: Varlik, a: String): Boolean = when (v.zincir.tur) {
+        Tur.UTXO -> Bitcoin.gecerliAdres(a, UtxoAgi.icin(v.zincir))
+        Tur.SOLANA -> Solana.gecerliAdres(a)
+        Tur.EVM -> Regex("^0x[0-9a-fA-F]{40}$").matches(a.trim()) && (a.trim().drop(2).let { it == it.lowercase() || it == it.uppercase() } ||
             runCatching { org.web3j.crypto.Keys.toChecksumAddress(a.trim()) == a.trim() }.getOrDefault(false))
+    }
+
+    /** Adres kutusundaki örnek. */
+    fun adresOrnegi(z: Zincir) = when (z) {
+        Zincir.BTC -> "bc1… / 1… / 3…"
+        Zincir.LTC -> "ltc1… / L… / M…"
+        Zincir.DOGE -> "D…"
+        Zincir.SOL -> "Solana adresi"
+        else -> "0x…"
+    }
 
     suspend fun taslak(v: Varlik, alici: String, miktar: BigInteger?, btcHiz: Long = 0): Taslak {
         val h = hesap ?: throw CuzdanHata("Cüzdan yok.")
         val a = alici.trim()
-        if (!adresGecerli(v, a)) throw CuzdanHata(if (v.zincir == Zincir.BTC) "Geçersiz Bitcoin adresi." else "Geçersiz adres (0x ile başlayan 42 karakter olmalı).")
+        if (!adresGecerli(v, a)) throw CuzdanHata(when (v.zincir.tur) {
+            Tur.EVM -> "Geçersiz adres (0x ile başlayan 42 karakter olmalı)."
+            else -> "Geçersiz ${v.zincir.ad} adresi."
+        })
         if (miktar != null && miktar.signum() <= 0) throw CuzdanHata("Tutar 0'dan büyük olmalı.")
-        return if (v.zincir == Zincir.BTC) {
-            val utxo = BtcAg.utxolar(h.btc)
-            val oran = if (btcHiz > 0) btcHiz else BtcAg.ucretler().normal
-            val plan = withContext(Dispatchers.Default) {
-                Bitcoin.planla(utxo, Bitcoin.cikisBetigi(a)!!, miktar?.toLong(), oran, Bitcoin.cikisBetigi(h.btc)!!)
+        return when (v.zincir.tur) {
+            Tur.UTXO -> {
+                val ag = UtxoAgi.icin(v.zincir)
+                val kaynak = UtxoKaynak.icin(v.zincir)
+                val ben = adres(v)
+                val utxo = kaynak.utxolar(ben)
+                val oran = if (btcHiz > 0) btcHiz else kaynak.ucretler().normal
+                val plan = withContext(Dispatchers.Default) {
+                    Bitcoin.planla(utxo, Bitcoin.cikisBetigi(a, ag)!!, miktar?.toLong(), oran, Bitcoin.cikisBetigi(ben, ag)!!, ag)
+                }
+                Taslak.Utxo(v, a, plan)
             }
-            Taslak.Btc(v, a, plan)
-        } else {
-            if (a.equals(v.sozlesme, true)) throw CuzdanHata("Token sözleşmesinin kendisine gönderemezsin; paran kaybolur.")
-            val yerel = varliklar.first { it.zincir == v.zincir && it.yerel }
-            val b = Evm.bakiyeler(v.zincir, h.evm, listOfNotNull(yerel, v.takeIf { !it.yerel }))
-            Taslak.Evm_(v, a, Evm.hazirla(v, h.evm, a, miktar, b[yerel.id] ?: BigInteger.ZERO, b[v.id] ?: BigInteger.ZERO))
+            Tur.SOLANA -> Taslak.Sol(v, a, Solana.hazirla(v, adres(v), a, miktar))
+            Tur.EVM -> {
+                if (a.equals(v.sozlesme, true)) throw CuzdanHata("Token sözleşmesinin kendisine gönderemezsin; paran kaybolur.")
+                val yerel = VARSAYILAN_VARLIKLAR.first { it.zincir == v.zincir && it.yerel }
+                val b = Evm.bakiyeler(v.zincir, h.evm, listOfNotNull(yerel, v.takeIf { !it.yerel }))
+                Taslak.Evm_(v, a, Evm.hazirla(v, h.evm, a, miktar, b[yerel.id] ?: BigInteger.ZERO, b[v.id] ?: BigInteger.ZERO))
+            }
         }
     }
 
@@ -217,13 +397,22 @@ object Cuzdan {
     suspend fun gonder(t: Taslak, sifre: String): String {
         val a = anahtarlar(sifre)
         val hash = when (t) {
-            is Taslak.Btc -> {
-                val tx = withContext(Dispatchers.Default) { Bitcoin.islemOlustur(a.btc, t.plan.girisler, t.plan.cikislar) }
-                BtcAg.yayinla(tx.hex).ifBlank { tx.txid }
+            is Taslak.Utxo -> {
+                val z = t.varlik.zincir
+                val tx = withContext(Dispatchers.Default) { Bitcoin.islemOlustur(a.utxo(z), t.plan.girisler, t.plan.cikislar, UtxoAgi.icin(z)) }
+                UtxoKaynak.icin(z).yayinla(tx.hex).ifBlank { tx.txid }
             }
             is Taslak.Evm_ -> Evm.yayinla(t.varlik.zincir, withContext(Dispatchers.Default) { Evm.imzala(t.h, a.evm) })
+            is Taslak.Sol -> Solana.gonder(t.h, a.sol)
         }
         runCatching { yenile() }
         return hash
+    }
+
+    /** İşlem geçmişi (null: bu ağda geçmiş okunamıyor → gezginde aç). */
+    suspend fun gecmis(v: Varlik): List<Islem>? = when (v.zincir.tur) {
+        Tur.UTXO -> UtxoKaynak.icin(v.zincir).gecmis(adres(v))
+        Tur.SOLANA -> Solana.gecmis(v, adres(v))
+        Tur.EVM -> Evm.gecmis(v, adres(v))
     }
 }

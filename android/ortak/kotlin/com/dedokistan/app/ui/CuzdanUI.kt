@@ -126,8 +126,8 @@ fun CuzdanEkrani(kapat: () -> Unit) {
 fun VarlikLogo(v: Varlik, boyut: Dp = 42.dp) {
     Box(Modifier.size(boyut)) {
         ResimVeyaEmoji(v.logo.ifBlank { null }, "🪙", Modifier.size(boyut).clip(CircleShape).background(Yuzey2), emojiBoyut = (boyut.value / 2).toInt())
-        // Ağ rozeti: tokenlerde ve Base/Arbitrum'daki ETH'de hangi ağda olduğunu gösterir
-        if (!v.yerel || v.zincir == Zincir.BASE || v.zincir == Zincir.ARBITRUM) {
+        // Ağ rozeti: tokenlerde ve L2'lerdeki ETH'de hangi ağda olduğunu gösterir
+        if (!v.yerel || v.zincir == Zincir.BASE || v.zincir == Zincir.ARBITRUM || v.zincir == Zincir.OPTIMISM) {
             ResimVeyaEmoji(
                 v.zincir.logo, "", Modifier.size(boyut * .42f).align(Alignment.BottomEnd).clip(CircleShape)
                     .border(2.dp, Arka, CircleShape).background(Color.White),
@@ -136,7 +136,7 @@ fun VarlikLogo(v: Varlik, boyut: Dp = 42.dp) {
     }
 }
 
-private fun agEtiketi(v: Varlik) = if (v.yerel && v.zincir in setOf(Zincir.BTC, Zincir.ETH, Zincir.BSC, Zincir.POLYGON)) v.ad else "${v.sembol} · ${v.zincir.ad}"
+private fun agEtiketi(v: Varlik) = if (v.yerel && v.zincir !in setOf(Zincir.BASE, Zincir.ARBITRUM, Zincir.OPTIMISM)) v.ad else "${v.sembol} · ${v.zincir.ad}"
 
 // --------------------------------- portföy --------------------------------- //
 @Composable
@@ -200,6 +200,7 @@ private fun Portfoy(git: (CEkran) -> Unit, kapat: () -> Unit) {
                 }
             }
         }
+        if (Cuzdan.hesap?.eksik == true) item { YeniAglarSeridi() }
         if (!Cuzdan.yedeklendi) item { YedekSeridi { git(CEkran.Yedekle) } }
         Cuzdan.hata?.let { h -> item { Text("⚠️ $h", color = Sari, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp)) } }
         item {
@@ -275,7 +276,7 @@ private fun Detay(v: Varlik, git: (CEkran) -> Unit, geri: () -> Unit) {
     val uri = LocalUriHandler.current
     val adres = Cuzdan.adres(v)
     UstCubuk(agEtiketi(v), geri = geri)
-    val (d, tekrar) = rememberYukleyici(v.id) { if (v.zincir == Zincir.BTC) BtcAg.gecmis(adres) else Evm.gecmis(v, adres) }
+    val (d, tekrar) = rememberYukleyici(v.id) { Cuzdan.gecmis(v) }
     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -373,14 +374,17 @@ private fun Al(v: Varlik, geri: () -> Unit) {
         ) {
             Text("⚠️", fontSize = 20.sp); Spacer(Modifier.width(8.dp))
             Text(
-                if (v.zincir == Zincir.BTC) "Bu adrese sadece Bitcoin (BTC) gönder."
-                else "Bu adrese sadece ${v.zincir.ad} ağı üzerinden ${v.sembol} gönder. Başka ağdan gönderilen para kaybolabilir.",
+                when {
+                    v.zincir.tur == Tur.UTXO -> "Bu adrese sadece ${v.zincir.ad} (${v.sembol}) gönder."
+                    v.zincir == Zincir.SOL -> "Bu adrese sadece Solana ağından SOL ve Solana tokenleri gönder. Başka ağdan gönderilen para kaybolabilir."
+                    else -> "Bu adrese sadece ${v.zincir.ad} ağı üzerinden ${v.sembol} gönder. Başka ağdan gönderilen para kaybolabilir."
+                },
                 fontSize = 13.sp,
             )
         }
         Spacer(Modifier.height(20.dp))
         Box(Modifier.clip(RoundedCornerShape(24.dp)).background(Color.White).padding(16.dp)) {
-            QrKod(if (v.zincir == Zincir.BTC) "bitcoin:$adres" else adres, Modifier.size(220.dp))
+            QrKod(if (v.zincir.tur == Tur.UTXO) "${UtxoAgi.icin(v.zincir).uri}:$adres" else adres, Modifier.size(220.dp))
             Box(Modifier.align(Alignment.Center).clip(CircleShape).background(Color.White).padding(4.dp)) { VarlikLogo(v, 44.dp) }
         }
         Spacer(Modifier.height(18.dp))
@@ -394,7 +398,11 @@ private fun Al(v: Varlik, geri: () -> Unit) {
             Text(if (kopyalandi) "Kopyalandı!" else "Adresi kopyala", fontWeight = FontWeight.Bold)
         }
         if (v.zincir.evm) Text(
-            "İpucu: Bu adres Ethereum, BNB Chain, Polygon, Base ve Arbitrum'da aynıdır.",
+            "İpucu: Bu adres Ethereum, BNB Chain, Polygon, Base, Arbitrum, Optimism ve Avalanche'ta aynıdır.",
+            color = Soluk, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 14.dp),
+        )
+        if (v.zincir == Zincir.SOL) Text(
+            "İpucu: SOL ve tüm Solana tokenleri (BONK, WIF, USDC…) bu adrese gelir; gelen tokenler cüzdanda kendiliğinden görünür.",
             color = Soluk, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 14.dp),
         )
     }
@@ -423,7 +431,7 @@ private fun Gonder(v: Varlik, geri: () -> Unit) {
     var tutar by remember { mutableStateOf("") }
     var max by remember { mutableStateOf(false) }
     var hiz by remember { mutableIntStateOf(1) }
-    var ucretler by remember { mutableStateOf<BtcAg.Ucretler?>(null) }
+    var ucretler by remember { mutableStateOf<UtxoKaynak.Ucretler?>(null) }
     var taslak by remember { mutableStateOf<Cuzdan.Taslak?>(null) }
     var sifre by remember { mutableStateOf("") }
     var calisiyor by remember { mutableStateOf(false) }
@@ -431,7 +439,7 @@ private fun Gonder(v: Varlik, geri: () -> Unit) {
     var sonuc by remember { mutableStateOf<String?>(null) }
     val bakiye = Cuzdan.miktar(v)
 
-    if (v.zincir == Zincir.BTC) LaunchedEffect(Unit) { ucretler = runCatching { BtcAg.ucretler() }.getOrNull() }
+    if (v.zincir.tur == Tur.UTXO) LaunchedEffect(Unit) { ucretler = runCatching { UtxoKaynak.icin(v.zincir).ucretler() }.getOrNull() }
 
     UstCubuk(if (sonuc != null) "Gönderildi" else if (taslak != null) "Onayla" else "${v.sembol} gönder", geri = {
         if (taslak != null && sonuc == null && !calisiyor) { taslak = null; sifre = ""; hata = null } else geri()
@@ -456,7 +464,7 @@ private fun Gonder(v: Varlik, geri: () -> Unit) {
 
         // ---------- 2) onay ----------
         taslak?.let { t ->
-            val ucretVarlik = Cuzdan.varliklar.first { it.zincir == v.zincir && it.yerel }
+            val ucretVarlik = VARSAYILAN_VARLIKLAR.first { it.zincir == v.zincir && it.yerel }
             val ucret = t.ucret.birim(t.ucretOndalik)
             val ucretFiat = (Cuzdan.fiyat(ucretVarlik) ?: 0.0) * ucret.toDouble()
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -473,6 +481,7 @@ private fun Gonder(v: Varlik, geri: () -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 Bilgi("Ağ ücreti", "≈ " + miktarYazi(ucret, 8) + " " + ucretVarlik.sembol)
                 if (ucretFiat > 0) Bilgi("", "≈ " + (if (Cuzdan.tl) para(ucretFiat, "₺") else para(ucretFiat)))
+                t.not?.let { Text("ℹ️ $it", color = Soluk, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
             }
             Text(
                 "⚠️ Kripto işlemleri geri alınamaz. Adresi ve ağı son kez kontrol et.",
@@ -509,11 +518,11 @@ private fun Gonder(v: Varlik, geri: () -> Unit) {
         OutlinedTextField(
             alici, { alici = it.trim(); hata = null }, Modifier.fillMaxWidth(),
             label = { Text("Alıcı adresi") },
-            placeholder = { Text(if (v.zincir == Zincir.BTC) "bc1… / 1… / 3…" else "0x…") },
-            trailingIcon = { IconButton({ pano.getText()?.text?.let { alici = it.trim().removePrefix("bitcoin:").substringBefore('?') } }) { Icon(Icons.Rounded.ContentPaste, "Yapıştır") } },
+            placeholder = { Text(Cuzdan.adresOrnegi(v.zincir)) },
+            trailingIcon = { IconButton({ pano.getText()?.text?.let { alici = it.trim().substringAfter(':').substringBefore('?') } }) { Icon(Icons.Rounded.ContentPaste, "Yapıştır") } },
             isError = alici.isNotEmpty() && !Cuzdan.adresGecerli(v, alici),
             supportingText = {
-                if (alici.isNotEmpty() && !Cuzdan.adresGecerli(v, alici)) Text(if (v.zincir == Zincir.BTC) "Geçerli bir Bitcoin adresi değil" else "Geçerli bir ${v.zincir.ad} adresi değil")
+                if (alici.isNotEmpty() && !Cuzdan.adresGecerli(v, alici)) Text("Geçerli bir ${v.zincir.ad} adresi değil")
                 else if (alici.equals(Cuzdan.adres(v), true)) Text("Bu senin kendi adresin")
             },
             singleLine = true, textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 14.sp), shape = RoundedCornerShape(16.dp),
@@ -535,12 +544,12 @@ private fun Gonder(v: Varlik, geri: () -> Unit) {
             },
             singleLine = true, shape = RoundedCornerShape(16.dp),
         )
-        if (v.zincir == Zincir.BTC) {
+        if (v.zincir.tur == Tur.UTXO && v.zincir != Zincir.DOGE) {
             Text("İşlem hızı", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val u = ucretler
                 listOf("🐢 Yavaş" to u?.yavas, "🚗 Normal" to u?.normal, "🚀 Hızlı" to u?.hizli).forEachIndexed { i, (a, s) ->
-                    FilterChip(hiz == i, { hiz = i }, { Text(a + (s?.let { "\n$it sat/vB" } ?: ""), fontSize = 12.sp) }, Modifier.weight(1f))
+                    FilterChip(hiz == i, { hiz = i }, { Text(a + (s?.let { "\n$it ${if (v.zincir == Zincir.LTC) "lit" else "sat"}/vB" } ?: ""), fontSize = 12.sp) }, Modifier.weight(1f))
                 }
             }
         } else if (!v.yerel) {
@@ -581,12 +590,15 @@ private fun Ayarlar(git: (CEkran) -> Unit, geri: () -> Unit) {
         Kart(Modifier.fillMaxWidth()) {
             Text("Adreslerin", fontWeight = FontWeight.Bold)
             Bilgi("Bitcoin", kisaAdres(Cuzdan.hesap?.btc.orEmpty()))
-            Bilgi("EVM (ETH/BNB/POL/Base/Arb)", kisaAdres(Cuzdan.hesap?.evm.orEmpty()))
+            Bilgi("EVM (ETH/BNB/POL/Base/Arb/OP/AVAX)", kisaAdres(Cuzdan.hesap?.evm.orEmpty()))
+            Cuzdan.hesap?.sol?.let { Bilgi("Solana", kisaAdres(it)) }
+            Cuzdan.hesap?.ltc?.let { Bilgi("Litecoin", kisaAdres(it)) }
+            Cuzdan.hesap?.doge?.let { Bilgi("Dogecoin", kisaAdres(it)) }
         }
         if (!Cuzdan.yedeklendi) AyarSatiri("⚠️", "Cüzdanı yedekle", "Henüz yedeklenmedi! 12 kelimeyi yaz ve doğrula", Sari) { git(CEkran.Yedekle) }
         AyarSatiri("🔑", "Kurtarma kelimelerini göster", "Şifren sorulur") { diyalog = 1 }
         AyarSatiri("🔒", "Şifreyi değiştir", "Eski şifren gerekir") { diyalog = 2 }
-        AyarSatiri("➕", "Token ekle", "Sözleşme adresiyle") { git(CEkran.TokenEkle) }
+        AyarSatiri("➕", "Token ekle", "Adıyla ara ya da sözleşme adresi gir") { git(CEkran.TokenEkle) }
         AyarSatiri("💱", "Para birimi: " + if (Cuzdan.tl) "Türk Lirası (₺)" else "Dolar ($)", "Değiştirmek için dokun") { Cuzdan.tl = !Cuzdan.tl }
         AyarSatiri("🗑️", "Cüzdanı bu cihazdan sil", "Kelimelerin yoksa paran kaybolur!", Kirmizi) { diyalog = 3 }
         kelimeler?.let { k ->
@@ -702,38 +714,97 @@ private fun SifreDegistirDiyalogu(kapat: () -> Unit) {
 @Composable
 private fun TokenEkle(geri: () -> Unit) {
     val kapsam = rememberCoroutineScope()
+    var elle by remember { mutableStateOf(false) }
     var zincir by remember { mutableStateOf(Zincir.ETH) }
     var adres by remember { mutableStateOf("") }
+    var ara by remember { mutableStateOf("") }
     var hata by remember { mutableStateOf<String?>(null) }
-    var calisiyor by remember { mutableStateOf(false) }
+    var calisiyor by remember { mutableStateOf<String?>(null) }
     var eklendi by remember { mutableStateOf<Varlik?>(null) }
+    fun ekle(z: Zincir, s: String) {
+        kapsam.launch {
+            calisiyor = "$z:$s"; hata = null
+            try { eklendi = Cuzdan.tokenEkle(z, s); adres = ""; Cuzdan.yenile() } catch (e: Exception) { hata = e.message }
+            calisiyor = null
+        }
+    }
     UstCubuk("Token ekle", geri = geri)
+    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(!elle, { elle = false; hata = null }, { Text("🔎 Adıyla ara") })
+        FilterChip(elle, { elle = true; hata = null }, { Text("📋 Adresle ekle") })
+    }
+    hata?.let { Text(it, color = Kirmizi, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
+    eklendi?.let { Text("✅ ${it.ad} (${it.sembol}) eklendi!", color = Yesil, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
+
+    if (!elle) {
+        OutlinedTextField(
+            ara, { ara = it; eklendi = null }, Modifier.fillMaxWidth().padding(16.dp, 8.dp),
+            placeholder = { Text("Token ara: pepe, shib, bonk, wif…") }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
+            singleLine = true, shape = RoundedCornerShape(16.dp),
+        )
+        var gecikmeli by remember { mutableStateOf("") }
+        LaunchedEffect(ara) { delay(500); gecikmeli = ara.trim() }
+        if (gecikmeli.length < 2) {
+            Text(
+                "Ethereum, BNB Chain, Polygon, Base, Arbitrum, Optimism, Avalanche ve Solana'daki tokenleri adıyla bulabilirsin. " +
+                    "Sahip olduğun tokenler zaten kendiliğinden listeye eklenir.",
+                color = Soluk, fontSize = 13.sp, modifier = Modifier.padding(20.dp),
+            )
+            return
+        }
+        val (d, tekrar) = rememberYukleyici(gecikmeli) { Cuzdan.tokenAra(gecikmeli) }
+        DurumGoster(d, tekrar) { liste ->
+            if (liste.isEmpty()) Text("Bulunamadı. Sözleşme adresiyle eklemeyi dene.", color = Soluk, modifier = Modifier.padding(20.dp))
+            else LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(liste, key = { "${it.zincir}:${it.sozlesme}" }) { a ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Yuzey.copy(alpha = .85f))
+                            .clickable(enabled = calisiyor == null) { ekle(a.zincir, a.sozlesme) }.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(40.dp)) {
+                            ResimVeyaEmoji(a.logo.ifBlank { null }, "🪙", Modifier.size(40.dp).clip(CircleShape).background(Yuzey2))
+                            ResimVeyaEmoji(a.zincir.logo, "", Modifier.size(17.dp).align(Alignment.BottomEnd).clip(CircleShape).border(2.dp, Arka, CircleShape).background(Color.White))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("${a.ad} (${a.sembol})", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                a.zincir.ad + " • " + kisaAdres(a.sozlesme) + if (a.dogrulanmis) "" else " • ⚠️ doğrulanmamış",
+                                color = if (a.dogrulanmis) Soluk else Sari, fontSize = 12.sp, maxLines = 1,
+                            )
+                        }
+                        if (calisiyor == "${a.zincir}:${a.sozlesme}") CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Rounded.Add, "Ekle", tint = Mor)
+                    }
+                }
+                item {
+                    Text("⚠️ Aynı adda sahte tokenler olabilir. Doğrulanmamış olanları eklemeden önce sözleşme adresini kontrol et.",
+                        color = Soluk, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                }
+            }
+        }
+        return
+    }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         Text("Ağ", fontWeight = FontWeight.Bold)
         Row(Modifier.padding(vertical = 8.dp).horizontalScrollSafe(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Zincir.entries.filter { it.evm }.forEach { z ->
+            Zincir.entries.filter { it.evm || it == Zincir.SOL }.forEach { z ->
                 FilterChip(zincir == z, { zincir = z; eklendi = null }, { Text(z.ad, fontSize = 12.sp) },
                     leadingIcon = { ResimVeyaEmoji(z.logo, "", Modifier.size(18.dp).clip(CircleShape)) })
             }
         }
         OutlinedTextField(
             adres, { adres = it.trim(); hata = null; eklendi = null }, Modifier.fillMaxWidth(),
-            label = { Text("Token sözleşme adresi (0x…)") }, singleLine = true,
+            label = { Text(if (zincir == Zincir.SOL) "Token (mint) adresi" else "Token sözleşme adresi (0x…)") }, singleLine = true,
             textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 14.sp), shape = RoundedCornerShape(16.dp),
         )
-        Text("Sözleşme adresini CoinGecko'daki token sayfasından veya projenin resmi sitesinden al. Sahte tokenlere dikkat!",
+        Text("Adresi CoinGecko, DexScreener ya da projenin resmi sitesinden al. Sahte tokenlere dikkat!",
             color = Soluk, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-        hata?.let { Text(it, color = Kirmizi, modifier = Modifier.padding(top = 10.dp)) }
-        eklendi?.let { Text("✅ ${it.ad} (${it.sembol}) eklendi!", color = Yesil, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp)) }
         Spacer(Modifier.height(20.dp))
-        Button({
-            kapsam.launch {
-                calisiyor = true
-                try { eklendi = Cuzdan.tokenEkle(zincir, adres); adres = ""; Cuzdan.yenile() } catch (e: Exception) { hata = e.message }
-                calisiyor = false
-            }
-        }, Modifier.fillMaxWidth().height(52.dp), enabled = adres.isNotEmpty() && !calisiyor, shape = RoundedCornerShape(16.dp)) {
-            Text(if (calisiyor) "Token aranıyor…" else "Ekle", fontWeight = FontWeight.Bold)
+        Button({ ekle(zincir, adres) }, Modifier.fillMaxWidth().height(52.dp), enabled = adres.isNotEmpty() && calisiyor == null, shape = RoundedCornerShape(16.dp)) {
+            Text(if (calisiyor != null) "Token aranıyor…" else "Ekle", fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -742,6 +813,28 @@ private fun TokenEkle(geri: () -> Unit) {
 private fun Modifier.horizontalScrollSafe(): Modifier = this.then(Modifier.horizontalScroll(rememberScrollState()))
 
 // ------------------------------- yedekleme ------------------------------- //
+@Composable
+private fun YeniAglarSeridi() {
+    var diyalog by remember { mutableStateOf(false) }
+    Row(
+        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(Mor.copy(alpha = .22f)).border(1.dp, Mor.copy(alpha = .6f), RoundedCornerShape(18.dp))
+            .clickable { diyalog = true }.padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("✨", fontSize = 24.sp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Yeni: Solana, Litecoin, Dogecoin", fontWeight = FontWeight.Bold)
+            Text("Meme coinler dahil tüm Solana tokenleri. Etkinleştirmek için dokun.", color = Soluk, fontSize = 12.sp)
+        }
+        Icon(Icons.Rounded.ChevronRight, null, tint = Soluk)
+    }
+    if (diyalog) SifreDiyalogu("Yeni ağları etkinleştir", "Etkinleştir", { diyalog = false }) { s ->
+        Cuzdan.aglariEtkinlestir(s); diyalog = false
+    }
+}
+
 @Composable
 private fun YedekSeridi(yedekle: () -> Unit) {
     Row(

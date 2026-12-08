@@ -58,12 +58,14 @@ Telefonda çalışan, **hesaplı ve online** uygulama. Bot, Railway'de aynı zam
 
 ### 👛 Kripto Cüzdan (uygulama içinde)
 Ana sayfadaki **Kripto Cüzdanım** butonu, Trust Wallet / Exodus mantığında **anahtarı sende olan** bir cüzdan açar:
-- **Desteklenenler:** Bitcoin (bc1… SegWit), Ethereum, BNB Smart Chain, Polygon, Base, Arbitrum; USDT/USDC; sözleşme adresiyle istediğin token
+- **Desteklenenler:** Bitcoin, Litecoin, Dogecoin, Solana, Ethereum, BNB Smart Chain, Polygon, Base, Arbitrum, Optimism, Avalanche; USDT/USDC
+- **Tüm tokenler:** Token → *Adıyla ara* ile EVM ağlarındaki ve Solana'daki her tokeni (PEPE, SHIB, BONK, WIF… meme coinler dahil) bul ve ekle, ya da sözleşme/mint adresiyle ekle. Sahip olduğun tokenler kendiliğinden listeye gelir.
+- Eski cüzdanlarda Solana/Litecoin/Dogecoin, cüzdandaki *Yeni ağlar* şeridinden şifreyle tek dokunuşla açılır.
 - **Al:** QR kod + adres kopyalama • **Gönder:** adres kontrolü, MAX, ağ ücreti gösterimi, BTC için yavaş/normal/hızlı
 - **Güvenlik:** 12 kelime (BIP39) yalnızca cihazda, şifreyle AES-256-GCM kilitli; telefonda ayrıca Android Keystore. Sunucuya hiçbir şey gitmez, bakiyeler doğrudan blokzincirden okunur. Kelimeler ekran görüntüsüne ve yedeklemeye kapalıdır.
 - **Yeni cüzdan** 12 kelimeyi göstermeden hemen açılır; yedeklenene kadar cüzdanda uyarı şeridi ve 6 saatte bir hatırlatma çıkar (Cüzdanım → Yedekle).
-- Aynı 12 kelime Trust Wallet / Exodus / MetaMask'ta da aynı adresleri verir (m/44'/60'/0'/0/0 ve m/84'/0'/0'/0/0).
-- Testler: `cd android && ./gradlew :masaustu:test` (BIP39/84/143/173/350 test vektörleri)
+- Aynı 12 kelime Trust Wallet / Exodus / MetaMask'ta da aynı adresleri verir (ETH m/44'/60'/0'/0/0, BTC m/84'/0'/0'/0/0, LTC m/84'/2'/0'/0/0, DOGE m/44'/3'/0'/0/0, SOL m/44'/501'/0'/0' — Phantom ile aynı).
+- Testler: `cd android && ./gradlew :masaustu:test` (BIP39/84/143/173/350, SLIP-10 test vektörleri; canlı ağ testleri için `CANLI=1`)
 
 ### 🍎 iPhone / iPad (web uygulaması)
 App Store'suz iPhone'a uygulama kurmanın yolu: bot kendi adresinde web uygulaması da sunar.

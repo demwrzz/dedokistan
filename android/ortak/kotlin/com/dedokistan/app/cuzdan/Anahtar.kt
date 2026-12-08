@@ -22,6 +22,8 @@ object Anahtar {
     /** Trust Wallet / Exodus / MetaMask ile aynı yollar: aynı 12 kelime orada da aynı adresleri verir. */
     val EVM_YOLU = intArrayOf(44 or H, 60 or H, 0 or H, 0, 0)
     val BTC_YOLU = intArrayOf(84 or H, 0 or H, 0 or H, 0, 0)
+    val LTC_YOLU = intArrayOf(84 or H, 2 or H, 0 or H, 0, 0)
+    val DOGE_YOLU = intArrayOf(44 or H, 3 or H, 0 or H, 0, 0)
 
     /** Kullanıcının yazdığı kelimeleri tek biçime getirir (küçük harf, tek boşluk). */
     fun duzenle(kelimeler: String): String =
@@ -42,17 +44,25 @@ object Anahtar {
 
     fun ingilizceKelimeler(): List<String> = MnemonicUtils.getWords()
 
-    private fun ana(kelimeler: String): Bip32ECKeyPair =
-        Bip32ECKeyPair.generateKeyPair(MnemonicUtils.generateSeed(duzenle(kelimeler), ""))
-
-    class Anahtarlar(val evm: ECKeyPair, val btc: ECKeyPair) {
+    class Anahtarlar(val evm: ECKeyPair, val btc: ECKeyPair, val ltc: ECKeyPair, val doge: ECKeyPair, val sol: SolAnahtar) {
         val evmAdres: String get() = Keys.toChecksumAddress(Keys.getAddress(evm))
         val btcAdres: String get() = Bitcoin.adres(btc)
+        val ltcAdres: String get() = Bitcoin.adres(ltc, UtxoAgi.LTC)
+        val dogeAdres: String get() = Bitcoin.adres(doge, UtxoAgi.DOGE)
+        val solAdres: String get() = sol.adres
+
+        /** Bu UTXO ağının anahtarı. */
+        fun utxo(z: Zincir) = when (z) { Zincir.LTC -> ltc; Zincir.DOGE -> doge; else -> btc }
     }
 
     fun turet(kelimeler: String): Anahtarlar {
-        val m = ana(kelimeler)
-        return Anahtarlar(Bip32ECKeyPair.deriveKeyPair(m, EVM_YOLU), Bip32ECKeyPair.deriveKeyPair(m, BTC_YOLU))
+        val tohum = MnemonicUtils.generateSeed(duzenle(kelimeler), "")
+        val m = Bip32ECKeyPair.generateKeyPair(tohum)
+        return Anahtarlar(
+            Bip32ECKeyPair.deriveKeyPair(m, EVM_YOLU), Bip32ECKeyPair.deriveKeyPair(m, BTC_YOLU),
+            Bip32ECKeyPair.deriveKeyPair(m, LTC_YOLU), Bip32ECKeyPair.deriveKeyPair(m, DOGE_YOLU),
+            SolAnahtar(Solana.slip10(tohum, Solana.YOL)),
+        )
     }
 }
 
