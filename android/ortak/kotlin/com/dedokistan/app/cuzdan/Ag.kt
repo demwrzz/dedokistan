@@ -284,6 +284,8 @@ interface UtxoKaynak {
     suspend fun gecmis(adres: String): List<Islem>
     /** Hızlandırma (RBF) için işlemin girişleri/çıktıları. */
     suspend fun islem(txid: String): Bitcoin.HamIslem = throw CuzdanHata("Bu ağda işlem hızlandırılamıyor.")
+    /** true: onaylı • false: bekliyor • null: ağda yok (değiştirildi ya da düştü). */
+    suspend fun durum(txid: String): Boolean? = throw CuzdanHata("Desteklenmiyor.")
 
     companion object {
         fun icin(z: Zincir): UtxoKaynak = when (z) {
@@ -337,6 +339,11 @@ open class EsploraAg(
         val yavas = f("hourFee", 1.0).coerceAtMost(normal)
         val enDusuk = f("minimumFee", tabanOran).coerceAtMost(yavas)
         return UtxoKaynak.Ucretler(enDusuk, yavas, normal, hizli)
+    }
+
+    override suspend fun durum(txid: String): Boolean? = dene { api ->
+        try { JSONObject(Ag.getir("$api/tx/$txid/status")).optBoolean("confirmed") }
+        catch (e: CuzdanHata) { if (e.message.orEmpty().contains("(404)") || e.message.orEmpty().contains("(400)")) null else throw e }
     }
 
     override suspend fun islem(txid: String): Bitcoin.HamIslem = dene { api ->

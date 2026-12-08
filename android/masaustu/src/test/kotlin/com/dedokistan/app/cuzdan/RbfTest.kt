@@ -82,6 +82,25 @@ class RbfTest {
         assertFailsWith<CuzdanHata> { Bitcoin.rbfPlanla(eski, 5.0, ben, emptyList(), UtxoAgi.DOGE) }
     }
 
+    @Test fun iptal_parayi_geri_ceker() {
+        val p = Bitcoin.planla(listOf(Bitcoin.Utxo("aa".repeat(32), 0, 50_000)), hedef, 20_000, 0.1, ben)
+        val eski = eskiIslem(p)
+        val r = Bitcoin.iptalPlanla(eski, 3.0, ben, emptyList())
+        assertEquals(1, r.cikislar.size)
+        assertTrue(r.cikislar[0].betik.contentEquals(ben), "tüm para kendi adresimize dönmeli")
+        assertTrue(r.cikislar.none { it.betik.contentEquals(hedef) })
+        assertEquals(eski.girisler.map { it.txid to it.vout }, r.girisler.map { it.txid to it.vout }, "aynı girişler harcanmalı (çakışma)")
+        assertEquals(50_000, r.cikislar[0].deger + r.ucret)
+        assertTrue(r.ucret >= eski.ucret + r.vboyut && r.oran > eski.oran && r.ucret >= 3 * r.vboyut)
+        // MAX gönderimin de iptali mümkün
+        val m = eskiIslem(Bitcoin.planla(listOf(Bitcoin.Utxo("bb".repeat(32), 0, 50_000)), hedef, null, 0.5, ben))
+        assertEquals(50_000 - Bitcoin.iptalPlanla(m, 2.0, ben, emptyList()).ucret, Bitcoin.iptalPlanla(m, 2.0, ben, emptyList()).cikislar[0].deger)
+        // Onaylanmış işlem geri çekilemez
+        assertFailsWith<CuzdanHata> {
+            Bitcoin.iptalPlanla(Bitcoin.HamIslem(eski.txid, eski.girisler, eski.girisAdresleri, eski.cikislar, eski.ucret, eski.vboyut, true), 3.0, ben, emptyList())
+        }
+    }
+
     @Test fun ucret_cozumleme() {
         val u = BtcAg.ucretCoz("""{"fastestFee":1,"halfHourFee":0.5,"hourFee":0.165,"economyFee":0.165,"minimumFee":0.1}""")
         assertEquals(0.1, u.enDusuk); assertEquals(0.165, u.yavas); assertEquals(0.5, u.normal); assertEquals(1.0, u.hizli)

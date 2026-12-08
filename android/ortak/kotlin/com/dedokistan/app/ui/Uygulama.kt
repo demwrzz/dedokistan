@@ -52,6 +52,9 @@ fun Uygulama() {
         }
     }
 
+    // Cüzdan hesaba özeldir: kim giriş yaptıysa yalnızca onun cüzdanı yüklenir
+    remember(ben?.id, kontrol) { if (!kontrol) com.dedokistan.app.cuzdan.Cuzdan.kullaniciAyarla(ben?.id); 0 }
+
     // Giriş yapılınca bildirimleri hazırla (izin, arka plan servisi…)
     OturumKancasi(ben?.id)
 
@@ -76,7 +79,7 @@ fun Uygulama() {
                 1 -> GirisEkrani(onGiris = { ben = it })
                 else -> ben?.let { k ->
                     AnaIskelet(ben = k, benGuncelle = { ben = it }, cikis = {
-                        Platform.cikisYapildi(); Api.tokenAyarla(null); ben = null
+                        Platform.cikisYapildi(); Api.tokenAyarla(null); com.dedokistan.app.cuzdan.Cuzdan.kullaniciAyarla(null); ben = null
                     })
                 }
             }

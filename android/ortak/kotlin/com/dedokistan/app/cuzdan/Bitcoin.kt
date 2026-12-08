@@ -321,6 +321,29 @@ object Bitcoin {
         }
         throw CuzdanHata("Hızlandırmak için yeterli bakiye yok (ek ücreti karşılayacak ${ag.sembol} gerekiyor).")
     }
+
+    /**
+     * İptal (RBF ile geri çekme): aynı girişleri harcayıp parayı tamamen kendi adresimize
+     * gönderen, daha yüksek ücretli işlem. Madenciler bunu seçerse ilk gönderim hiç gerçekleşmez.
+     */
+    fun iptalPlanla(eski: HamIslem, yeniOran: Double, kendiBetik: ByteArray, ekUtxolar: List<Utxo>, ag: UtxoAgi = UtxoAgi.BTC): Plan {
+        if (!ag.segwit) throw CuzdanHata("${ag.ad} işlemleri geri çekilemiyor.")
+        if (eski.onayli) throw CuzdanHata("Bu işlem zaten onaylandı; artık geri çekilemez.")
+        if (eski.girisler.isEmpty()) throw CuzdanHata("İşlem okunamadı.")
+        val eskiGirisler = eski.girisler.map { it.txid to it.vout }.toSet()
+        val ekler = ekUtxolar.filter { it.onayli && (it.txid to it.vout) !in eskiGirisler && it.txid != eski.txid }
+            .sortedByDescending { it.deger }
+        val girisler = eski.girisler.toMutableList()
+        var i = 0
+        while (true) {
+            val boyut = tahminiBoyut(girisler.size, listOf(kendiBetik), true)
+            val u = maxOf(eski.ucret + ucret(RBF_ARTIS, boyut), ucret(yeniOran, boyut), kotlin.math.floor(eski.oran * boyut).toLong() + 1)
+            val kalan = girisler.sumOf { it.deger } - u
+            if (kalan >= ag.toz) return Plan(girisler.toList(), listOf(Cikis(kendiBetik, kalan)), u, kalan, boyut, eski.ucret)
+            if (i >= ekler.size) throw CuzdanHata("Geri çekmek için ağ ücretini karşılayacak bakiye yok.")
+            girisler += ekler[i++]
+        }
+    }
 }
 
 // ------------------------------- kodlamalar ------------------------------- //

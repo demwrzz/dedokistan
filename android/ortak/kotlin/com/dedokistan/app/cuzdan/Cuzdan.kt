@@ -18,8 +18,23 @@ import java.math.BigInteger
  * Kurtarma kelimeleri yalnızca bu cihazda, şifreyle kilitli durur; sunucuya hiçbir şey gitmez.
  */
 object Cuzdan {
-    private lateinit var depo: Depo
+    /** Cihazın ham deposu; cüzdan verisi bunun içinde her kullanıcı için ayrı bir önekle tutulur. */
+    private lateinit var kok: Depo
     private var cihaz: CihazKasasi? = null
+
+    /** Giriş yapan kullanıcı (null: kimse giriş yapmamış → cüzdan yok). */
+    var kullanici: Int? = null; private set
+
+    /** Yalnızca o anki kullanıcının anahtarlarını gören depo: "cuzdan:<id>:<anahtar>". */
+    private val depo: Depo = object : Depo {
+        private fun k(a: String) = "cuzdan:${kullanici ?: "yok"}:$a"
+        override fun yazi(k: String) = if (kullanici == null) null else kok.yazi(k(k))
+        override fun yaziKoy(k: String, v: String?) { if (kullanici != null) kok.yaziKoy(k(k), v) }
+        override fun mantik(k: String, v: Boolean) = if (kullanici == null) v else kok.mantik(k(k), v)
+        override fun mantikKoy(k: String, v: Boolean) { if (kullanici != null) kok.mantikKoy(k(k), v) }
+        override fun sayi(k: String) = if (kullanici == null) 0L else kok.sayi(k(k))
+        override fun sayiKoy(k: String, v: Long) { if (kullanici != null) kok.sayiKoy(k(k), v) }
+    }
 
     /** Adresler. ltc/doge/sol: eski sürümde oluşturulan cüzdanlarda şifreyle bir kez etkinleştirilene kadar null. */
     data class Hesap(val evm: String, val btc: String, val ltc: String? = null, val doge: String? = null, val sol: String? = null) {
@@ -59,8 +74,23 @@ object Cuzdan {
     private var gizlenenler: Set<String> = emptySet()
 
     fun baslat(d: Depo, c: CihazKasasi?) {
-        if (::depo.isInitialized) return
-        depo = d; cihaz = c
+        if (::kok.isInitialized) return
+        kok = d; cihaz = c
+    }
+
+    /**
+     * Giriş/çıkışta çağrılır. Her hesabın cüzdanı ayrıdır: başka bir hesapla giriş yapan,
+     * aynı cihazda olsa bile önceki kullanıcının cüzdanını, adreslerini ve bakiyesini göremez.
+     */
+    fun kullaniciAyarla(id: Int?) {
+        if (!::kok.isInitialized || id == kullanici) return
+        kullanici = id
+        hesap = null; ozelTokenler = emptyList(); bakiyeler = emptyMap(); bekleyenler = emptyList()
+        gizlenenler = emptySet(); sonKesif = 0L; hata = null; yedeklendi = true
+        tlD.value = true; gizliD.value = false
+        if (id == null) return
+        eskiCuzdaniTasi()
+        val d = depo
         yedeklendi = d.mantik("yedeklendi", true)
         hesap = d.yazi("hesap")?.let { runCatching { Hesap.oku(it) }.getOrNull() }
         gizlenenler = d.yazi("gizlenen_tokenler")?.let { runCatching { JSONArray(it).let { a -> (0 until a.length()).map(a::getString).toSet() } }.getOrNull() } ?: emptySet()
@@ -74,9 +104,23 @@ object Cuzdan {
             }.getOrNull()
         } ?: emptyList()
         tlD.value = d.mantik("tl", true); gizliD.value = d.mantik("gizli", false)
+        bekleyenler = bekleyenleriOku()
     }
 
-    val hazirMi get() = ::depo.isInitialized
+    /** Eski sürümlerde cüzdan cihaz geneline kaydediliyordu: güncellemeden sonra ilk giriş yapan hesaba taşınır. */
+    private fun eskiCuzdaniTasi() {
+        val kasa = kok.yazi("kasa") ?: return
+        if (depo.yazi("kasa") == null) {
+            depo.yaziKoy("kasa", kasa)
+            for (a in listOf("hesap", "tokenler", "gizlenen_tokenler")) depo.yaziKoy(a, kok.yazi(a))
+            depo.mantikKoy("yedeklendi", kok.mantik("yedeklendi", true))
+            depo.mantikKoy("tl", kok.mantik("tl", true)); depo.mantikKoy("gizli", kok.mantik("gizli", false))
+            depo.sayiKoy("son_hatirlatma", kok.sayi("son_hatirlatma"))
+        }
+        for (a in listOf("kasa", "hesap", "tokenler", "gizlenen_tokenler")) kok.yaziKoy(a, null)
+    }
+
+    val hazirMi get() = ::kok.isInitialized && kullanici != null
     val varMi get() = hesap != null && depo.yazi("kasa") != null
 
     fun adres(v: Varlik) = adres(v.zincir)
@@ -149,6 +193,7 @@ object Cuzdan {
         gizlenenler = emptySet(); sonKesif = 0L
         depo.mantikKoy("yedeklendi", true); yedeklendi = true
         hesap = null; ozelTokenler = emptyList(); bakiyeler = emptyMap()
+        bekleyenler = emptyList(); depo.yaziKoy("bekleyen", null)
     }
 
     // ------------------------------- veriler ------------------------------- //
@@ -178,9 +223,11 @@ object Cuzdan {
                 val yeni = HashMap(bakiyeler)
                 var hatali = 0
                 isler.forEach { it.await().onSuccess { m -> yeni.putAll(m) }.onFailure { hatali++ } }
+                if (hesap !== h) return@coroutineScope   // bu arada hesap değişti (çıkış/başka kullanıcı)
                 bakiyeler = yeni
                 f.await()?.let { fiyatlar = it }
                 if (hatali > 0) hata = "Bazı ağlara ulaşılamadı, bakiyeler eksik olabilir."
+                runCatching { bekleyenleriDenetle() }
             }
         } finally { yukleniyor = false }
     }
@@ -201,6 +248,7 @@ object Cuzdan {
      *  - EVM: Blockscout'un fiyatını bildiği ERC-20'ler (sahte "airdrop" tokenler elenir)
      */
     suspend fun tokenleriKesfet() = coroutineScope {
+        val h0 = hesap
         val h = hesap ?: return@coroutineScope
         val mevcut = (VARSAYILAN_VARLIKLAR + ozelTokenler).map { it.zincir to it.sozlesme?.lowercase() }.toSet()
         fun yeniMi(z: Zincir, s: String) = (z to s.lowercase()) !in mevcut && "${z.name}:${s.lowercase()}" !in gizlenenler
@@ -233,7 +281,7 @@ object Cuzdan {
             }
         }
         val bulunan = (sol.await() + evm.flatMap { it.await() }).distinctBy { it.id }
-        if (bulunan.isNotEmpty()) {
+        if (bulunan.isNotEmpty() && hesap === h0) {
             ozelTokenler = ozelTokenler + bulunan.filter { b -> ozelTokenler.none { it.id == b.id } }
             tokenleriKaydet()
         }
@@ -341,7 +389,9 @@ object Cuzdan {
     // ------------------------------- gönder ------------------------------- //
     /** Hazırlanmış (henüz imzalanmamış) gönderim. */
     sealed class Taslak(val varlik: Varlik, val alici: String, val gonderilen: BigInteger, val ucret: BigInteger, val not: String? = null) {
-        class Utxo(v: Varlik, alici: String, val plan: Bitcoin.Plan) : Taslak(v, alici, BigInteger.valueOf(plan.gonderilen), BigInteger.valueOf(plan.ucret))
+        /** degistirilen: RBF ile yerine geçilen işlem • iptal: para kendi adresimize geri çekiliyor. */
+        class Utxo(v: Varlik, alici: String, val plan: Bitcoin.Plan, val degistirilen: String? = null, val iptal: Boolean = false) :
+            Taslak(v, alici, BigInteger.valueOf(plan.gonderilen), BigInteger.valueOf(plan.ucret))
         class Evm_(v: Varlik, alici: String, val h: Evm.Hazirlik) : Taslak(v, alici, h.gonderilen, h.tahminiUcret)
         class Sol(v: Varlik, alici: String, val h: Solana.Hazirlik) : Taslak(v, alici, h.gonderilen, h.ucret, h.not)
         val ucretOndalik get() = when (varlik.zincir.tur) { Tur.UTXO -> 8; Tur.SOLANA -> 9; Tur.EVM -> 18 }
@@ -409,7 +459,72 @@ object Cuzdan {
         val kendi = Bitcoin.cikisBetigi(ben, ag)!!
         val plan = withContext(Dispatchers.Default) { Bitcoin.rbfPlanla(eski, oran, kendi, ekler, ag) }
         val alici = plan.cikislar.firstOrNull { !it.betik.contentEquals(kendi) }?.let { c -> betiktenAdres(c.betik, ag) } ?: ben
-        return Taslak.Utxo(v, alici, plan)
+        return Taslak.Utxo(v, alici, plan, degistirilen = txid)
+    }
+
+    /** Bekleyen giden işlemi iptal eder: aynı girişlerle parayı (ücret hariç) kendi adresimize geri gönderir. */
+    suspend fun iptalTaslak(v: Varlik, txid: String, oran: Double): Taslak.Utxo {
+        if (v.zincir.tur != Tur.UTXO || !UtxoAgi.icin(v.zincir).segwit) throw CuzdanHata("Bu ağda işlem geri çekilemiyor.")
+        val ag = UtxoAgi.icin(v.zincir)
+        val kaynak = UtxoKaynak.icin(v.zincir)
+        val ben = adres(v)
+        val eski = kaynak.islem(txid)
+        if (eski.onayli) throw CuzdanHata("Bu işlem zaten onaylandı; artık geri çekilemez.")
+        if (eski.girisAdresleri.any { it != ben }) throw CuzdanHata("Bu işlemi sen göndermediğin için geri çekemezsin.")
+        val ekler = runCatching { kaynak.utxolar(ben) }.getOrDefault(emptyList())
+        val plan = withContext(Dispatchers.Default) { Bitcoin.iptalPlanla(eski, oran, Bitcoin.cikisBetigi(ben, ag)!!, ekler, ag) }
+        return Taslak.Utxo(v, ben, plan, degistirilen = txid, iptal = true)
+    }
+
+    // ------------------------------ bekleyen işlemler ------------------------------ //
+    /** Bu cihazdan (ya da ağda görülen) henüz onaylanmamış giden BTC/LTC işlemi. */
+    data class Bekleyen(
+        val zincir: Zincir, val txid: String, val miktar: Long, val ucret: Long, val alici: String, val zaman: Long,
+        /** "gonder" • "hizlandir" • "iptal" */
+        val tur: String = "gonder",
+    ) {
+        val varlik: Varlik get() = VARSAYILAN_VARLIKLAR.first { it.zincir == zincir && it.yerel }
+        fun json(): JSONObject = JSONObject().put("z", zincir.name).put("tx", txid).put("m", miktar).put("u", ucret)
+            .put("a", alici).put("t", zaman).put("tur", tur)
+        companion object {
+            fun oku(o: JSONObject) = Bekleyen(Zincir.valueOf(o.getString("z")), o.getString("tx"), o.getLong("m"), o.optLong("u"),
+                o.optString("a"), o.optLong("t"), o.optString("tur", "gonder"))
+        }
+    }
+
+    var bekleyenler by mutableStateOf<List<Bekleyen>>(emptyList()); private set
+
+    private fun bekleyenleriOku(): List<Bekleyen> = depo.yazi("bekleyen")?.let { s ->
+        runCatching { JSONArray(s).let { a -> (0 until a.length()).map { Bekleyen.oku(a.getJSONObject(it)) } } }.getOrNull()
+    } ?: emptyList()
+
+    private fun bekleyenleriKaydet(l: List<Bekleyen>) {
+        bekleyenler = l.sortedByDescending { it.zaman }
+        depo.yaziKoy("bekleyen", JSONArray().also { a -> bekleyenler.forEach { a.put(it.json()) } }.toString())
+    }
+
+    fun bekleyen(txid: String) = bekleyenler.firstOrNull { it.txid == txid }
+
+    /** Bekleyenlerin durumunu ağdan kontrol eder; onaylanan/düşenleri çıkarır, ağda görülen yenileri ekler. */
+    suspend fun bekleyenleriDenetle() {
+        val h = hesap ?: return
+        val l = bekleyenler.toMutableList()
+        val simdi = System.currentTimeMillis() / 1000
+        for (b in bekleyenler) {
+            val d = try { UtxoKaynak.icin(b.zincir).durum(b.txid) } catch (e: Exception) { continue }
+            // Ağda yoksa: yeni yayınlanmış olabilir, 15 dk bekle; sonra değiştirilmiş/düşmüş say
+            if (d == true || (d == null && simdi - b.zaman > 15 * 60)) l.removeAll { it.txid == b.txid }
+        }
+        for (z in listOf(Zincir.BTC, Zincir.LTC)) {
+            val a = adres(z)
+            if (a.isEmpty()) continue
+            val gecmis = try { UtxoKaynak.icin(z).gecmis(a) } catch (e: Exception) { continue }
+            gecmis.filter { it.hizlandirilabilir && l.none { b -> b.txid == it.hash } }.forEach {
+                l += Bekleyen(z, it.hash, -it.miktar.toLong(), 0, it.karsi.ifBlank { a }, if (it.zaman > 0) it.zaman else simdi,
+                    if (it.karsi == a || it.karsi.isBlank()) "iptal" else "gonder")
+            }
+        }
+        if (hesap === h) bekleyenleriKaydet(l)
     }
 
     /** Hızlandırma ekranı için eski işlemin ücret bilgisi. */
@@ -430,8 +545,14 @@ object Cuzdan {
             is Taslak.Utxo -> {
                 val z = t.varlik.zincir
                 val tx = withContext(Dispatchers.Default) { Bitcoin.islemOlustur(a.utxo(z), t.plan.girisler, t.plan.cikislar, UtxoAgi.icin(z)) }
-                try { UtxoKaynak.icin(z).yayinla(tx.hex).ifBlank { tx.txid } }
+                val h = try { UtxoKaynak.icin(z).yayinla(tx.hex).ifBlank { tx.txid } }
                 catch (e: CuzdanHata) { throw CuzdanHata(yayinHatasi(e.message.orEmpty())) }
+                if (UtxoAgi.icin(z).segwit) {
+                    val tur = if (t.iptal) "iptal" else if (t.degistirilen != null) "hizlandir" else "gonder"
+                    bekleyenleriKaydet(bekleyenler.filterNot { it.txid == t.degistirilen || it.txid == h } +
+                        Bekleyen(z, h, t.plan.gonderilen, t.plan.ucret, t.alici, System.currentTimeMillis() / 1000, tur))
+                }
+                h
             }
             is Taslak.Evm_ -> Evm.yayinla(t.varlik.zincir, withContext(Dispatchers.Default) { Evm.imzala(t.h, a.evm) })
             is Taslak.Sol -> Solana.gonder(t.h, a.sol)
