@@ -134,6 +134,10 @@ class DB:
                 metin TEXT NOT NULL,
                 zaman INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS ayarlar (
+                anahtar TEXT PRIMARY KEY,
+                deger TEXT NOT NULL
+            );
             """
         )
         self.c.commit()
@@ -249,6 +253,7 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         r.add_get("/api/roblox/limitedlar", self.roblox_limitedlar)
         r.add_get("/api/roblox/limited/{id}", self.roblox_limited)
         r.add_get("/api/roblox/avatar", self.roblox_avatar)
+        r.add_get("/api/roblox/ayar", self.roblox_ayar)
         r.add_get("/api/valorant", self.valorant)
         self.runner = web.AppRunner(app, access_log=None)
         await self.runner.setup()
@@ -643,6 +648,28 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         ok = await self.yedekle(zorla=True)
         await ctx.send("✅ Yedek alındı." if ok else "❌ Yedek alınamadı: botun **Kanalları Yönet** izni olmalı.")
 
+    def deneme_yeri(self) -> int | None:
+        """Deneme odası Roblox place ID'si: önce .robloxyer ile kaydedilen, yoksa ROBLOX_DENEME_YERI."""
+        r = self.db.bir("SELECT deger FROM ayarlar WHERE anahtar='roblox_yer'")
+        deger = (r["deger"] if r else "") or os.getenv("ROBLOX_DENEME_YERI", "")
+        return int(deger) if deger.isdigit() and 0 < int(deger) < 10**13 else None
+
+    @commands.command(name="robloxyer", brief="Uygulamadaki Roblox deneme odasının place ID'sini ayarla (admin)", hidden=True)
+    @commands.has_permissions(administrator=True)
+    async def robloxyer(self, ctx: commands.Context, yer: str = ""):
+        yer = yer.strip()
+        m = re.search(r"/games/(\d+)", yer)
+        if m:
+            yer = m.group(1)
+        if yer in ("sil", "kapat"):
+            self.db.yaz("DELETE FROM ayarlar WHERE anahtar='roblox_yer'")
+            return await ctx.send("🗑️ Deneme odası kapatıldı.")
+        if not yer.isdigit() or not 0 < int(yer) < 10**13:
+            simdi = self.deneme_yeri()
+            return await ctx.send(f"Kullanım: `.robloxyer <place ID veya oyun linki>` · şu an: `{simdi or 'ayarlı değil'}`")
+        self.db.yaz("INSERT OR REPLACE INTO ayarlar(anahtar, deger) VALUES('roblox_yer', ?)", yer)
+        await ctx.send(f"✅ Deneme odası ayarlandı: https://www.roblox.com/games/{yer}\nUygulamada **Roblox'ta giy ve yürü** butonu artık çalışıyor.")
+
     @commands.Cog.listener()
     async def on_guild_join(self, guild):
         await self.kanal_kur(guild)
@@ -942,6 +969,10 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         if not a:
             return hata("Bu isimde Roblox kullanıcısı bulunamadı.", 404)
         return web.json_response(a)
+
+    async def roblox_ayar(self, request):
+        self._giris_sart(request)
+        return web.json_response({"yer": self.deneme_yeri()})
 
     async def valorant(self, request):
         self._giris_sart(request)

@@ -22,12 +22,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -126,6 +128,24 @@ object RobloxDolap {
     var avatar by mutableStateOf<Avatar?>(null)
     var secili by mutableStateOf<Long?>(null)
 
+    /** Sunucuda ayarlı "Deneme Odası" Roblox yerinin ID'si (null: henüz kurulmadı). */
+    var yer by mutableStateOf<Long?>(null)
+    private var yerSorgulandi = false
+    suspend fun yerGetir() {
+        if (yerSorgulandi) return
+        runCatching { Api.get("/api/roblox/ayar", arkaPlan = true) }.onSuccess { r ->
+            yerSorgulandi = true
+            yer = r.optLong("yer").takeIf { it > 0 }
+        }
+    }
+
+    /** Roblox'u Deneme Odası'nda açan link: seçilen eşyalar launchData ile oyuna gider, oyun da avatara giydirir. */
+    fun yuruLinki(ids: List<Long>): String? {
+        val y = yer ?: return null
+        val veri = ids.distinct().take(12).joinToString(",")
+        return "https://www.roblox.com/games/start?placeId=$y" + if (veri.isEmpty()) "" else "&launchData=" + Api.q(veri)
+    }
+
     var kayitliAd: String
         get() = runCatching { Api.depo.yazi("roblox_ad") }.getOrNull().orEmpty()
         set(v) { runCatching { Api.depo.yaziKoy("roblox_ad", v) } }
@@ -180,6 +200,7 @@ fun RobloxLimitedlar() {
     var oncekiEkran by remember { mutableIntStateOf(0) }
     RobloxDolap.tarayici?.let { u -> RobloxTarayici(u) { RobloxDolap.tarayici = null } }
     RobloxDolap.ipucu?.let { u -> RobloxIpucu(u) }
+    LaunchedEffect(Unit) { RobloxDolap.yerGetir() }
     GeriTusu(ekran != 0) { ekran = if (ekran == 2 && secili != null && oncekiEkran == 1) 1 else 0 }
     AnimatedContent(
         ekran,
@@ -343,13 +364,11 @@ private fun LimitedDetay(id: Long, geri: () -> Unit, dene: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(16.dp))
-                Button({ RobloxDolap.robloxtaAc(o.str("link")) }, Modifier.fillMaxWidth().height(56.dp), shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = RobloxYesil, contentColor = Color.White)) {
-                    Icon(Icons.Rounded.ViewInAr, null); Spacer(Modifier.width(8.dp))
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Gerçek avatarında dene", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                        Text("Roblox'un kendi 3D \"Try On\"u", fontSize = 11.sp, color = Color.White.copy(alpha = .8f))
-                    }
+                YuruButonu(listOf(id) + RobloxDolap.esyalar.map { it.id }.filter { it != id }, tek = true)
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton({ RobloxDolap.robloxtaAc(o.str("link")) }, Modifier.fillMaxWidth().height(48.dp), shape = CircleShape) {
+                    Icon(Icons.Rounded.ViewInAr, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                    Text("Roblox'un 3D \"Try On\"unda bak")
                 }
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton({ RobloxDolap.ekle(o); dene() }, Modifier.fillMaxWidth().height(48.dp), shape = CircleShape) {
@@ -408,6 +427,46 @@ private fun LimitedDetay(id: Long, geri: () -> Unit, dene: () -> Unit) {
     }
 }
 
+// ================================ roblox'ta yürü ================================ //
+/** Deneme Odası'na giren büyük buton: Roblox açılır, gerçek avatarın bu eşyalarla doğar, istediğin gibi gezersin. */
+@Composable
+private fun YuruButonu(ids: List<Long>, tek: Boolean) {
+    val uri = LocalUriHandler.current
+    val link = RobloxDolap.yuruLinki(ids)
+    val hazir = link != null && ids.isNotEmpty()
+    val parilti = rememberInfiniteTransition(label = "p")
+    val kay by parilti.animateFloat(-1f, 2f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "k")
+    Box(
+        Modifier.fillMaxWidth().height(64.dp).clip(CircleShape)
+            .background(Brush.horizontalGradient(listOf(RobloxYesil, Color(0xFF00A2FF))))
+            .drawWithContent {
+                drawContent()
+                if (hazir) drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = .22f), Color.Transparent),
+                    start = Offset(size.width * kay - 120f, 0f), end = Offset(size.width * kay + 120f, size.height)))
+            }
+            .graphicsLayer { alpha = if (hazir) 1f else .55f }
+            .basilabilir(.97f) { if (hazir) runCatching { uri.openUri(link!!) } },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Rounded.DirectionsWalk, null, tint = Color.White, modifier = Modifier.size(26.dp))
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(if (tek) "Roblox'ta giy ve yürü" else "Hepsini Roblox'ta giy ve yürü",
+                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(
+                    when {
+                        link == null -> "Deneme odası henüz kurulmadı · Discord'da .robloxyer"
+                        ids.isEmpty() -> "Önce birkaç limited ekle"
+                        else -> "Gerçek avatarınla doğ, gez, zıpla · ${ids.distinct().take(12).size} eşya"
+                    },
+                    color = Color.White.copy(alpha = .85f), fontSize = 11.sp,
+                )
+            }
+        }
+    }
+}
+
 // ================================ avatarda dene ================================ //
 @Composable
 private fun AvatardaDene(geri: () -> Unit, limitedEkle: () -> Unit) {
@@ -451,20 +510,13 @@ private fun AvatardaDene(geri: () -> Unit, limitedEkle: () -> Unit) {
             )
             hata?.let { Text(it, color = Kirmizi, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, start = 8.dp)) }
             Spacer(Modifier.height(12.dp))
-            Row(
-                Modifier.fillMaxWidth().basilabilir(.98f) {
-                    val e = RobloxDolap.esyalar.firstOrNull { it.id == RobloxDolap.secili }
-                    RobloxDolap.robloxtaAc(if (e != null) "https://www.roblox.com/catalog/${e.id}" else "https://www.roblox.com/my/avatar")
-                }.clip(RoundedCornerShape(16.dp)).background(RobloxYesil.copy(alpha = .12f)).border(1.dp, RobloxYesil.copy(alpha = .35f), RoundedCornerShape(16.dp)).padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.ViewInAr, null, tint = RobloxYesil)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Birebir 3D görmek ister misin?", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Text("Seçili eşyayı Roblox'ta gerçek avatarında dene", color = Soluk, fontSize = 12.sp)
-                }
-                Icon(Icons.Rounded.ChevronRight, null, tint = Soluk)
+            YuruButonu(RobloxDolap.esyalar.map { it.id }, tek = false)
+            TextButton({
+                val e = RobloxDolap.esyalar.firstOrNull { it.id == RobloxDolap.secili }
+                RobloxDolap.robloxtaAc(if (e != null) "https://www.roblox.com/catalog/${e.id}" else "https://www.roblox.com/my/avatar")
+            }, Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.ViewInAr, null, Modifier.size(16.dp), tint = Soluk); Spacer(Modifier.width(6.dp))
+                Text("Seçili eşyaya Roblox'un 3D Try On'unda bak", color = Soluk, fontSize = 13.sp)
             }
             Spacer(Modifier.height(12.dp))
             Sahne()

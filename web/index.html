@@ -570,11 +570,24 @@ function rbxLimitedlar(el) {
   getir();
 }
 
+/** Deneme Odası (Roblox yeri) linki: launchData ile seçilen eşyalar oyunda gerçek avatara giydirilir. */
+async function rbxYerAl() {
+  if (rbx.yer === undefined) { try { rbx.yer = (await api("/api/roblox/ayar", null, true)).yer || null; } catch { return null; } }
+  return rbx.yer;
+}
+function rbxYuru(ids, tek) {
+  ids = [...new Set(ids)].slice(0, 12);
+  const y = rbx.yer, hazir = y && ids.length;
+  const link = hazir ? `https://www.roblox.com/games/start?placeId=${y}&launchData=${encodeURIComponent(ids.join(","))}` : "#";
+  const alt = !y ? "Deneme odası henüz kurulmadı · Discord'da .robloxyer" : !ids.length ? "Önce birkaç limited ekle" : `Gerçek avatarınla doğ, gez, zıpla · ${ids.length} eşya`;
+  return `<a class="dugme yuru" href="${link}" ${hazir ? "" : 'aria-disabled="true" onclick="return false"'} style="display:block;text-align:center;text-decoration:none;color:#fff;font-size:16px;background:linear-gradient(90deg,#00B06F,#00A2FF);${hazir ? "" : "opacity:.55"}">🚶 ${tek ? "Roblox'ta giy ve yürü" : "Hepsini Roblox'ta giy ve yürü"}<div style="font-size:11px;font-weight:500;opacity:.85">${alt}</div></a>`;
+}
+
 function rbxDetay(el, id) {
   el.innerHTML = `<button class="geri" id="dGeri">←</button><div id="dIc">${iskelet()}</div>`;
   $("#dGeri").onclick = () => rbxLimitedlar(el);
   yukle($("#dIc"), async () => {
-    const o = await api("/api/roblox/limited/" + id);
+    const [o] = await Promise.all([api("/api/roblox/limited/" + id), rbxYerAl()]);
     const bilgi = [["Talep", o.talep || "—"], ["Eğilim", o.egilim || "—"], o.orijinal ? ["Çıkış fiyatı", "R$ " + robux(o.orijinal)] : null,
       o.ort_fiyat ? ["Son ort. satış", "R$ " + robux(o.ort_fiyat)] : null, o.satis ? ["Toplam satış", robux(o.satis)] : null,
       o.stok ? ["Stok", robux(o.stok)] : null, o.olusturma ? ["Çıkış tarihi", o.olusturma.split("-").reverse().join(".")] : null].filter(Boolean);
@@ -585,9 +598,10 @@ function rbxDetay(el, id) {
       <div class="satir" style="margin:12px 4px;align-items:flex-end"><div class="esnek"><div class="soluk kucuk">${o.degerli ? "Değer" : "Değer (RAP)"}</div>
         <div style="font-size:26px;font-weight:700;font-variant-numeric:tabular-nums">${robuxIkon(22)} ${robux(o.deger)}</div></div>
         <div class="sag"><div class="soluk kucuk">RAP</div><div class="kalin soluk">${robuxIkon(13)} ${robux(o.rap)}</div></div></div>
-      <a class="dugme" href="${esc(o.link)}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;background:#00B06F;color:#fff;font-size:16px">Gerçek avatarında dene<div style="font-size:11px;font-weight:500;opacity:.85">Roblox'un kendi 3D "Try On"u</div></a>
+      ${rbxYuru([o.id, ...rbx.dolap.map(x => x.id)], true)}
+      <a class="dugme ikincil" href="${esc(o.link)}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;margin-top:8px">🧊 Roblox'un 3D "Try On"unda bak</a>
       <button class="dugme ikincil" id="dDene" style="margin-top:8px">👕 Hızlı önizleme · kombin yap</button>
-      <p class="soluk kucuk" style="margin:8px 4px 0">Roblox'ta giriş yapıp eşyanın altındaki <b>Try On</b>'a bas; eşya avatarında birebir görünür.</p>
+      <p class="soluk kucuk" style="margin:8px 4px 0"><b>Giy ve yürü</b>: Roblox açılır, gerçek avatarın bu limitedlarla Deneme Odası'nda doğar; istediğin gibi gezip zıplarsın.</p>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px">${bilgi.map(([a, b]) => `<div class="kart" style="padding:12px"><div class="soluk kucuk">${a}</div><div class="kalin">${esc(b)}</div></div>`).join("")}</div>
       ${o.gecmis.length > 1 ? `<h2>Satış fiyatı geçmişi</h2><div class="kart">${grafik(o.gecmis.map((p, i) => [i, p.f])).replace("Son 7 gün", esc(o.gecmis[0].t + " → " + o.gecmis[o.gecmis.length - 1].t))}</div>` : ""}
       ${o.aciklama ? `<h2>Açıklama</h2><p class="soluk" style="margin:0 4px;font-size:14px">${esc(o.aciklama)}</p>` : ""}
@@ -619,13 +633,14 @@ function rbxDene(el, geri) {
   const ad = rbx.avatar?.ad || depo.al("roblox_ad") || "";
   el.innerHTML = `<div class="satir"><button class="geri" id="aGeri">←</button><div class="esnek kalin">Avatarda dene</div><div class="kalin" id="aTop"></div></div>
     <form id="aF" style="display:flex;gap:8px;margin:8px 0 12px"><input class="giris" id="aAd" placeholder="Roblox kullanıcı adın" value="${esc(ad)}" autocomplete="off" autocapitalize="off" enterkeyhint="go">
-    <button class="dugme" style="width:auto;padding:0 18px">Getir</button></form><div id="aHata"></div>
+    <button class="dugme" style="width:auto;padding:0 18px">Getir</button></form><div id="aHata"></div><div id="aYuru" style="margin-bottom:12px"></div>
     <div id="sahne" style="position:relative;aspect-ratio:1;max-width:460px;margin:0 auto;border-radius:24px;overflow:hidden;touch-action:none;background:linear-gradient(#1F2A26,var(--yuzey),#101013)"></div>
     <h2>Takılanlar</h2><div id="aDolap" style="display:flex;gap:8px;overflow-x:auto"></div><div id="aSec" style="margin-top:10px"></div>
     <p class="soluk kucuk" style="margin:12px 4px">Eşyalar, avatarının Roblox'taki gerçek görüntüsüne kafa ve gövde konumuna göre otomatik yerleştirilir. Tam oturmazsa parmağınla sürükle, ＋/－ ile boyutla. Avatarındaki mevcut şapka altta görünebilir.</p>`;
   $("#aGeri").onclick = geri;
   const ciz = () => {
     const s = $("#sahne"), a = rbx.avatar;
+    $("#aYuru").innerHTML = rbxYuru(rbx.dolap.map(x => x.id), false);
     $("#aTop").innerHTML = rbx.dolap.length ? robuxIkon() + " " + kisa(rbx.dolap.reduce((t, x) => t + (x.deger || 0), 0)) : "";
     if (!a) { s.innerHTML = '<div class="soluk" style="position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;font-size:14px">Roblox kullanıcı adını yaz, avatarın gelsin; limitedları üstünde dene.</div>'; }
     else {
@@ -669,6 +684,7 @@ function rbxDene(el, geri) {
   };
   $("#aF").onsubmit = e => { e.preventDefault(); getir($("#aAd").value.trim()); };
   ciz();
+  if (rbx.yer === undefined) rbxYerAl().then(() => $("#aYuru") && ciz());
   if (!rbx.avatar && ad) getir(ad);
 }
 
