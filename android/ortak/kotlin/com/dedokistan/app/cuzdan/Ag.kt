@@ -79,6 +79,8 @@ object Evm {
 
     /** Toplu RPC (bakiyeler için). */
     suspend fun toplu(z: Zincir, cagrilar: List<Pair<String, JSONArray>>): List<Any?> {
+        // Boş toplu istek geçersizdir (düğüm dizi yerine hata nesnesi döner)
+        if (cagrilar.isEmpty()) return emptyList()
         var son: Exception? = null
         for (url in z.rpc) {
             try {

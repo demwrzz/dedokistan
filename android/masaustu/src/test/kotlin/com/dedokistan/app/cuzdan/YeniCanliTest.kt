@@ -61,3 +61,12 @@ class YeniCanliTest {
         println("SOL fiyat: " + Fiyatlar.getir(VARSAYILAN_VARLIKLAR.filter { it.zincir == Zincir.SOL || it.zincir == Zincir.LTC || it.zincir == Zincir.DOGE }))
     }
 }
+
+class SolanaBosGecmisTest {
+    @Test fun bos_adres_gecmisi() = kotlinx.coroutines.runBlocking {
+        if (System.getenv("CANLI") != "1") return@runBlocking
+        // Hiç işlemi olmayan, rastgele üretilmiş adres
+        val adres = Base58.kodla(java.security.SecureRandom().let { r -> ByteArray(32).also { r.nextBytes(it) } })
+        assertEquals(emptyList(), Solana.gecmis(VARSAYILAN_VARLIKLAR.first { it.id == "sol" }, adres))
+    }
+}

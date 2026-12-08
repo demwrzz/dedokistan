@@ -3,6 +3,9 @@ package com.dedokistan.app.ui
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -71,40 +74,37 @@ fun GuncellemeDenetleyici() {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         AnimatedVisibility(
             goster,
-            enter = slideInVertically(spring(Spring.DampingRatioMediumBouncy)) { it } + fadeIn(),
-            exit = slideOutVertically { it } + fadeOut(),
+            enter = slideInVertically(spring(.75f, Spring.StiffnessMediumLow)) { it / 2 } + fadeIn(tween(200)),
+            exit = slideOutVertically(tween(220, easing = VurguluCikis)) { it / 2 } + fadeOut(tween(160)),
         ) {
             val s = d.yeni
-            val t = rememberInfiniteTransition(label = "gunc")
-            val aci by t.animateFloat(-12f, 12f, infiniteRepeatable(tween(500), RepeatMode.Reverse), label = "aci")
             Column(
-                Modifier.navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 88.dp).fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp)).background(AnaGradyan).padding(16.dp)
+                Modifier.navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 80.dp).widthIn(max = 480.dp).fillMaxWidth()
+                    .shadow(24.dp, RoundedCornerShape(22.dp), ambientColor = androidx.compose.ui.graphics.Color.Black, spotColor = androidx.compose.ui.graphics.Color.Black)
+                    .clip(RoundedCornerShape(22.dp)).background(Yuzey2).border(1.dp, Cizgi, RoundedCornerShape(22.dp)).padding(16.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.SystemUpdate, null, Modifier.size(34.dp).rotate(if (d.ilerleme == null) aci else 0f))
+                    IkonKutusu({ Icon(Icons.Rounded.SystemUpdate, null, Modifier.size(20.dp), tint = Pembe) }, renk = Pembe.copy(alpha = .14f))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Yeni güncelleme var! 🎉", fontWeight = FontWeight.Black, fontSize = 17.sp)
-                        Text("${Platform.SURUM_ADI} → ${s?.ad ?: ""}", fontSize = 13.sp)
+                        Text("Güncelleme hazır", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        Text("${Platform.SURUM_ADI} → ${s?.ad ?: ""}", fontSize = 13.sp, color = Soluk, style = Rakam)
                     }
                 }
-                if (!s?.notlar.isNullOrBlank()) Text(s!!.notlar, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp), maxLines = 3)
-                d.hata?.let { Text("⚠️ $it", fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
-                Spacer(Modifier.height(12.dp))
+                if (!s?.notlar.isNullOrBlank()) Text(s!!.notlar.dropWhile { !it.isLetterOrDigit() }.trim(), fontSize = 13.sp, color = Soluk, modifier = Modifier.padding(top = 10.dp), maxLines = 3)
+                d.hata?.let { Text(it, fontSize = 13.sp, color = Kirmizi, modifier = Modifier.padding(top = 8.dp)) }
+                Spacer(Modifier.height(14.dp))
                 val p = d.ilerleme
-                if (p != null) {
-                    val anim by animateFloatAsState(p, label = "p")
-                    LinearProgressIndicator({ anim }, Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)), color = Arka, trackColor = Arka.copy(alpha = .25f))
-                    Text("İndiriliyor… %${(p * 100).toInt()}", fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TextButton({ d.gizlendi = true }, colors = ButtonDefaults.textButtonColors(contentColor = androidx.compose.ui.graphics.Color.White)) { Text("Sonra") }
-                        Button(
-                            ::guncelle, Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = Arka, contentColor = androidx.compose.ui.graphics.Color.White),
-                            shape = RoundedCornerShape(14.dp),
-                        ) { Text(if (d.izinBekleniyor) "İzni ver ve kur" else "Şimdi güncelle", fontWeight = FontWeight.Bold) }
+                AnimatedContent(p != null, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(120)) }, label = "g") { indiriyor ->
+                    if (indiriyor) Column {
+                        val anim by animateFloatAsState(d.ilerleme ?: 1f, label = "p")
+                        LinearProgressIndicator({ anim }, Modifier.fillMaxWidth().height(6.dp).clip(CircleShape), color = Metin, trackColor = Yuzey3, drawStopIndicator = {})
+                        Text("İndiriliyor · %${((d.ilerleme ?: 1f) * 100).toInt()}", fontSize = 12.sp, color = Soluk, style = Rakam, modifier = Modifier.padding(top = 8.dp))
+                    } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton({ d.gizlendi = true }, shape = CircleShape) { Text("Sonra", color = Metin) }
+                        Button(::guncelle, Modifier.weight(1f), shape = CircleShape) {
+                            Text(if (d.izinBekleniyor) "İzni ver ve kur" else "Şimdi güncelle", fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }

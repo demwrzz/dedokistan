@@ -32,6 +32,15 @@ object Platform {
     const val SURUM_ADI = BuildConfig.VERSION_NAME
     const val SURUM_KODU = BuildConfig.VERSION_CODE
     const val INDIRME_ANAHTARI = "apk"
+
+    /** Uygulamanın yazı tipi (Geist). */
+    val yaziTipi = androidx.compose.ui.text.font.FontFamily(
+        androidx.compose.ui.text.font.Font(R.font.geist_regular, FontWeight.Normal),
+        androidx.compose.ui.text.font.Font(R.font.geist_medium, FontWeight.Medium),
+        androidx.compose.ui.text.font.Font(R.font.geist_semibold, FontWeight.SemiBold),
+        androidx.compose.ui.text.font.Font(R.font.geist_bold, FontWeight.Bold),
+        androidx.compose.ui.text.font.Font(R.font.geist_black, FontWeight.Black),
+    )
     lateinit var ctx: Context
         private set
 

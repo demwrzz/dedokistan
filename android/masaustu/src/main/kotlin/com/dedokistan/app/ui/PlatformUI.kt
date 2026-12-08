@@ -47,7 +47,7 @@ fun BildirimAyari() {
     Kart(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("🔔 Sohbet bildirimleri", fontWeight = FontWeight.Bold)
+                Text("Sohbet bildirimleri", fontWeight = FontWeight.Bold)
                 Text("Pencere kapalıyken de (sağ alttaki simgede çalışırken) yeni mesajlardan haberin olsun", color = Soluk, fontSize = 12.sp)
             }
             Switch(acik, { acik = it; Api.depo.mantikKoy("bildirim", it) })

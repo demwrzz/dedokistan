@@ -2,7 +2,15 @@ package com.dedokistan.app.ui
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -18,12 +26,12 @@ import com.dedokistan.app.ApiHata
 import com.dedokistan.app.Kullanici
 import kotlinx.coroutines.delay
 
-enum class Sekme(val ad: String, val ikon: ImageVector) {
-    Ana("Ana Sayfa", Icons.Rounded.Home),
-    Sohbet("Sohbet", Icons.Rounded.Forum),
-    Kesfet("Keşfet", Icons.Rounded.Explore),
-    Online("Online", Icons.Rounded.Group),
-    Profil("Profil", Icons.Rounded.Person),
+enum class Sekme(val ad: String, val ikon: ImageVector, val bos: ImageVector) {
+    Ana("Ana Sayfa", Icons.Rounded.Home, Icons.Outlined.Home),
+    Sohbet("Sohbet", Icons.Rounded.Forum, Icons.Outlined.Forum),
+    Kesfet("Keşfet", Icons.Rounded.Explore, Icons.Outlined.Explore),
+    Online("Online", Icons.Rounded.Group, Icons.Outlined.Group),
+    Profil("Profil", Icons.Rounded.Person, Icons.Outlined.Person),
 }
 
 /** Uygulamanın kökü: giriş yapılmamışsa giriş ekranı, yapılmışsa sekmeli ana ekran. */
@@ -60,7 +68,7 @@ fun Uygulama() {
     CanliArkaPlan {
         AnimatedContent(
             targetState = when { kontrol -> 0; ben == null -> 1; else -> 2 },
-            transitionSpec = { (fadeIn(tween(500)) + scaleIn(initialScale = .92f)) togetherWith fadeOut(tween(250)) },
+            transitionSpec = { (fadeIn(tween(420, 80, Vurgulu)) + scaleIn(tween(420, 80, Vurgulu), initialScale = .97f)) togetherWith fadeOut(tween(160)) },
             label = "kok",
         ) { ekran ->
             when (ekran) {
@@ -98,28 +106,15 @@ fun AnaIskelet(ben: Kullanici, benGuncelle: (Kullanici) -> Unit, cikis: () -> Un
 
     Scaffold(
         containerColor = Color.Transparent,
-        contentColor = Color.White,
-        bottomBar = {
-            NavigationBar(containerColor = Yuzey.copy(alpha = .92f)) {
-                Sekme.entries.forEach { s ->
-                    NavigationBarItem(
-                        selected = sekme == s,
-                        onClick = { sekme = s; if (s != Sekme.Kesfet) detay = null },
-                        icon = { Icon(s.ikon, s.ad) },
-                        label = { Text(s.ad, maxLines = 1) },
-                        colors = NavigationBarItemDefaults.colors(indicatorColor = Mor.copy(alpha = .35f)),
-                    )
-                }
-            }
-        },
+        contentColor = Metin,
+        bottomBar = { AltMenu(sekme) { s -> sekme = s; if (s != Sekme.Kesfet) detay = null } },
     ) { ic ->
         Box(Modifier.padding(ic).fillMaxSize()) {
             AnimatedContent(
                 targetState = sekme,
+                // "Fade through": eski sekme hızla söner, yenisi hafifçe büyüyerek gelir
                 transitionSpec = {
-                    val ileri = targetState.ordinal > initialState.ordinal
-                    (slideInHorizontally(tween(320)) { if (ileri) it / 4 else -it / 4 } + fadeIn(tween(320))) togetherWith
-                        (slideOutHorizontally(tween(250)) { if (ileri) -it / 4 else it / 4 } + fadeOut(tween(200)))
+                    (fadeIn(tween(260, 70, Vurgulu)) + scaleIn(tween(260, 70, Vurgulu), initialScale = .985f)) togetherWith fadeOut(tween(90))
                 },
                 label = "sekme",
             ) { s ->
@@ -135,7 +130,48 @@ fun AnaIskelet(ben: Kullanici, benGuncelle: (Kullanici) -> Unit, cikis: () -> Un
     }
 
     // Kripto cüzdan tam ekran açılır
-    AnimatedVisibility(cuzdanAcik, enter = slideInVertically { it / 3 } + fadeIn(), exit = slideOutVertically { it / 3 } + fadeOut()) {
+    AnimatedVisibility(
+        cuzdanAcik,
+        enter = slideInVertically(tween(380, easing = Vurgulu)) { it / 6 } + fadeIn(tween(240)),
+        exit = slideOutVertically(tween(220, easing = VurguluCikis)) { it / 8 } + fadeOut(tween(180)),
+    ) {
         CuzdanEkrani { cuzdanAcik = false }
+    }
+}
+
+/** Alt menü: seçili sekmenin arkasında kayan bir hap, dolu/boş ikon geçişi. */
+@Composable
+fun AltMenu(secili: Sekme, sec: (Sekme) -> Unit) {
+    val h = androidx.compose.ui.platform.LocalHapticFeedback.current
+    Column(Modifier.fillMaxWidth().background(Arka.copy(alpha = .96f))) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Cizgi))
+        BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp)) {
+            val adet = Sekme.entries.size
+            val genislik = maxWidth / adet
+            val x by animateDpAsState(genislik * secili.ordinal, spring(.78f, Spring.StiffnessMediumLow), label = "hap")
+            Box(
+                Modifier.offset(x = x + (genislik - 56.dp) / 2, y = 8.dp).size(56.dp, 30.dp)
+                    .clip(CircleShape).background(Yuzey3)
+            )
+            Row(Modifier.fillMaxSize()) {
+                Sekme.entries.forEach { s ->
+                    val aktif = s == secili
+                    val renk by animateColorAsState(if (aktif) Metin else Soluk2, tween(200), label = "r")
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().clickableSade {
+                            if (!aktif) h.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            sec(s)
+                        }.padding(top = 11.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Crossfade(aktif, animationSpec = tween(180), label = "ikon") { a ->
+                            Icon(if (a) s.ikon else s.bos, s.ad, Modifier.size(22.dp), tint = renk)
+                        }
+                        Spacer(Modifier.height(7.dp))
+                        Text(s.ad, color = renk, fontSize = 11.sp, fontWeight = if (aktif) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+                    }
+                }
+            }
+        }
     }
 }

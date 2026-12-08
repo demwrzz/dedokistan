@@ -1,5 +1,7 @@
 package com.dedokistan.app.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
@@ -61,7 +63,9 @@ fun ResimVeyaEmoji(url: String?, emoji: String, modifier: Modifier, emojiBoyut: 
 
 @Composable
 fun KesfetIkon(o: KesfetOgesi, boyut: Dp) {
-    val logo = o.logo
-    if (logo != null) androidx.compose.foundation.Image(logo, o.ad, Modifier.size(boyut))
-    else ResimVeyaEmoji(o.resim, o.emoji, Modifier.size(boyut), emojiBoyut = (boyut.value * .8f).toInt())
+    // Hepsi aynı dilde: renkli, yumuşak bir daire içinde tek renkli ikon
+    Box(
+        Modifier.size(boyut).clip(androidx.compose.foundation.shape.RoundedCornerShape(boyut * .3f)).background(o.renk.copy(alpha = .14f)),
+        contentAlignment = Alignment.Center,
+    ) { androidx.compose.material3.Icon(o.logo ?: o.ikon, o.ad, Modifier.size(boyut * .52f), tint = o.renk) }
 }

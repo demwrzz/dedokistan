@@ -1,6 +1,7 @@
 package com.dedokistan.app.ui
 
 import androidx.compose.animation.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -86,38 +87,38 @@ fun CuzdanKurulum(kapat: () -> Unit) {
 private fun Karsilama(yeniOlustur: () -> Unit, iceAktar: () -> Unit) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(12.dp))
-        Box(Modifier.size(120.dp).clip(RoundedCornerShape(36.dp)).background(AnaGradyan), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.AccountBalanceWallet, null, Modifier.size(64.dp), tint = Color.White)
+        Box(Modifier.belir(0).size(80.dp).clip(RoundedCornerShape(24.dp)).background(Yuzey2).border(1.dp, Cizgi, RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.AccountBalanceWallet, null, Modifier.size(36.dp), tint = Metin)
         }
         Spacer(Modifier.height(20.dp))
-        Text("Dedokistan Cüzdan", fontSize = 28.sp, fontWeight = FontWeight.Black)
-        Text("Anahtarı sende olan kripto cüzdanı", color = Soluk, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(20.dp))
-        Kart(Modifier.fillMaxWidth()) {
-            Ozellik("🔐", "Anahtarların sadece bu cihazda", "Kelimelerin şifreyle kilitlenir, hiçbir sunucuya gönderilmez")
-            Ozellik("🌐", "Bitcoin + 5 ağ", "BTC, Ethereum, BNB Chain, Polygon, Base, Arbitrum")
-            Ozellik("💵", "USDT, USDC ve istediğin token", "Sözleşme adresiyle kendi tokenini ekle")
-            Ozellik("🔁", "Trust Wallet / Exodus / MetaMask uyumlu", "Aynı 12 kelime her yerde aynı adresleri verir")
+        Text("Kripto cüzdan", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.belir(1))
+        Text("Anahtarı sende olan, gerçek bir cüzdan.", color = Soluk, textAlign = TextAlign.Center, modifier = Modifier.belir(1))
+        Spacer(Modifier.height(24.dp))
+        Kart(Modifier.fillMaxWidth().belir(2), ic = 4.dp) {
+            Ozellik(Icons.Rounded.Lock, "Anahtarların yalnızca bu cihazda", "Şifreyle kilitlenir, hiçbir sunucuya gönderilmez")
+            Ozellik(Icons.Rounded.Hub, "11 ağ", "Bitcoin, Solana, Ethereum, BNB, Litecoin, Dogecoin ve daha fazlası")
+            Ozellik(Icons.Rounded.Toll, "Binlerce token", "USDT, USDC ve meme coinler; adıyla bul, ekle")
+            Ozellik(Icons.Rounded.SyncAlt, "Diğer cüzdanlarla uyumlu", "Trust Wallet, Phantom, MetaMask ile aynı adresler")
         }
         Spacer(Modifier.height(24.dp))
-        Button(yeniOlustur, Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp)) {
-            Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(8.dp)); Text("Yeni cüzdan oluştur", fontWeight = FontWeight.Bold)
+        Button(yeniOlustur, Modifier.fillMaxWidth().height(52.dp).belir(3), shape = CircleShape) {
+            Text("Yeni cüzdan oluştur", fontWeight = FontWeight.SemiBold)
         }
-        Spacer(Modifier.height(10.dp))
-        OutlinedButton(iceAktar, Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp)) {
-            Icon(Icons.Rounded.Download, null); Spacer(Modifier.width(8.dp)); Text("Var olan cüzdanı içe aktar")
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(iceAktar, Modifier.fillMaxWidth().height(52.dp).belir(3), shape = CircleShape) {
+            Text("Var olan cüzdanı içe aktar", color = Metin)
         }
     }
 }
 
 @Composable
-private fun Ozellik(emoji: String, baslik: String, alt: String) {
-    Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(emoji, fontSize = 24.sp)
-        Spacer(Modifier.width(12.dp))
+private fun Ozellik(ikon: androidx.compose.ui.graphics.vector.ImageVector, baslik: String, alt: String) {
+    Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        IkonKutusu({ Icon(ikon, null, Modifier.size(18.dp), tint = Metin) }, boyut = 36.dp)
+        Spacer(Modifier.width(14.dp))
         Column {
-            Text(baslik, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            Text(alt, color = Soluk, fontSize = 12.sp)
+            Text(baslik, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+            Text(alt, color = Soluk, fontSize = 13.sp)
         }
     }
 }
@@ -127,7 +128,9 @@ private fun Uyari(devam: () -> Unit) {
     var a by remember { mutableStateOf(false) }
     var b by remember { mutableStateOf(false) }
     var c by remember { mutableStateOf(false) }
-    Text("⚠️", fontSize = 56.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        IkonKutusu({ Icon(Icons.Rounded.WarningAmber, null, Modifier.size(28.dp), tint = Sari) }, boyut = 60.dp, renk = Sari.copy(alpha = .12f))
+    }
     Text(
         "Birazdan 12 kelime göreceksin. Bu kelimeler cüzdanının ta kendisi: kelimeleri bilen herkes paranı alabilir.",
         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
@@ -136,15 +139,16 @@ private fun Uyari(devam: () -> Unit) {
     OnayKutusu(b, { b = it }, "Kelimeleri kimseyle paylaşmayacağım. Discord'da, DM'de, \"destek\" diyen birine bile.")
     OnayKutusu(c, { c = it }, "Kağıda yazıp güvenli bir yerde saklayacağım (ekran görüntüsü değil).")
     Spacer(Modifier.height(20.dp))
-    Button(devam, Modifier.fillMaxWidth().height(52.dp), enabled = a && b && c, shape = RoundedCornerShape(16.dp)) {
-        Text("Anladım, kelimeleri göster", fontWeight = FontWeight.Bold)
+    Button(devam, Modifier.fillMaxWidth().height(52.dp), enabled = a && b && c, shape = CircleShape) {
+        Text("Anladım, kelimeleri göster", fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
 private fun OnayKutusu(secili: Boolean, degis: (Boolean) -> Unit, metin: String) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(Yuzey.copy(alpha = .85f))
+        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(Yuzey)
+            .border(1.dp, if (secili) Color(0x33FFFFFF) else Cizgi, RoundedCornerShape(14.dp))
             .clickable { degis(!secili) }.padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -165,7 +169,7 @@ fun KelimeIzgarasi(kelimeler: String) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("${satir * 3 + i + 1}", color = Soluk, fontSize = 12.sp, modifier = Modifier.width(20.dp))
-                        Text(k, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, fontSize = 14.sp, maxLines = 1)
+                        Text(k, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, fontSize = 14.sp, maxLines = 1)
                     }
                 }
                 repeat(3 - uc.size) { Spacer(Modifier.weight(1f)) }
@@ -188,17 +192,17 @@ private fun KelimeleriGoster(kelimeler: String, devam: () -> Unit) {
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Rounded.VisibilityOff, null, Modifier.size(36.dp))
-                    Text("Görmek için dokun", fontWeight = FontWeight.Bold)
+                    Text("Görmek için dokun", fontWeight = FontWeight.SemiBold)
                     Text("Etrafında kimse olmadığından emin ol", color = Soluk, fontSize = 12.sp)
                 }
             }
         }
     }
     Spacer(Modifier.height(16.dp))
-    Text("🚫 Ekran görüntüsü alma, kopyalayıp bir yere yapıştırma.", color = Kirmizi, fontSize = 13.sp)
+    Text("Ekran görüntüsü alma, kopyalayıp bir yere yapıştırma.", color = Kirmizi, fontSize = 13.sp)
     Spacer(Modifier.height(20.dp))
-    Button(devam, Modifier.fillMaxWidth().height(52.dp), enabled = goster, shape = RoundedCornerShape(16.dp)) {
-        Text("Yazdım, devam et", fontWeight = FontWeight.Bold)
+    Button(devam, Modifier.fillMaxWidth().height(52.dp), enabled = goster, shape = CircleShape) {
+        Text("Yazdım, devam et", fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -216,7 +220,7 @@ private fun Dogrula(kelimeler: String, devam: () -> Unit) {
     Text("Doğru kelimeleri seç.", color = Soluk)
     Spacer(Modifier.height(12.dp))
     sorular.forEachIndexed { s, i ->
-        Text("${i + 1}. kelime", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+        Text("${i + 1}. kelime", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             secenekler[s].forEach { k ->
                 val sec = cevap[s] == k
@@ -230,12 +234,12 @@ private fun Dogrula(kelimeler: String, devam: () -> Unit) {
             }
         }
     }
-    if (hata) Text("Yanlış seçim var. Kağıdına tekrar bak. ✍️", color = Kirmizi, modifier = Modifier.padding(top = 14.dp))
+    if (hata) Text("Yanlış seçim var. Kağıdına tekrar bak.", color = Kirmizi, modifier = Modifier.padding(top = 14.dp))
     Spacer(Modifier.height(24.dp))
     Button(
         { if (sorular.indices.all { cevap[it] == l[sorular[it]] }) devam() else hata = true },
-        Modifier.fillMaxWidth().height(52.dp), enabled = cevap.all { it != null }, shape = RoundedCornerShape(16.dp),
-    ) { Text("Doğrula", fontWeight = FontWeight.Bold) }
+        Modifier.fillMaxWidth().height(52.dp), enabled = cevap.all { it != null }, shape = CircleShape,
+    ) { Text("Doğrula", fontWeight = FontWeight.SemiBold) }
 }
 
 @Composable
@@ -250,20 +254,20 @@ private fun IceAktar(devam: (String) -> Unit) {
         placeholder = { Text("kelime1 kelime2 kelime3 …") },
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
         textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
-        shape = RoundedCornerShape(16.dp),
+        shape = CircleShape,
     )
     Text(
         when {
             sayi == 0 -> ""
-            gecerli -> "✅ Geçerli kurtarma ifadesi ($sayi kelime)"
-            sayi in setOf(12, 15, 18, 21, 24) -> "❌ Kelimelerden biri yanlış veya sıra hatalı"
+            gecerli -> "Geçerli kurtarma ifadesi ($sayi kelime)"
+            sayi in setOf(12, 15, 18, 21, 24) -> "Kelimelerden biri yanlış veya sıra hatalı"
             else -> "$sayi kelime"
         },
         color = if (gecerli) Yesil else Soluk, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
     )
     Spacer(Modifier.height(20.dp))
-    Button({ devam(Anahtar.duzenle(metin)) }, Modifier.fillMaxWidth().height(52.dp), enabled = gecerli, shape = RoundedCornerShape(16.dp)) {
-        Text("Devam", fontWeight = FontWeight.Bold)
+    Button({ devam(Anahtar.duzenle(metin)) }, Modifier.fillMaxWidth().height(52.dp), enabled = gecerli, shape = CircleShape) {
+        Text("Devam", fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -275,7 +279,7 @@ private fun SifreBelirle(kelimeler: String, yeni: Boolean) {
     var hata by remember { mutableStateOf<String?>(null) }
     val kapsam = rememberCoroutineScope()
     Text(
-        if (yeni) "Para gönderirken ve kelimeleri görürken bu şifre sorulacak. 12 kurtarma kelimeni sonra cüzdandan yedekleyebilirsin; biz ara ara hatırlatacağız. 🔔"
+        if (yeni) "Para gönderirken ve kelimeleri görürken bu şifre sorulacak. 12 kurtarma kelimeni sonra cüzdandan yedekleyebilirsin; biz ara ara hatırlatacağız."
         else "Para gönderirken ve kelimeleri görürken bu şifre sorulacak. Unutursan 12 kelimeyle geri yükleyebilirsin.",
         color = Soluk,
     )
@@ -309,10 +313,10 @@ private fun SifreBelirle(kelimeler: String, yeni: Boolean) {
                 }
             }
         },
-        Modifier.fillMaxWidth().height(52.dp), enabled = !calisiyor && s1.isNotEmpty() && s2.isNotEmpty(), shape = RoundedCornerShape(16.dp),
+        Modifier.fillMaxWidth().height(52.dp), enabled = !calisiyor && s1.isNotEmpty() && s2.isNotEmpty(), shape = CircleShape,
     ) {
-        if (calisiyor) { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp); Spacer(Modifier.width(10.dp)); Text("Cüzdan kilitleniyor…") }
-        else Text(if (yeni) "Cüzdanı oluştur 🎉" else "Cüzdanı içe aktar", fontWeight = FontWeight.Bold)
+        if (calisiyor) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Soluk); Spacer(Modifier.width(10.dp)); Text("Cüzdan kilitleniyor…") }
+        else Text(if (yeni) "Cüzdanı oluştur" else "Cüzdanı içe aktar", fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -326,7 +330,7 @@ fun SifreAlani(deger: String, degis: (String) -> Unit, etiket: String, modifier:
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
         leadingIcon = { Icon(Icons.Rounded.Lock, null) },
         trailingIcon = { IconButton({ goster = !goster }) { Icon(if (goster) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, "Göster") } },
-        shape = RoundedCornerShape(16.dp),
+        shape = CircleShape,
     )
 }
 
@@ -334,7 +338,7 @@ fun SifreAlani(deger: String, degis: (String) -> Unit, etiket: String, modifier:
 fun UstCubuk(baslik: String, sag: @Composable RowScope.() -> Unit = {}, geri: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(geri) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Geri") }
-        Text(baslik, fontSize = 20.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f), maxLines = 1)
+        Text(baslik, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1)
         sag()
     }
 }

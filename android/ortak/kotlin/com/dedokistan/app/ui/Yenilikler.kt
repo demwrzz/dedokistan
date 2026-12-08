@@ -1,6 +1,10 @@
 package com.dedokistan.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -39,29 +43,40 @@ fun YeniliklerDiyalogu(kapat: () -> Unit) {
     val (d, tekrar) = rememberYukleyici { Guncelleme.json("${Guncelleme.DEPO}/degisiklikler.json") }
     Dialog(kapat, DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.fillMaxWidth(.94f).fillMaxHeight(.85f).clip(RoundedCornerShape(24.dp)).background(Arka).padding(16.dp)
+            Modifier.widthIn(max = 520.dp).fillMaxWidth(.94f).fillMaxHeight(.85f).clip(RoundedCornerShape(24.dp)).background(Yuzey)
+                .border(1.dp, Cizgi, RoundedCornerShape(24.dp)).padding(top = 20.dp, start = 20.dp, end = 12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("📝 Yenilikler", fontSize = 24.sp, fontWeight = FontWeight.Black)
-                    Text("Şu an kullandığın: ${Platform.SURUM_ADI}", color = Soluk, fontSize = 12.sp)
+                    Text("Yenilikler", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Text("Kullandığın sürüm: ${Platform.SURUM_ADI}", color = Soluk, fontSize = 13.sp)
                 }
-                TextButton(kapat) { Text("Kapat") }
+                IconButton(kapat) { Icon(Icons.Rounded.Close, "Kapat", tint = Soluk) }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp))
             DurumGoster(d, tekrar, iskelet = { YukleniyorListe(4, 90) }) { j: JSONObject ->
                 val liste = j.optJSONArray("degisiklikler")?.harita { it }.orEmpty()
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Zaman çizelgesi: solda nokta ve dikey çizgi
+                LazyColumn(contentPadding = PaddingValues(end = 8.dp, bottom = 20.dp)) {
                     itemsIndexed(liste) { i, g ->
-                        Column(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                                .background(if (i == 0) Mor.copy(alpha = .25f) else Yuzey.copy(alpha = .9f)).padding(14.dp)
-                        ) {
-                            if (i == 0) Text("EN YENİ", fontSize = 10.sp, fontWeight = FontWeight.Black, color = Sari)
-                            Text(g.str("baslik"), fontWeight = FontWeight.Bold)
-                            Text(g.str("tarih"), color = Soluk, fontSize = 11.sp)
-                            g.optJSONArray("maddeler")?.let { m ->
-                                for (k in 0 until m.length()) Text("• ${m.getString(k)}", fontSize = 13.sp, color = Soluk, modifier = Modifier.padding(top = 3.dp))
+                        Row(Modifier.height(IntrinsicSize.Min).belir(i)) {
+                            Column(Modifier.width(20.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.padding(top = 5.dp).size(9.dp).clip(CircleShape).background(if (i == 0) Pembe else Yuzey3))
+                                if (i < liste.lastIndex) Box(Modifier.padding(top = 4.dp).width(1.dp).weight(1f).background(Cizgi))
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f).padding(bottom = 20.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(g.str("tarih"), color = Soluk2, fontSize = 12.sp, style = Rakam)
+                                    if (i == 0) { Spacer(Modifier.width(8.dp)); Rozet("En yeni", Pembe) }
+                                }
+                                Text(g.str("baslik").dropWhile { !it.isLetterOrDigit() }.trim(), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.padding(top = 2.dp))
+                                g.optJSONArray("maddeler")?.let { m ->
+                                    for (k in 0 until m.length()) Row(Modifier.padding(top = 5.dp)) {
+                                        Text("–", color = Soluk2, fontSize = 14.sp, modifier = Modifier.width(14.dp))
+                                        Text(m.getString(k), fontSize = 14.sp, color = Soluk, lineHeight = 19.sp)
+                                    }
+                                }
                             }
                         }
                     }

@@ -101,7 +101,7 @@ fun BildirimAyari() {
     Kart(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("🔔 Sohbet bildirimleri", fontWeight = FontWeight.Bold)
+                Text("Sohbet bildirimleri", fontWeight = FontWeight.Bold)
                 Text("Uygulama kapalıyken de yeni mesajlardan haberin olsun", color = Soluk, fontSize = 12.sp)
             }
             Switch(acik, { yeni ->
@@ -111,9 +111,9 @@ fun BildirimAyari() {
         }
         if (acik && pilKisitli) {
             Spacer(Modifier.height(10.dp))
-            Text("⚠️ Telefonun pil tasarrufu bildirimleri geciktirebilir.", color = Sari, fontSize = 12.sp)
+            Text("Telefonun pil tasarrufu bildirimleri geciktirebilir.", color = Sari, fontSize = 12.sp)
             FilledTonalButton({ Bildirim.pilKisitiniKaldir(ctx) }, Modifier.fillMaxWidth().padding(top = 6.dp), shape = RoundedCornerShape(14.dp)) {
-                Text("🔋 Pil kısıtlamasını kaldır")
+                Text("Pil kısıtlamasını kaldır")
             }
         }
     }
@@ -132,7 +132,7 @@ fun VideoDiyalogu(baslik: String, url: String, kapat: () -> Unit) {
             Modifier.fillMaxWidth().padding(12.dp).background(Arka, RoundedCornerShape(20.dp)).padding(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("🎬 $baslik", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 2)
+                Text("$baslik", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 2)
                 TextButton(kapat) { Text("Kapat") }
             }
             Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(androidx.compose.ui.graphics.Color.Black, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
@@ -151,7 +151,7 @@ fun VideoDiyalogu(baslik: String, url: String, kapat: () -> Unit) {
                     modifier = Modifier.fillMaxSize(),
                 )
                 if (yukleniyor) CircularProgressIndicator(color = Pembe)
-                if (hata) Text("Video oynatılamadı 😕", color = Soluk)
+                if (hata) Text("Video oynatılamadı", color = Soluk)
             }
         }
     }

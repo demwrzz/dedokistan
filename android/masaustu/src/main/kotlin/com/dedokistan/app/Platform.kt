@@ -10,6 +10,13 @@ object Platform {
     const val SURUM_KODU = YapiBilgisi.SURUM_KODU
     const val INDIRME_ANAHTARI = "exe"
 
+    /** Uygulamanın yazı tipi (Geist). */
+    val yaziTipi = androidx.compose.ui.text.font.FontFamily(
+        listOf("regular" to 400, "medium" to 500, "semibold" to 600, "bold" to 700, "black" to 900).map { (ad, k) ->
+            androidx.compose.ui.text.platform.Font("font/geist_$ad.ttf", androidx.compose.ui.text.font.FontWeight(k))
+        }
+    )
+
     var tray: TrayState? = null
     @Volatile var pencereAktif = true
     @Volatile var sohbetGorunuyor = false

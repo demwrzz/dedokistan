@@ -21,6 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.border
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -35,25 +38,30 @@ import com.dedokistan.app.Kullanici
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
+/** Marka işareti: turuncu kare üzerinde "D". İlk açılışta bir kez yaylanarak belirir. */
 @Composable
-fun Logo(boyut: Int = 96) {
-    val t = rememberInfiniteTransition(label = "logo")
-    val s by t.animateFloat(1f, 1.08f, infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "s")
-    val r by t.animateFloat(-6f, 6f, infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "r")
+fun Logo(boyut: Int = 72, animasyon: Boolean = true) {
+    val s = remember { Animatable(if (animasyon) .6f else 1f) }
+    val a = remember { Animatable(if (animasyon) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        launch { s.animateTo(1f, spring(.55f, Spring.StiffnessLow)) }
+        a.animateTo(1f, tween(300))
+    }
     Box(
-        Modifier.size(boyut.dp).scale(s).rotate(r).clip(RoundedCornerShape((boyut / 3.5).dp)).background(AnaGradyan),
+        Modifier.size(boyut.dp).graphicsLayer { scaleX = s.value; scaleY = s.value; alpha = a.value }
+            .clip(RoundedCornerShape((boyut * .28f).dp)).background(AnaGradyan),
         contentAlignment = Alignment.Center,
-    ) { Text("D", fontSize = (boyut / 2).sp, fontWeight = FontWeight.Black) }
+    ) { Text("D", fontSize = (boyut * .52f).sp, fontWeight = FontWeight.Black, color = androidx.compose.ui.graphics.Color.White, letterSpacing = (-1).sp) }
 }
 
 @Composable
 fun AcilisEkrani() {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Logo(110)
-            Spacer(Modifier.height(24.dp))
-            CircularProgressIndicator(color = Pembe)
-        }
+        Logo(80)
+        LinearProgressIndicator(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp).width(96.dp).height(2.dp).clip(CircleShape),
+            color = Metin, trackColor = Yuzey3,
+        )
     }
 }
 
@@ -93,35 +101,36 @@ fun GirisEkrani(onGiris: (Kullanici) -> Unit) {
     ) {
         Spacer(Modifier.height(24.dp))
         Logo()
-        Spacer(Modifier.height(20.dp))
-        Text("Dedokistan", fontSize = 36.sp, fontWeight = FontWeight.Black)
-        Text("Her şey için her şey. Artık cebinde. 📱", color = Soluk, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(22.dp))
+        Text("Dedokistan", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, modifier = Modifier.belir(1))
+        Text("Sunucunun her şeyi, tek uygulamada.", color = Soluk, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp).belir(2))
+        Spacer(Modifier.height(32.dp))
 
-        Kart(Modifier.fillMaxWidth()) {
-            // Giriş / Kayıt seçici
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Arka.copy(alpha = .6f)).padding(4.dp)) {
-                listOf(false to "Giriş yap", true to "Kayıt ol").forEach { (mod, yazi) ->
-                    val secili = kayitModu == mod
-                    Box(
-                        Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
-                            .then(if (secili) Modifier.background(AnaGradyan) else Modifier)
-                            .clickableSade { kayitModu = mod; hata = null }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(yazi, fontWeight = FontWeight.Bold, color = if (secili) androidx.compose.ui.graphics.Color.White else Soluk) }
+        Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().belir(3)) {
+            // Giriş / Kayıt seçici: altında kayan beyaz hap
+            BoxWithConstraints(Modifier.fillMaxWidth().height(44.dp).clip(CircleShape).background(Yuzey).border(1.dp, Cizgi, CircleShape).padding(4.dp)) {
+                val yarim = maxWidth / 2
+                val x by animateDpAsState(if (kayitModu) yarim else 0.dp, spring(.8f, Spring.StiffnessMediumLow), label = "secici")
+                Box(Modifier.offset(x = x).width(yarim).fillMaxHeight().clip(CircleShape).background(Mor))
+                Row(Modifier.fillMaxSize()) {
+                    listOf(false to "Giriş yap", true to "Kayıt ol").forEach { (mod, yazi) ->
+                        val renk by animateColorAsState(if (kayitModu == mod) Arka else Soluk, tween(200), label = "y")
+                        Box(Modifier.weight(1f).fillMaxHeight().clickableSade { kayitModu = mod; hata = null }, contentAlignment = Alignment.Center) {
+                            Text(yazi, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = renk)
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(16.dp))
             OutlinedTextField(
                 ad, { ad = it.take(20) }, Modifier.fillMaxWidth(), label = { Text("Kullanıcı adı") },
-                leadingIcon = { Icon(Icons.Rounded.Person, null) }, singleLine = true, shape = RoundedCornerShape(14.dp),
+                leadingIcon = { Icon(Icons.Rounded.Person, null) }, singleLine = true, shape = RoundedCornerShape(14.dp), colors = alanRenkleri(),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             )
             Spacer(Modifier.height(10.dp))
             OutlinedTextField(
                 sifre, { sifre = it }, Modifier.fillMaxWidth(), label = { Text("Şifre") },
-                leadingIcon = { Icon(Icons.Rounded.Lock, null) }, singleLine = true, shape = RoundedCornerShape(14.dp),
+                leadingIcon = { Icon(Icons.Rounded.Lock, null) }, singleLine = true, shape = RoundedCornerShape(14.dp), colors = alanRenkleri(),
                 visualTransformation = if (sifreGoster) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
                     IconButton({ sifreGoster = !sifreGoster }) {
@@ -135,21 +144,24 @@ fun GirisEkrani(onGiris: (Kullanici) -> Unit) {
                 OutlinedTextField(
                     sunucu, { sunucu = it.trim() }, Modifier.fillMaxWidth().padding(top = 10.dp),
                     label = { Text("Sunucu adresi") }, placeholder = { Text("xxx.up.railway.app") },
-                    leadingIcon = { Icon(Icons.Rounded.Dns, null) }, singleLine = true, shape = RoundedCornerShape(14.dp),
+                    leadingIcon = { Icon(Icons.Rounded.Dns, null) }, singleLine = true, shape = RoundedCornerShape(14.dp), colors = alanRenkleri(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 )
             }
             AnimatedVisibility(hata != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                Text("⚠️ ${hata ?: ""}", color = Kirmizi, modifier = Modifier.padding(top = 12.dp))
+                Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.ErrorOutline, null, Modifier.size(16.dp), tint = Kirmizi); Spacer(Modifier.width(6.dp))
+                    Text(hata ?: "", color = Kirmizi, fontSize = 14.sp)
+                }
             }
             Spacer(Modifier.height(18.dp))
             Button(
                 onClick = ::gonder, enabled = !bekliyor && ad.length >= 3 && sifre.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().height(52.dp), shape = CircleShape,
             ) {
-                AnimatedContent(bekliyor, label = "btn") { b ->
-                    if (b) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp, color = androidx.compose.ui.graphics.Color.White)
-                    else Text(if (kayitModu) "Hesap oluştur 🚀" else "Giriş yap", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                AnimatedContent(bekliyor to kayitModu, transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) }, label = "btn") { (b, k) ->
+                    if (b) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Arka)
+                    else Text(if (k) "Hesap oluştur" else "Giriş yap", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                 }
             }
         }
@@ -160,25 +172,28 @@ fun GirisEkrani(onGiris: (Kullanici) -> Unit) {
     }
 }
 
-/** Dalga efekti olmayan sade tıklama. */
-fun Modifier.clickableSade(onClick: () -> Unit): Modifier = composed {
-    clickable(remember { MutableInteractionSource() }, null, onClick = onClick)
-}
+/** Metin alanları için ortak renkler: dolgulu koyu zemin, odakta beyaz çerçeve. */
+@Composable
+fun alanRenkleri() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = Yuzey, unfocusedContainerColor = Yuzey, disabledContainerColor = Yuzey,
+    focusedBorderColor = Color(0x66FFFFFF), unfocusedBorderColor = Cizgi,
+    focusedLabelColor = Soluk, unfocusedLabelColor = Soluk, focusedLeadingIconColor = Metin, unfocusedLeadingIconColor = Soluk,
+    unfocusedTrailingIconColor = Soluk, focusedTrailingIconColor = Metin, cursorColor = Pembe,
+    focusedPlaceholderColor = Soluk2, unfocusedPlaceholderColor = Soluk2,
+)
 
 @Composable
 fun AvatarBalon(avatar: String, boyut: Int = 44, online: Boolean? = null) {
     Box {
-        Box(Modifier.size(boyut.dp).clip(CircleShape).background(Yuzey2), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(boyut.dp).clip(CircleShape).background(Yuzey3), contentAlignment = Alignment.Center) {
             if (avatar.startsWith("http")) {
                 coil3.compose.AsyncImage(avatar, null, Modifier.fillMaxSize().clip(CircleShape))
-            } else Text(avatar, fontSize = (boyut / 2).sp)
+            } else Text(avatar, fontSize = (boyut * .48f).sp)
         }
         if (online != null) {
-            val t = rememberInfiniteTransition(label = "nabiz")
-            val a by t.animateFloat(1f, .4f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "a")
             Box(
-                Modifier.align(Alignment.BottomEnd).size((boyut / 3.5).dp).clip(CircleShape).background(Arka).padding(2.dp)
-                    .clip(CircleShape).background(if (online) Yesil.copy(alpha = a) else Soluk.copy(alpha = .5f))
+                Modifier.align(Alignment.BottomEnd).size((boyut / 3.6).dp.coerceAtLeast(10.dp)).clip(CircleShape).background(Arka).padding(2.dp)
+                    .clip(CircleShape).background(if (online) Yesil else Soluk2)
             )
         }
     }
