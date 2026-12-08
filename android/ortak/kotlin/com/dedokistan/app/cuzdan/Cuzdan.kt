@@ -363,7 +363,7 @@ object Cuzdan {
         else -> "0x…"
     }
 
-    suspend fun taslak(v: Varlik, alici: String, miktar: BigInteger?, btcHiz: Long = 0): Taslak {
+    suspend fun taslak(v: Varlik, alici: String, miktar: BigInteger?, btcHiz: Double = 0.0): Taslak {
         val h = hesap ?: throw CuzdanHata("Cüzdan yok.")
         val a = alici.trim()
         if (!adresGecerli(v, a)) throw CuzdanHata(when (v.zincir.tur) {
@@ -393,6 +393,36 @@ object Cuzdan {
         }
     }
 
+    /**
+     * Bekleyen giden işlemi daha yüksek ücretle yeniden hazırlar (RBF).
+     * Aynı alıcıya aynı tutar gider; ek ücret para üstünden (yetmezse yeni girişlerden) çıkar.
+     */
+    suspend fun hizlandirTaslak(v: Varlik, txid: String, oran: Double): Taslak.Utxo {
+        if (v.zincir.tur != Tur.UTXO || !UtxoAgi.icin(v.zincir).segwit) throw CuzdanHata("Bu ağda işlem hızlandırılamıyor.")
+        val ag = UtxoAgi.icin(v.zincir)
+        val kaynak = UtxoKaynak.icin(v.zincir)
+        val ben = adres(v)
+        val eski = kaynak.islem(txid)
+        if (eski.onayli) throw CuzdanHata("Bu işlem zaten onaylandı. 🎉")
+        if (eski.girisAdresleri.any { it != ben }) throw CuzdanHata("Bu işlemi sen göndermediğin için hızlandıramazsın.")
+        val ekler = runCatching { kaynak.utxolar(ben) }.getOrDefault(emptyList())
+        val kendi = Bitcoin.cikisBetigi(ben, ag)!!
+        val plan = withContext(Dispatchers.Default) { Bitcoin.rbfPlanla(eski, oran, kendi, ekler, ag) }
+        val alici = plan.cikislar.firstOrNull { !it.betik.contentEquals(kendi) }?.let { c -> betiktenAdres(c.betik, ag) } ?: ben
+        return Taslak.Utxo(v, alici, plan)
+    }
+
+    /** Hızlandırma ekranı için eski işlemin ücret bilgisi. */
+    suspend fun bekleyenIslem(v: Varlik, txid: String): Bitcoin.HamIslem = UtxoKaynak.icin(v.zincir).islem(txid)
+
+    private fun betiktenAdres(b: ByteArray, ag: UtxoAgi): String = when {
+        ag.hrp != null && b.size >= 4 && (b[0].toInt() == 0 || b[0].toInt() in 0x51..0x60) && b[1].toInt() == b.size - 2 ->
+            Bech32.segwitKodla(ag.hrp, if (b[0].toInt() == 0) 0 else b[0] - 0x50, b.copyOfRange(2, b.size))
+        b.size == 25 && b[0] == 0x76.toByte() -> Base58.kontrolluKodla(byteArrayOf(ag.p2pkh.toByte()) + b.copyOfRange(3, 23))
+        b.size == 23 && b[0] == 0xA9.toByte() -> Base58.kontrolluKodla(byteArrayOf(ag.p2sh.first().toByte()) + b.copyOfRange(2, 22))
+        else -> "?"
+    }
+
     /** Şifreyle imzalar ve ağa yollar. İşlem kimliğini (hash) döner. */
     suspend fun gonder(t: Taslak, sifre: String): String {
         val a = anahtarlar(sifre)
@@ -400,13 +430,26 @@ object Cuzdan {
             is Taslak.Utxo -> {
                 val z = t.varlik.zincir
                 val tx = withContext(Dispatchers.Default) { Bitcoin.islemOlustur(a.utxo(z), t.plan.girisler, t.plan.cikislar, UtxoAgi.icin(z)) }
-                UtxoKaynak.icin(z).yayinla(tx.hex).ifBlank { tx.txid }
+                try { UtxoKaynak.icin(z).yayinla(tx.hex).ifBlank { tx.txid } }
+                catch (e: CuzdanHata) { throw CuzdanHata(yayinHatasi(e.message.orEmpty())) }
             }
             is Taslak.Evm_ -> Evm.yayinla(t.varlik.zincir, withContext(Dispatchers.Default) { Evm.imzala(t.h, a.evm) })
             is Taslak.Sol -> Solana.gonder(t.h, a.sol)
         }
         runCatching { yenile() }
         return hash
+    }
+
+    /** Düğümden gelen ham hata metnini anlaşılır hale getirir. */
+    private fun yayinHatasi(m: String): String {
+        val k = m.lowercase()
+        return when {
+            "min relay fee not met" in k || "mempool min fee not met" in k -> "Ağ bu kadar düşük ücreti şu an kabul etmiyor. Biraz daha yüksek bir ücret seç."
+            "insufficient fee" in k && "replacement" in k -> "Yeni ücret, eski işlemi değiştirmeye yetmiyor. Daha yüksek bir hız seç."
+            "txn-mempool-conflict" in k || "bad-txns-inputs-missingorspent" in k -> "İşlem zaten onaylanmış ya da değiştirilmiş olabilir. Geçmişi yenile."
+            "too many potential replacements" in k -> "Bu işleme bağlı çok fazla bekleyen işlem var; hızlandırılamıyor."
+            else -> m
+        }
     }
 
     /** İşlem geçmişi (null: bu ağda geçmiş okunamıyor → gezginde aç). */

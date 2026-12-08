@@ -266,17 +266,24 @@ object Evm {
 }
 
 /** Geçmişteki bir işlem. miktar < 0 ise gönderilen. */
-data class Islem(val hash: String, val miktar: BigInteger, val karsi: String, val zaman: Long, val basarili: Boolean, val onayli: Boolean)
+data class Islem(
+    val hash: String, val miktar: BigInteger, val karsi: String, val zaman: Long, val basarili: Boolean, val onayli: Boolean,
+    /** Bekleyen, tüm girişleri bize ait giden BTC/LTC işlemi → ücreti artırılabilir (RBF). */
+    val hizlandirilabilir: Boolean = false,
+)
 
 // ============================ UTXO ağları (BTC/LTC/DOGE) ============================ //
 interface UtxoKaynak {
-    data class Ucretler(val yavas: Long, val normal: Long, val hizli: Long)
+    /** Birim/vbyte oranlar; BTC'de ondalıklı olabilir (en düşük 0,1 sat/vB). */
+    data class Ucretler(val enDusuk: Double, val yavas: Double, val normal: Double, val hizli: Double)
     suspend fun bakiye(adres: String): BigInteger
     suspend fun utxolar(adres: String): List<Bitcoin.Utxo>
     /** Birim/vbyte ücret oranları. */
     suspend fun ucretler(): Ucretler
     suspend fun yayinla(txHex: String): String
     suspend fun gecmis(adres: String): List<Islem>
+    /** Hızlandırma (RBF) için işlemin girişleri/çıktıları. */
+    suspend fun islem(txid: String): Bitcoin.HamIslem = throw CuzdanHata("Bu ağda işlem hızlandırılamıyor.")
 
     companion object {
         fun icin(z: Zincir): UtxoKaynak = when (z) {
@@ -288,7 +295,11 @@ interface UtxoKaynak {
 }
 
 /** mempool.space tarzı (Esplora) API: Bitcoin ve Litecoin. */
-open class EsploraAg(private val apiler: List<String>, private val adi: String, private val ucretApi: String, private val yedekUcret: String?) : UtxoKaynak {
+open class EsploraAg(
+    private val apiler: List<String>, private val adi: String, private val ucretApi: String, private val yedekUcret: String?,
+    /** Ağın kabul ettiği en düşük oran (birim/vB). */
+    private val tabanOran: Double = 1.0,
+) : UtxoKaynak {
     private suspend fun <T> dene(f: suspend (String) -> T): T {
         var son: Exception? = null
         for (a in apiler) try { return f(a) } catch (e: Exception) { son = e }
@@ -303,17 +314,44 @@ open class EsploraAg(private val apiler: List<String>, private val adi: String, 
 
     override suspend fun utxolar(adres: String): List<Bitcoin.Utxo> = dene { api ->
         val a = JSONArray(Ag.getir("$api/address/$adres/utxo"))
-        (0 until a.length()).map { a.getJSONObject(it) }.map { Bitcoin.Utxo(it.getString("txid"), it.getInt("vout"), it.getLong("value")) }
+        (0 until a.length()).map { a.getJSONObject(it) }.map {
+            Bitcoin.Utxo(it.getString("txid"), it.getInt("vout"), it.getLong("value"), it.optJSONObject("status")?.optBoolean("confirmed", true) ?: true)
+        }
     }
 
     override suspend fun ucretler(): UtxoKaynak.Ucretler = try {
-        val o = JSONObject(Ag.getir(ucretApi))
-        UtxoKaynak.Ucretler(o.optLong("hourFee", 1).coerceAtLeast(1), o.optLong("halfHourFee", 2).coerceAtLeast(1), o.optLong("fastestFee", 3).coerceAtLeast(1))
+        ucretCoz(Ag.getir(ucretApi))
     } catch (e: Exception) {
         val y = yedekUcret ?: throw e
         val o = JSONObject(Ag.getir(y))
-        fun f(k: String) = kotlin.math.ceil(o.optDouble(k, 2.0)).toLong().coerceAtLeast(1)
-        UtxoKaynak.Ucretler(f("6"), f("3"), f("1"))
+        fun f(k: String) = o.optDouble(k, 2.0).coerceAtLeast(tabanOran)
+        UtxoKaynak.Ucretler(tabanOran, f("6"), f("3"), f("1"))
+    }
+
+    /** mempool.space /fees/precise ya da /fees/recommended yanıtı. */
+    fun ucretCoz(json: String): UtxoKaynak.Ucretler {
+        val o = JSONObject(json)
+        fun f(k: String, v: Double) = (kotlin.math.round(o.optDouble(k, v) * 1000) / 1000).coerceAtLeast(tabanOran)
+        val hizli = f("fastestFee", 3.0)
+        val normal = f("halfHourFee", 2.0).coerceAtMost(hizli)
+        val yavas = f("hourFee", 1.0).coerceAtMost(normal)
+        val enDusuk = f("minimumFee", tabanOran).coerceAtMost(yavas)
+        return UtxoKaynak.Ucretler(enDusuk, yavas, normal, hizli)
+    }
+
+    override suspend fun islem(txid: String): Bitcoin.HamIslem = dene { api ->
+        val t = JSONObject(Ag.getir("$api/tx/$txid"))
+        val vin = t.getJSONArray("vin"); val vout = t.getJSONArray("vout")
+        val girisler = (0 until vin.length()).map { vin.getJSONObject(it) }
+        val p = girisler.map { it.optJSONObject("prevout") ?: throw CuzdanHata("İşlemin girişleri okunamadı.") }
+        Bitcoin.HamIslem(
+            t.getString("txid"),
+            girisler.mapIndexed { i, g -> Bitcoin.Utxo(g.getString("txid"), g.getInt("vout"), p[i].getLong("value"), false) },
+            p.map { it.optString("scriptpubkey_address") },
+            (0 until vout.length()).map { vout.getJSONObject(it) }.map { Bitcoin.Cikis(hex(it.getString("scriptpubkey")), it.getLong("value")) },
+            t.getLong("fee"), (t.getInt("weight") + 3) / 4,
+            t.optJSONObject("status")?.optBoolean("confirmed") ?: false,
+        )
     }
 
     override suspend fun yayinla(txHex: String): String = dene { api -> Ag.gonder("$api/tx", txHex, json = false).trim() }
@@ -321,11 +359,12 @@ open class EsploraAg(private val apiler: List<String>, private val adi: String, 
     override suspend fun gecmis(adres: String): List<Islem> = dene { api ->
         val a = JSONArray(Ag.getir("$api/address/$adres/txs"))
         (0 until a.length()).map { a.getJSONObject(it) }.map { t ->
-            var gelen = 0L; var giden = 0L; var karsi = ""
+            var gelen = 0L; var giden = 0L; var karsi = ""; var hepsiBizim = true
             val vin = t.getJSONArray("vin"); val vout = t.getJSONArray("vout")
-            for (i in 0 until vin.length()) vin.getJSONObject(i).optJSONObject("prevout")?.let {
+            for (i in 0 until vin.length()) vin.getJSONObject(i).optJSONObject("prevout").let {
+                if (it == null) { hepsiBizim = false; return@let }
                 if (it.optString("scriptpubkey_address") == adres) giden += it.optLong("value")
-                else if (karsi.isEmpty()) karsi = it.optString("scriptpubkey_address")
+                else { hepsiBizim = false; if (karsi.isEmpty()) karsi = it.optString("scriptpubkey_address") }
             }
             var disari = ""
             for (i in 0 until vout.length()) vout.getJSONObject(i).let {
@@ -334,14 +373,16 @@ open class EsploraAg(private val apiler: List<String>, private val adi: String, 
             }
             val net = gelen - giden
             val st = t.getJSONObject("status")
+            val onayli = st.optBoolean("confirmed")
             Islem(t.getString("txid"), BigInteger.valueOf(net), if (net < 0) disari else karsi,
-                st.optLong("block_time", System.currentTimeMillis() / 1000), true, st.optBoolean("confirmed"))
+                st.optLong("block_time", System.currentTimeMillis() / 1000), true, onayli,
+                hizlandirilabilir = !onayli && net < 0 && hepsiBizim && vin.length() > 0)
         }
     }
 }
 
 object BtcAg : EsploraAg(listOf("https://mempool.space/api", "https://blockstream.info/api"), "Bitcoin",
-    "https://mempool.space/api/v1/fees/recommended", "https://blockstream.info/api/fee-estimates")
+    "https://mempool.space/api/v1/fees/precise", "https://blockstream.info/api/fee-estimates", Bitcoin.EN_DUSUK_ORAN)
 
 object LtcAg : EsploraAg(listOf("https://litecoinspace.org/api"), "Litecoin",
     "https://litecoinspace.org/api/v1/fees/recommended", null)
@@ -373,8 +414,8 @@ object DogeAg : UtxoKaynak {
     /** BlockCypher tahminleri çok yüksek olabiliyor; 0,01–0,05 DOGE/kB aralığında tutulur. */
     override suspend fun ucretler(): UtxoKaynak.Ucretler {
         val kb = runCatching { JSONObject(Ag.getir(API)).getLong("low_fee_per_kb") }.getOrDefault(1_000_000L).coerceIn(1_000_000L, 5_000_000L)
-        val b = (kb + 999) / 1000
-        return UtxoKaynak.Ucretler(b, b, b * 2)
+        val b = ((kb + 999) / 1000).toDouble()
+        return UtxoKaynak.Ucretler(b, b, b, b * 2)
     }
 
     override suspend fun yayinla(txHex: String): String {

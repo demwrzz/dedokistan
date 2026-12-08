@@ -76,7 +76,8 @@ object Bitcoin {
     fun gecerliAdres(adres: String, ag: UtxoAgi = UtxoAgi.BTC) = cikisBetigi(adres, ag) != null
 
     // ------------------------------- işlem ------------------------------- //
-    data class Utxo(val txid: String, val vout: Int, val deger: Long)
+    /** onayli: blokta mı (RBF'de yeni eklenen girişler onaylı olmak zorunda). */
+    data class Utxo(val txid: String, val vout: Int, val deger: Long, val onayli: Boolean = true)
     data class Cikis(val betik: ByteArray, val deger: Long)
 
     /** İşlemin sanal boyutu (vbyte) — ücret hesabı için. P2WPKH ya da (segwit değilse) P2PKH girişler. */
@@ -196,39 +197,129 @@ object Bitcoin {
         return Imzali(hex(tam), txid, vboyut)
     }
 
-    class Plan(val girisler: List<Utxo>, val cikislar: List<Cikis>, val ucret: Long, val gonderilen: Long)
+    /** eskiUcret / alicidanDusuldu yalnızca RBF (hızlandırma) planlarında dolu. */
+    class Plan(
+        val girisler: List<Utxo>, val cikislar: List<Cikis>, val ucret: Long, val gonderilen: Long,
+        val vboyut: Int = 0, val eskiUcret: Long = 0, val alicidanDusuldu: Boolean = false,
+    ) {
+        val oran: Double get() = if (vboyut > 0) ucret.toDouble() / vboyut else 0.0
+    }
+
+    /** Ondalıklı oran (sat/vB) × boyut → yukarı yuvarlanmış ücret. */
+    fun ucret(satPerVb: Double, vboyut: Int): Long = kotlin.math.ceil(satPerVb * vboyut - 1e-9).toLong()
+
+    /** Bitcoin Core 29+'ın kabul ettiği en düşük aktarım ücreti. */
+    const val EN_DUSUK_ORAN = 0.1
 
     /**
      * Para seçimi: büyükten küçüğe UTXO ekler. tutar == null ise hepsini (MAX) gönderir.
-     * Para üstü aynı adrese geri döner.
+     * Para üstü aynı adrese geri döner. satPerVb ondalıklı olabilir (ör. 0,1 sat/vB).
      */
-    fun planla(utxolar: List<Utxo>, hedef: ByteArray, tutar: Long?, satPerVb: Long, kendiBetik: ByteArray, ag: UtxoAgi = UtxoAgi.BTC): Plan {
+    fun planla(utxolar: List<Utxo>, hedef: ByteArray, tutar: Long?, satPerVb: Double, kendiBetik: ByteArray, ag: UtxoAgi = UtxoAgi.BTC): Plan {
         val sirali = utxolar.sortedByDescending { it.deger }
         val toz = ag.toz
+        if (satPerVb <= 0) throw CuzdanHata("Ücret oranı 0'dan büyük olmalı.")
         if (sirali.isEmpty()) throw CuzdanHata("Bu adreste harcanabilir ${ag.sembol} yok.")
         if (sirali.size > 400) throw CuzdanHata("Adreste çok fazla küçük giriş var; tek işlemde gönderilemiyor.")
         if (tutar == null) {
             val toplam = sirali.sumOf { it.deger }
-            val ucret = satPerVb * tahminiBoyut(sirali.size, listOf(hedef), ag.segwit)
+            val boyut = tahminiBoyut(sirali.size, listOf(hedef), ag.segwit)
+            val ucret = ucret(satPerVb, boyut)
             val gonder = toplam - ucret
             if (gonder < toz) throw CuzdanHata("Bakiye, ağ ücretini karşılamıyor.")
-            return Plan(sirali, listOf(Cikis(hedef, gonder)), ucret, gonder)
+            return Plan(sirali, listOf(Cikis(hedef, gonder)), ucret, gonder, boyut)
         }
         if (tutar < toz) throw CuzdanHata("En az ${java.math.BigDecimal.valueOf(toz).movePointLeft(8).stripTrailingZeros().toPlainString()} ${ag.sembol} gönderebilirsin.")
         val secilen = mutableListOf<Utxo>()
         var toplam = 0L
         for (u in sirali) {
             secilen += u; toplam += u.deger
-            val ucretUstlu = satPerVb * tahminiBoyut(secilen.size, listOf(hedef, kendiBetik), ag.segwit)
+            val boyutUstlu = tahminiBoyut(secilen.size, listOf(hedef, kendiBetik), ag.segwit)
+            val ucretUstlu = ucret(satPerVb, boyutUstlu)
             val ustu = toplam - tutar - ucretUstlu
-            if (ustu >= toz) return Plan(secilen.toList(), listOf(Cikis(hedef, tutar), Cikis(kendiBetik, ustu)), ucretUstlu, tutar)
-            val ucretUstsuz = satPerVb * tahminiBoyut(secilen.size, listOf(hedef), ag.segwit)
-            if (toplam - tutar - ucretUstsuz >= 0) {
+            if (ustu >= toz) return Plan(secilen.toList(), listOf(Cikis(hedef, tutar), Cikis(kendiBetik, ustu)), ucretUstlu, tutar, boyutUstlu)
+            val boyutUstsuz = tahminiBoyut(secilen.size, listOf(hedef), ag.segwit)
+            if (toplam - tutar - ucret(satPerVb, boyutUstsuz) >= 0) {
                 // Para üstü toz kadar küçükse ücrete eklenir
-                return Plan(secilen.toList(), listOf(Cikis(hedef, tutar)), toplam - tutar, tutar)
+                return Plan(secilen.toList(), listOf(Cikis(hedef, tutar)), toplam - tutar, tutar, boyutUstsuz)
             }
         }
         throw CuzdanHata("Yetersiz bakiye (ağ ücreti dahil).")
+    }
+
+    // ------------------------------- RBF ------------------------------- //
+    /** Ağdan okunan, henüz onaylanmamış kendi işlemimiz. */
+    class HamIslem(
+        val txid: String, val girisler: List<Utxo>, val girisAdresleri: List<String>, val cikislar: List<Cikis>,
+        val ucret: Long, val vboyut: Int, val onayli: Boolean,
+    ) {
+        val oran: Double get() = if (vboyut > 0) ucret.toDouble() / vboyut else 0.0
+    }
+
+    /** BIP125: yeni işlem, eskisinin ücretine ek olarak (artış × kendi boyutu) kadar fazla ödemeli. */
+    const val RBF_ARTIS = 1.0
+
+    /** Hızlandırma için önerilecek en düşük oran: eski oran + artış (bir alt basamağa yuvarlanmış). */
+    fun rbfEnDusukOran(eski: HamIslem): Double = kotlin.math.ceil((eski.oran + RBF_ARTIS) * 10) / 10
+
+    /**
+     * Replace-by-fee: aynı girişleri harcayıp aynı alıcılara aynı tutarları gönderen,
+     * ama daha yüksek ücretli yeni işlem planı. Ek ücret önce para üstünden düşülür;
+     * yetmezse onaylı yeni girişler eklenir. Para üstü yoksa (MAX gönderim) ve ekleyecek giriş
+     * kalmadıysa ücret alıcıya giden tutardan düşülür.
+     */
+    fun rbfPlanla(eski: HamIslem, yeniOran: Double, kendiBetik: ByteArray, ekUtxolar: List<Utxo>, ag: UtxoAgi = UtxoAgi.BTC): Plan {
+        if (!ag.segwit) throw CuzdanHata("${ag.ad} işlemleri hızlandırılamıyor.")
+        if (eski.onayli) throw CuzdanHata("Bu işlem zaten onaylandı.")
+        if (eski.girisler.isEmpty()) throw CuzdanHata("İşlem okunamadı.")
+        val toz = ag.toz
+        val hedefler = eski.cikislar.filterNot { it.betik.contentEquals(kendiBetik) }
+        val kendiCikis = eski.cikislar.filter { it.betik.contentEquals(kendiBetik) }.sumOf { it.deger }
+        val eskiGirisler = eski.girisler.map { it.txid to it.vout }.toSet()
+        // Yeni girişler: onaylı, eski işlemde olmayan ve eski işlemin kendi çıktısı olmayanlar
+        val ekler = ekUtxolar.filter { it.onayli && (it.txid to it.vout) !in eskiGirisler && it.txid != eski.txid }
+            .sortedByDescending { it.deger }
+        val hedefToplam = hedefler.sumOf { it.deger }
+
+        fun gereken(boyut: Int): Long {
+            val mutlak = eski.ucret + ucret(RBF_ARTIS, boyut)
+            val oransal = ucret(yeniOran, boyut)
+            return maxOf(mutlak, oransal, (kotlin.math.floor(eski.oran * boyut).toLong() + 1))
+        }
+
+        if (hedefler.isEmpty()) {
+            // Kendine gönderim / birleştirme: tek çıktı, hepsi bize döner
+            val boyut = tahminiBoyut(eski.girisler.size, listOf(kendiBetik), true)
+            val u = gereken(boyut)
+            val kalan = eski.girisler.sumOf { it.deger } - u
+            if (kalan < toz) throw CuzdanHata("Bakiye, yeni ağ ücretini karşılamıyor.")
+            return Plan(eski.girisler, listOf(Cikis(kendiBetik, kalan)), u, kalan, boyut, eski.ucret)
+        }
+
+        val girisler = eski.girisler.toMutableList()
+        var i = 0
+        while (true) {
+            val toplam = girisler.sumOf { it.deger }
+            val boyutUstlu = tahminiBoyut(girisler.size, hedefler.map { it.betik } + listOf(kendiBetik), true)
+            val uUstlu = gereken(boyutUstlu)
+            val ustu = toplam - hedefToplam - uUstlu
+            if (ustu >= toz) return Plan(girisler.toList(), hedefler + Cikis(kendiBetik, ustu), uUstlu, hedefToplam, boyutUstlu, eski.ucret)
+            val boyutUstsuz = tahminiBoyut(girisler.size, hedefler.map { it.betik }, true)
+            if (toplam - hedefToplam - gereken(boyutUstsuz) >= 0)
+                return Plan(girisler.toList(), hedefler, toplam - hedefToplam, hedefToplam, boyutUstsuz, eski.ucret)
+            if (i >= ekler.size) break
+            girisler += ekler[i++]
+        }
+
+        // Ekleyecek giriş kalmadı: tek alıcılı ve para üstüsüz (MAX) gönderimse ücreti alıcıdan düş
+        if (hedefler.size == 1 && kendiCikis == 0L) {
+            val g = eski.girisler
+            val boyut = tahminiBoyut(g.size, listOf(hedefler[0].betik), true)
+            val u = gereken(boyut)
+            val kalan = g.sumOf { it.deger } - u
+            if (kalan >= toz) return Plan(g, listOf(Cikis(hedefler[0].betik, kalan)), u, kalan, boyut, eski.ucret, alicidanDusuldu = true)
+        }
+        throw CuzdanHata("Hızlandırmak için yeterli bakiye yok (ek ücreti karşılayacak ${ag.sembol} gerekiyor).")
     }
 }
 

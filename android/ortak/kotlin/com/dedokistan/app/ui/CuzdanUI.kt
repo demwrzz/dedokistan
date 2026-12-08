@@ -61,6 +61,7 @@ private sealed interface CEkran {
     data class Detay(val v: Varlik) : CEkran
     data class Al(val v: Varlik) : CEkran
     data class Gonder(val v: Varlik) : CEkran
+    data class Hizlandir(val v: Varlik, val txid: String) : CEkran
     data class Sec(val gonder: Boolean) : CEkran
     data object Ayarlar : CEkran
     data object TokenEkle : CEkran
@@ -119,6 +120,7 @@ fun CuzdanEkrani(kapat: () -> Unit) {
                     is CEkran.Detay -> Detay(e.v, git, geri)
                     is CEkran.Al -> Al(e.v, geri)
                     is CEkran.Gonder -> Gonder(e.v, geri)
+                    is CEkran.Hizlandir -> Hizlandir(e.v, e.txid, geri)
                     is CEkran.Sec -> VarlikSec(e.gonder, geri) { v -> yigin.removeAt(yigin.lastIndex); git(if (e.gonder) CEkran.Gonder(v) else CEkran.Al(v)) }
                     CEkran.Ayarlar -> Ayarlar(git, geri)
                     CEkran.TokenEkle -> TokenEkle(geri)
@@ -327,7 +329,11 @@ private fun Detay(v: Varlik, git: (CEkran) -> Unit, geri: () -> Unit) {
                     when {
                         l == null -> Text("Bu ağın geçmişi uygulamada gösterilemiyor. \"Gezginde aç\" ile bakabilirsin.", color = Soluk, fontSize = 13.sp)
                         l.isEmpty() -> Text("Henüz işlem yok. \"Al\" ile adresini paylaş ve ilk kriptonu al!", color = Soluk, fontSize = 13.sp)
-                        else -> l.take(30).forEach { IslemSatiri(v, it) { uri.openUri(v.zincir.islemLinki(it.hash)) } }
+                        else -> l.take(30).forEach { i ->
+                            IslemSatiri(v, i, hizlandir = if (i.hizlandirilabilir) ({ git(CEkran.Hizlandir(v, i.hash)) }) else null) {
+                                uri.openUri(v.zincir.islemLinki(i.hash))
+                            }
+                        }
                     }
                 }
             }
@@ -347,26 +353,92 @@ private fun Bilgi(a: String, b: String) {
 }
 
 @Composable
-private fun IslemSatiri(v: Varlik, i: Islem, tikla: () -> Unit) {
+private fun IslemSatiri(v: Varlik, i: Islem, hizlandir: (() -> Unit)? = null, tikla: () -> Unit) {
     val giden = i.miktar.signum() < 0
-    Row(
-        Modifier.fillMaxWidth().basilabilir(.98f, titresim = false, onClick = tikla).clip(RoundedCornerShape(16.dp)).background(Yuzey).border(1.dp, Cizgi, RoundedCornerShape(16.dp)).padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Column(
+        Modifier.fillMaxWidth().basilabilir(.98f, titresim = false, onClick = tikla).clip(RoundedCornerShape(16.dp)).background(Yuzey)
+            .border(1.dp, if (hizlandir != null) Sari.copy(alpha = .35f) else Cizgi, RoundedCornerShape(16.dp)).padding(12.dp),
     ) {
-        Box(Modifier.size(38.dp).clip(CircleShape).background(Yuzey3), contentAlignment = Alignment.Center) {
-            Icon(if (giden) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward, null, Modifier.size(18.dp), tint = if (giden) Soluk else Yesil)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(38.dp).clip(CircleShape).background(Yuzey3), contentAlignment = Alignment.Center) {
+                Icon(if (giden) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward, null, Modifier.size(18.dp), tint = if (giden) Soluk else Yesil)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text((if (giden) "Gönderildi" else "Alındı") + if (!i.onayli) " · ⏳ bekliyor" else if (!i.basarili) " · ❌ başarısız" else "", fontWeight = FontWeight.SemiBold)
+                Text((if (i.karsi.isBlank()) "" else (if (giden) "Kime: " else "Kimden: ") + kisaAdres(i.karsi) + " · ") + tarih(i.zaman), color = Soluk, fontSize = 12.sp, maxLines = 1)
+            }
+            Text(
+                if (Cuzdan.gizli) "••••" else (if (giden) "-" else "+") + miktarYazi(i.miktar.abs().birim(v.ondalik), 6),
+                color = if (giden) Kirmizi else Yesil, fontWeight = FontWeight.SemiBold,
+            )
         }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text((if (giden) "Gönderildi" else "Alındı") + if (!i.onayli) " · ⏳ bekliyor" else if (!i.basarili) " · ❌ başarısız" else "", fontWeight = FontWeight.SemiBold)
-            Text((if (i.karsi.isBlank()) "" else (if (giden) "Kime: " else "Kimden: ") + kisaAdres(i.karsi) + " · ") + tarih(i.zaman), color = Soluk, fontSize = 12.sp, maxLines = 1)
+        if (hizlandir != null) {
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Takıldı mı? Ücreti artırıp öne geçir.", color = Soluk, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Row(
+                    Modifier.basilabilir(.94f, onClick = hizlandir).clip(CircleShape).background(Sari.copy(alpha = .14f))
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Bolt, null, Modifier.size(16.dp), tint = Sari)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Hızlandır", color = Sari, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
-        Text(
-            if (Cuzdan.gizli) "••••" else (if (giden) "-" else "+") + miktarYazi(i.miktar.abs().birim(v.ondalik), 6),
-            color = if (giden) Kirmizi else Yesil, fontWeight = FontWeight.SemiBold,
+    }
+}
+
+// ------------------------------ ücret seçici ------------------------------ //
+/** 0,165 → "0,165" • 3.0 → "3" */
+internal fun oranYazi(d: Double): String =
+    BigDecimal.valueOf(d).setScale(3, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString().replace('.', ',')
+
+private fun oranBirimi(v: Varlik) = if (v.zincir == Zincir.LTC) "lit/vB" else "sat/vB"
+
+/** Hız seçenekleri + "Özel" oran girişi. Seçilen oranı (ya da geçersizse null) döner. */
+@Composable
+private fun HizSecici(
+    v: Varlik, secenekler: List<Pair<String, Double?>>, secili: Int, sec: (Int) -> Unit,
+    ozel: String, ozelDegis: (String) -> Unit, taban: Double,
+) {
+    val birim = oranBirimi(v)
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Yuzey).border(1.dp, Cizgi, RoundedCornerShape(16.dp)).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        (secenekler.map { it.first to it.second?.let(::oranYazi) } + ("Özel" to "✎")).forEachIndexed { i, (ad, deger) ->
+            val aktif = secili == i
+            val arka by animateColorAsState(if (aktif) Yuzey3 else Color.Transparent, tween(220, easing = Vurgulu), label = "hiz")
+            Column(
+                Modifier.weight(1f).basilabilir(.95f) { sec(i) }.clip(RoundedCornerShape(12.dp)).background(arka).padding(vertical = 9.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(ad, fontSize = 12.sp, fontWeight = if (aktif) FontWeight.SemiBold else FontWeight.Medium, color = if (aktif) Metin else Soluk, maxLines = 1)
+                Text(deger ?: "…", fontSize = 13.sp, style = Rakam, fontWeight = FontWeight.SemiBold, color = if (aktif) Metin else Soluk2, maxLines = 1)
+            }
+        }
+    }
+    Text(birim + " · ne kadar yüksekse o kadar hızlı onaylanır", color = Soluk2, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp, start = 4.dp))
+    AnimatedVisibility(secili == secenekler.size, enter = expandVertically(tween(260, easing = Vurgulu)) + fadeIn(), exit = shrinkVertically(tween(200)) + fadeOut()) {
+        val d = ozel.replace(',', '.').toDoubleOrNull()
+        OutlinedTextField(
+            ozel, { t -> ozelDegis(t.filter { it.isDigit() || it == ',' || it == '.' }.take(8)) }, Modifier.fillMaxWidth().padding(top = 8.dp),
+            label = { Text("Özel oran ($birim)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            isError = ozel.isNotBlank() && (d == null || d < taban),
+            supportingText = { if (ozel.isNotBlank() && (d == null || d < taban)) Text("En az ${oranYazi(taban)} $birim") },
+            singleLine = true, shape = RoundedCornerShape(16.dp),
         )
     }
 }
+
+/** Seçici durumundan oran: hazır seçenek ya da geçerli özel değer. */
+private fun seciliOran(secenekler: List<Pair<String, Double?>>, secili: Int, ozel: String, taban: Double): Double? =
+    if (secili < secenekler.size) secenekler[secili].second
+    else ozel.replace(',', '.').toDoubleOrNull()?.takeIf { it >= taban }
 
 private fun tarih(s: Long) = if (s <= 0) "" else SimpleDateFormat("d MMM HH:mm", Locale("tr")).format(Date(s * 1000))
 
@@ -445,7 +517,8 @@ private fun Gonder(v: Varlik, geri: () -> Unit) {
     var alici by remember { mutableStateOf("") }
     var tutar by remember { mutableStateOf("") }
     var max by remember { mutableStateOf(false) }
-    var hiz by remember { mutableIntStateOf(1) }
+    var hiz by remember { mutableIntStateOf(2) }
+    var ozelOran by remember { mutableStateOf("") }
     var ucretler by remember { mutableStateOf<UtxoKaynak.Ucretler?>(null) }
     var taslak by remember { mutableStateOf<Cuzdan.Taslak?>(null) }
     var sifre by remember { mutableStateOf("") }
@@ -495,6 +568,7 @@ private fun Gonder(v: Varlik, geri: () -> Unit) {
                 Text(t.alici, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
                 Spacer(Modifier.height(6.dp))
                 Bilgi("Ağ ücreti", "≈ " + miktarYazi(ucret, 8) + " " + ucretVarlik.sembol)
+                (t as? Cuzdan.Taslak.Utxo)?.plan?.takeIf { it.vboyut > 0 && v.zincir != Zincir.DOGE }?.let { Bilgi("Ücret oranı", oranYazi(it.oran) + " " + oranBirimi(v)) }
                 if (ucretFiat > 0) Bilgi("", "≈ " + (if (Cuzdan.tl) para(ucretFiat, "₺") else para(ucretFiat)))
                 t.not?.let { Text("ℹ️ $it", color = Soluk, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
             }
@@ -559,12 +633,24 @@ private fun Gonder(v: Varlik, geri: () -> Unit) {
             },
             singleLine = true, shape = RoundedCornerShape(16.dp),
         )
+        val u = ucretler
+        val secenekler = listOf("En düşük" to u?.enDusuk, "Yavaş" to u?.yavas, "Normal" to u?.normal, "Hızlı" to u?.hizli)
+        val taban = if (v.zincir == Zincir.BTC) Bitcoin.EN_DUSUK_ORAN else 1.0
         if (v.zincir.tur == Tur.UTXO && v.zincir != Zincir.DOGE) {
-            Text("İşlem hızı", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val u = ucretler
-                listOf("Yavaş" to u?.yavas, "Normal" to u?.normal, "Hızlı" to u?.hizli).forEachIndexed { i, (a, s) ->
-                    FilterChip(hiz == i, { hiz = i }, { Text(a + (s?.let { "\n$it ${if (v.zincir == Zincir.LTC) "lit" else "sat"}/vB" } ?: ""), fontSize = 12.sp) }, Modifier.weight(1f))
+            Text("İşlem hızı", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
+            HizSecici(v, secenekler, hiz, { hiz = it; hata = null }, ozelOran, { ozelOran = it }, taban)
+            val oranSimdi = seciliOran(secenekler, hiz, ozelOran, taban)
+            AnimatedVisibility(hiz == 0 || (oranSimdi != null && u != null && oranSimdi < u.yavas)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp)).background(Sari.copy(alpha = .10f)).padding(12.dp),
+                ) {
+                    Icon(Icons.Rounded.Schedule, null, Modifier.size(18.dp), tint = Sari)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "En düşük ücretle onay saatler, yoğun günlerde günler sürebilir. Takılırsa geçmişten " +
+                            "\"Hızlandır\" ile ücreti sonradan artırabilirsin (RBF).",
+                        fontSize = 12.sp, color = Metin,
+                    )
                 }
             }
         } else if (!v.yerel) {
@@ -578,7 +664,9 @@ private fun Gonder(v: Varlik, geri: () -> Unit) {
                 kapsam.launch {
                     calisiyor = true; hata = null
                     try {
-                        val oran = ucretler?.let { listOf(it.yavas, it.normal, it.hizli)[hiz] } ?: 0L
+                        val oran = if (v.zincir.tur == Tur.UTXO && v.zincir != Zincir.DOGE)
+                            seciliOran(secenekler, hiz, ozelOran, taban) ?: throw CuzdanHata(if (hiz == 4) "Geçerli bir ücret oranı gir." else "Ücretler yüklenemedi.")
+                        else 0.0
                         taslak = Cuzdan.taslak(v, alici, miktar, oran)
                     } catch (e: Exception) { hata = e.message ?: "Hazırlanamadı." }
                     calisiyor = false
@@ -590,6 +678,144 @@ private fun Gonder(v: Varlik, geri: () -> Unit) {
         ) {
             if (calisiyor) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Soluk); Spacer(Modifier.width(10.dp)); Text("Ücret hesaplanıyor…") }
             else Text("Devam", fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+// ------------------------------ hızlandır (RBF) ------------------------------ //
+@Composable
+private fun Hizlandir(v: Varlik, txid: String, geri: () -> Unit) {
+    val uri = LocalUriHandler.current
+    val kapsam = rememberCoroutineScope()
+    val (d, tekrar) = rememberYukleyici(txid) {
+        Cuzdan.bekleyenIslem(v, txid) to runCatching { UtxoKaynak.icin(v.zincir).ucretler() }.getOrNull()
+    }
+    var hiz by remember { mutableIntStateOf(1) }
+    var ozel by remember { mutableStateOf("") }
+    var taslak by remember { mutableStateOf<Cuzdan.Taslak.Utxo?>(null) }
+    var sifre by remember { mutableStateOf("") }
+    var calisiyor by remember { mutableStateOf(false) }
+    var hata by remember { mutableStateOf<String?>(null) }
+    var sonuc by remember { mutableStateOf<String?>(null) }
+    val ucretVarlik = VARSAYILAN_VARLIKLAR.first { it.zincir == v.zincir && it.yerel }
+    val birim = oranBirimi(v)
+    fun btc(x: Long) = miktarYazi(BigInteger.valueOf(x).birim(8), 8) + " " + ucretVarlik.sembol
+    fun fiatYaz(x: Long) = ((Cuzdan.fiyat(ucretVarlik) ?: 0.0) * BigInteger.valueOf(x).birim(8).toDouble()).takeIf { it > 0 }
+        ?.let { if (Cuzdan.tl) para(it, "₺") else para(it) }
+
+    UstCubuk(if (sonuc != null) "Hızlandırıldı" else if (taslak != null) "Onayla" else "İşlemi hızlandır", geri = {
+        if (taslak != null && sonuc == null && !calisiyor) { taslak = null; sifre = ""; hata = null } else geri()
+    })
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        sonuc?.let { hash ->
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(72.dp).clip(CircleShape).background(Sari.copy(alpha = .14f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Bolt, null, Modifier.size(38.dp), tint = Sari)
+                }
+                Spacer(Modifier.height(14.dp))
+                Text("Yeni ücretle gönderildi", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Eski işlem ağda bu işlemle değiştirildi. İşlem kimliği değişti; geçmişte yeni kimlikle görünecek.",
+                    color = Soluk, textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp),
+                )
+                SelectionContainer { Text(hash, fontFamily = FontFamily.Monospace, fontSize = 12.sp, textAlign = TextAlign.Center, color = Soluk) }
+                Spacer(Modifier.height(18.dp))
+                Button({ uri.openUri(v.zincir.islemLinki(hash)) }, Modifier.fillMaxWidth().height(52.dp), shape = CircleShape) {
+                    Text("İşlemi gezginde gör"); Spacer(Modifier.width(6.dp)); Icon(Icons.AutoMirrored.Rounded.OpenInNew, null)
+                }
+                TextButton(geri, Modifier.padding(top = 8.dp)) { Text("Tamam") }
+            }
+            return@Column
+        }
+
+        DurumGoster(d, tekrar, iskelet = { YukleniyorListe(3, 70) }) { (eski, u) ->
+            Column {
+                taslak?.let { t ->
+                    val p = t.plan
+                    Kart(Modifier.fillMaxWidth()) {
+                        Bilgi("Alıcı", kisaAdres(t.alici))
+                        Bilgi("Alıcıya giden", miktarYazi(t.gonderilen.birim(8), 8) + " " + v.sembol)
+                        HorizontalDivider(color = Cizgi, modifier = Modifier.padding(vertical = 6.dp))
+                        Bilgi("Eski ücret", btc(p.eskiUcret) + " · " + oranYazi(eski.oran) + " " + birim)
+                        Bilgi("Yeni ücret", btc(p.ucret) + " · " + oranYazi(p.oran) + " " + birim)
+                        Bilgi("Ek maliyet", "+" + btc(p.ucret - p.eskiUcret))
+                        fiatYaz(p.ucret - p.eskiUcret)?.let { Bilgi("", "≈ $it") }
+                    }
+                    if (p.alicidanDusuldu) Text(
+                        "Cüzdanda ek ücreti karşılayacak bakiye yok; ek ücret alıcıya giden tutardan düşülecek.",
+                        color = Sari, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp),
+                    )
+                    Text(
+                        "Aynı ödeme daha yüksek ücretle yeniden imzalanır ve eskisinin yerine geçer. Alıcı yine aynı adres.",
+                        color = Soluk, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp),
+                    )
+                    SifreAlani(sifre, { sifre = it; hata = null }, "Cüzdan şifren")
+                    hata?.let { Text(it, color = Kirmizi, modifier = Modifier.padding(top = 10.dp)) }
+                    Spacer(Modifier.height(18.dp))
+                    Button(
+                        {
+                            kapsam.launch {
+                                calisiyor = true; hata = null
+                                try { sonuc = Cuzdan.gonder(t, sifre); sifre = "" } catch (e: Exception) { hata = e.message ?: "Gönderilemedi." }
+                                calisiyor = false
+                            }
+                        },
+                        Modifier.fillMaxWidth().height(54.dp), enabled = sifre.isNotEmpty() && !calisiyor, shape = CircleShape,
+                    ) {
+                        if (calisiyor) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Soluk); Spacer(Modifier.width(10.dp)); Text("İmzalanıyor…") }
+                        else { Icon(Icons.Rounded.Bolt, null); Spacer(Modifier.width(8.dp)); Text("Onayla ve hızlandır", fontWeight = FontWeight.SemiBold) }
+                    }
+                    return@Column
+                }
+
+                if (eski.onayli) {
+                    BosDurum(Icons.Rounded.CheckCircle, "Bu işlem onaylandı", "Artık hızlandırmaya gerek yok.")
+                    return@Column
+                }
+                Kart(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(Sari))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Onay bekliyor", fontWeight = FontWeight.SemiBold)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Bilgi("Şu anki ücret", btc(eski.ucret))
+                    Bilgi("Şu anki oran", oranYazi(eski.oran) + " " + birim)
+                    Bilgi("Boyut", "${eski.vboyut} vB")
+                    u?.let { Bilgi("Ağda şu an hızlı", oranYazi(it.hizli) + " " + birim) }
+                }
+                val enAz = Bitcoin.rbfEnDusukOran(eski)
+                val secenekler = listOf(
+                    "En az" to enAz,
+                    "Normal" to maxOf(enAz, u?.normal ?: enAz),
+                    "Hızlı" to maxOf(enAz, u?.hizli ?: enAz),
+                )
+                Text("Yeni hız", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
+                HizSecici(v, secenekler, hiz, { hiz = it; hata = null }, ozel, { ozel = it }, enAz)
+                Text(
+                    "Ağ kuralı gereği yeni ücret eskisinden en az ${oranYazi(Bitcoin.RBF_ARTIS)} $birim fazla olmalı. " +
+                        "Ek ücret para üstünden ödenir; alıcıya giden tutar değişmez.",
+                    color = Soluk, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp),
+                )
+                hata?.let { Text(it, color = Kirmizi, modifier = Modifier.padding(top = 12.dp)) }
+                Spacer(Modifier.height(20.dp))
+                Button(
+                    {
+                        kapsam.launch {
+                            calisiyor = true; hata = null
+                            try {
+                                val oran = seciliOran(secenekler, hiz, ozel, enAz) ?: throw CuzdanHata("Geçerli bir ücret oranı gir.")
+                                taslak = Cuzdan.hizlandirTaslak(v, txid, oran)
+                            } catch (e: Exception) { hata = e.message ?: "Hazırlanamadı." }
+                            calisiyor = false
+                        }
+                    },
+                    Modifier.fillMaxWidth().height(54.dp), enabled = !calisiyor, shape = CircleShape,
+                ) {
+                    if (calisiyor) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Soluk); Spacer(Modifier.width(10.dp)); Text("Hesaplanıyor…") }
+                    else Text("Devam", fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
     }
 }

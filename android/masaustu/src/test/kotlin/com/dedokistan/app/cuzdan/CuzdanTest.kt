@@ -88,20 +88,20 @@ class CuzdanTest {
         val ben = Bitcoin.cikisBetigi(a.btcAdres)!!
         val hedef = Bitcoin.cikisBetigi("bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4")!!
         val utxo = listOf(Bitcoin.Utxo("aa".repeat(32), 0, 50_000), Bitcoin.Utxo("bb".repeat(32), 1, 30_000))
-        val p = Bitcoin.planla(utxo, hedef, 60_000, 5, ben)
+        val p = Bitcoin.planla(utxo, hedef, 60_000, 5.0, ben)
         assertEquals(2, p.girisler.size)
         assertEquals(60_000, p.cikislar[0].deger)
-        assertEquals(1, Bitcoin.planla(utxo, hedef, 40_000, 5, ben).girisler.size)
+        assertEquals(1, Bitcoin.planla(utxo, hedef, 40_000, 5.0, ben).girisler.size)
         assertEquals(80_000, p.cikislar.sumOf { it.deger } + p.ucret)
         val t = Bitcoin.islemOlustur(a.btc, p.girisler, p.cikislar)
         assertTrue(t.hex.startsWith("02000000" + "0001"))
         assertTrue(t.vboyut <= Bitcoin.tahminiBoyut(2, listOf(hedef, ben)), "tahmin gerçek boyuttan küçük olmamalı")
         assertTrue(p.ucret >= 5L * t.vboyut)
         // MAX: para üstü yok, ücret düşülmüş
-        val m = Bitcoin.planla(utxo, hedef, null, 5, ben)
+        val m = Bitcoin.planla(utxo, hedef, null, 5.0, ben)
         assertEquals(1, m.cikislar.size); assertEquals(80_000 - m.ucret, m.cikislar[0].deger)
-        assertFailsWith<CuzdanHata> { Bitcoin.planla(utxo, hedef, 79_900, 5, ben) }
-        assertFailsWith<CuzdanHata> { Bitcoin.planla(utxo, hedef, 100, 5, ben) }
+        assertFailsWith<CuzdanHata> { Bitcoin.planla(utxo, hedef, 79_900, 5.0, ben) }
+        assertFailsWith<CuzdanHata> { Bitcoin.planla(utxo, hedef, 100, 5.0, ben) }
     }
 
     @Test fun evm_imza_geri_cozulur() {

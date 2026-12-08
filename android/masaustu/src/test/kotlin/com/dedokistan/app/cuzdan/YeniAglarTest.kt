@@ -80,7 +80,7 @@ class YeniAglarTest {
         assertTrue(hedefAdres.startsWith("D"))
         val hedef = Bitcoin.cikisBetigi(hedefAdres, UtxoAgi.DOGE)!!
         val utxo = listOf(Bitcoin.Utxo("a".repeat(64), 0, 500_000_000L), Bitcoin.Utxo("b".repeat(64), 1, 300_000_000L))
-        val plan = Bitcoin.planla(utxo, hedef, 600_000_000L, 1000, kendi, UtxoAgi.DOGE)
+        val plan = Bitcoin.planla(utxo, hedef, 600_000_000L, 1000.0, kendi, UtxoAgi.DOGE)
         assertEquals(2, plan.girisler.size)
         assertEquals(2, plan.cikislar.size)
         val tx = Bitcoin.islemOlustur(k, plan.girisler, plan.cikislar, UtxoAgi.DOGE)
@@ -89,7 +89,7 @@ class YeniAglarTest {
         // Dış doğrulama için (python-bitcoinlib ile betik kontrolü)
         System.getenv("DOGE_CIKTI")?.let { java.io.File(it).writeText(tx.hex + "\n" + hex(kendi)) }
         // Toz sınırı: 0,01 DOGE altı gönderilemez
-        assertFailsWith<CuzdanHata> { Bitcoin.planla(utxo, hedef, 500_000L, 1000, kendi, UtxoAgi.DOGE) }
+        assertFailsWith<CuzdanHata> { Bitcoin.planla(utxo, hedef, 500_000L, 1000.0, kendi, UtxoAgi.DOGE) }
     }
 
     @Test fun ltc_islemi_segwit() {
