@@ -54,6 +54,17 @@ ARALIKLAR = {
     "1Y": (365, "1day", "1 yıl"),
 }
 
+# Uygulamadaki kategori sekmeleri → CoinGecko kategori kimlikleri
+KATEGORILER = {
+    "meme": "meme-token",
+    "ai": "artificial-intelligence",
+    "defi": "decentralized-finance-defi",
+    "layer1": "layer-1",
+    "oyun": "gaming",
+    "solana": "solana-ecosystem",
+    "stabil": "stablecoins",
+}
+
 STABIL = {"usdt", "usdc", "dai", "fdusd", "tusd", "usde", "busd"}
 
 
@@ -122,8 +133,8 @@ class Kripto(commands.Cog, name="Kripto"):
         except (APIError, KeyError):
             return None
 
-    async def _cg_coin(self, sorgu: str) -> Coin:
-        cid = KISAYOL.get(sorgu, (None, None))[0]
+    async def _cg_coin(self, sorgu: str, cid: str | None = None) -> Coin:
+        cid = cid or KISAYOL.get(sorgu, (None, None))[0]
         if not cid:
             d = await self._cg("/search", {"query": sorgu}, cache=3600)
             coins = d.get("coins") or []
@@ -177,11 +188,15 @@ class Kripto(commands.Cog, name="Kripto"):
             kaynak="CoinPaprika",
         )
 
-    async def coin_getir(self, sorgu: str) -> Coin:
-        sorgu = sorgu.strip().lower()
+    async def coin_getir(self, sorgu: str, cg_id: str | None = None) -> Coin:
+        """Coin bilgisi. `cg_id` (CoinGecko kimliği) verilirse aynı sembollü coinler karışmaz."""
+        sorgu = (sorgu or cg_id or "").strip().lower()
+        cg_id = (cg_id or "").strip().lower() or None
+        if cg_id and not re.fullmatch(r"[a-z0-9-]{1,100}", cg_id):
+            cg_id = None
         for f in (self._cg_coin, self._pp_coin):
             try:
-                return await f(sorgu)
+                return await (f(sorgu, cg_id) if f is self._cg_coin else f(sorgu))
             except RateLimited:
                 continue
             except APIError:
@@ -307,22 +322,69 @@ class Kripto(commands.Cog, name="Kripto"):
         view.message = msg
         await msg.edit(embed=self.kart(c, "7G", f is not None), attachments=[f] if f else [], view=view)
 
-    async def _top_liste(self) -> list[dict]:
+    @staticmethod
+    def _cg_satir(c: dict) -> dict:
+        return {
+            "id": c.get("id"), "rank": c.get("market_cap_rank"), "name": c.get("name"),
+            "symbol": (c.get("symbol") or "").upper(), "usd": c.get("current_price"),
+            "ch": c.get("price_change_percentage_24h"), "mcap": c.get("market_cap"), "image": c.get("image"),
+        }
+
+    async def piyasa(self, sayfa: int = 1, adet: int = 50, kategori: str | None = None) -> list[dict]:
+        """Piyasa değerine göre sıralı coin listesi (sayfalı, isteğe bağlı kategori)."""
+        sayfa = max(1, min(int(sayfa), 200))
+        adet = max(1, min(int(adet), 100))
+        kat = KATEGORILER.get((kategori or "").lower())
+        p = {"vs_currency": "usd", "order": "market_cap_desc", "per_page": adet, "page": sayfa, "price_change_percentage": "24h"}
+        if kat:
+            p["category"] = kat
         try:
-            d = await self._cg(
-                "/coins/markets",
-                {"vs_currency": "usd", "order": "market_cap_desc", "per_page": 10, "page": 1, "price_change_percentage": "24h"},
-            )
-            return [
-                {"rank": c["market_cap_rank"], "name": c["name"], "symbol": c["symbol"].upper(), "usd": c["current_price"], "ch": c.get("price_change_percentage_24h"), "mcap": c.get("market_cap"), "image": c.get("image")}
-                for c in d
-            ]
+            return [self._cg_satir(c) for c in await self._cg("/coins/markets", p, cache=90)]
         except APIError:
-            d = await self.bot.get(f"{PP}/tickers", params={"limit": 10}, cache=60)
-            d = sorted(d, key=lambda c: c.get("rank") or 10**9)[:10]
+            if kat:
+                raise APIError("Kategori listesi şu an alınamadı, biraz sonra tekrar dene. ⏳")
+        # Yedek: CoinPaprika (kategori yok)
+        d = await self.bot.get(f"{PP}/tickers", cache=120)
+        d = sorted((c for c in d if c.get("rank")), key=lambda c: c["rank"])[(sayfa - 1) * adet: sayfa * adet]
+        return [
+            {"id": None, "rank": c["rank"], "name": c["name"], "symbol": c["symbol"], "usd": c["quotes"]["USD"]["price"], "ch": c["quotes"]["USD"].get("percent_change_24h"), "mcap": c["quotes"]["USD"].get("market_cap"), "image": f"https://static.coinpaprika.com/coin/{c['id']}/logo.png"}
+            for c in d
+        ]
+
+    async def _top_liste(self) -> list[dict]:
+        return await self.piyasa(1, 10)
+
+    async def ara(self, sorgu: str) -> list[dict]:
+        """Ada ya da sembole göre coin arar (meme coinler dahil ~17 bin coin), fiyatlarıyla döner."""
+        q = sorgu.strip().lower()
+        if not q:
+            return []
+        try:
+            d = await self._cg("/search", {"query": q}, cache=600)
+            bulunan = (d.get("coins") or [])[:30]
+            # Tam sembol/ad eşleşmesi üste, sonra piyasa sırası
+            bulunan.sort(key=lambda c: (q not in ((c.get("symbol") or "").lower(), (c.get("name") or "").lower(), c.get("id")), c.get("market_cap_rank") or 10**9))
+            sonuc = [
+                {"id": c["id"], "rank": c.get("market_cap_rank"), "name": c.get("name"), "symbol": (c.get("symbol") or "").upper(),
+                 "usd": None, "ch": None, "mcap": None, "image": c.get("large") or c.get("thumb")}
+                for c in bulunan[:25]
+            ]
+            if sonuc:
+                try:  # fiyatları tek istekte ekle
+                    fiyat = await self._cg("/coins/markets", {"vs_currency": "usd", "ids": ",".join(c["id"] for c in sonuc), "per_page": 50, "price_change_percentage": "24h"}, cache=90)
+                    fm = {c["id"]: c for c in fiyat}
+                    for c in sonuc:
+                        if f := fm.get(c["id"]):
+                            c.update(usd=f.get("current_price"), ch=f.get("price_change_percentage_24h"), mcap=f.get("market_cap"))
+                except APIError:
+                    pass
+            return sonuc
+        except APIError:
+            d = await self.bot.get(f"{PP}/search", params={"q": q, "c": "currencies", "limit": 25}, cache=600)
             return [
-                {"rank": c["rank"], "name": c["name"], "symbol": c["symbol"], "usd": c["quotes"]["USD"]["price"], "ch": c["quotes"]["USD"].get("percent_change_24h"), "mcap": c["quotes"]["USD"].get("market_cap"), "image": f"https://static.coinpaprika.com/coin/{c['id']}/logo.png"}
-                for c in d
+                {"id": None, "rank": c.get("rank") or None, "name": c.get("name"), "symbol": c.get("symbol"), "usd": None, "ch": None, "mcap": None,
+                 "image": f"https://static.coinpaprika.com/coin/{c['id']}/logo.png"}
+                for c in d.get("currencies") or [] if c.get("is_active", True)
             ]
 
     @commands.command(name="kriptotop", aliases=["topcoin", "coinler", "top10"], brief="En büyük 10 kripto")

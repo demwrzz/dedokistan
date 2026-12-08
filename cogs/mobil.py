@@ -237,6 +237,7 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         r.add_get("/api/sohbet", self.sohbet_al)
         r.add_post("/api/sohbet", self.sohbet_gonder)
         r.add_get("/api/kripto/top", self.kripto_top)
+        r.add_get("/api/kripto/ara", self.kripto_ara)
         r.add_get("/api/kripto", self.kripto)
         r.add_get("/api/kripto/grafik", self.kripto_grafik)
         r.add_get("/api/doviz", self.doviz)
@@ -714,14 +715,29 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
     # ------------------------------ veriler ----------------------------- #
     async def kripto_top(self, request):
         self._giris_sart(request)
-        return web.json_response({"coinler": await self._cog("Kripto")._top_liste()})
+        try:
+            sayfa = int(request.query.get("sayfa", 1))
+            adet = int(request.query.get("adet", 10))
+        except ValueError:
+            return hata("Geçersiz sayfa.")
+        kategori = request.query.get("kategori") or None
+        liste = await self._cog("Kripto").piyasa(sayfa, adet, kategori)
+        return web.json_response({"coinler": liste, "sayfa": sayfa, "devam": len(liste) >= min(max(adet, 1), 100)})
+
+    async def kripto_ara(self, request):
+        self._giris_sart(request)
+        q = request.query.get("q", "").strip()[:50]
+        if not q:
+            return web.json_response({"coinler": []})
+        return web.json_response({"coinler": await self._cog("Kripto").ara(q)})
 
     async def kripto(self, request):
         self._giris_sart(request)
         q = request.query.get("q", "").strip()
-        if not q:
+        cid = request.query.get("id", "").strip() or None
+        if not q and not cid:
             return hata("Coin adı yaz.")
-        c = await self._cog("Kripto").coin_getir(q)
+        c = await self._cog("Kripto").coin_getir(q, cid)
         return web.json_response({k: v for k, v in c.__dict__.items()} | {"try": c.try_})
 
     async def kripto_grafik(self, request):
@@ -730,7 +746,7 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         aralik = request.query.get("aralik", "7G").upper()
         if aralik not in ("24S", "7G", "30G", "1Y"):
             aralik = "7G"
-        c = await cog.coin_getir(request.query.get("q", "btc"))
+        c = await cog.coin_getir(request.query.get("q", "").strip() or "btc", request.query.get("id", "").strip() or None)
         veri = await cog._mumlar(c, aralik)
         adim = max(1, len(veri) // 150)
         return web.json_response({"aralik": aralik, "noktalar": [[int(t), p] for t, p in veri[::adim]]})
