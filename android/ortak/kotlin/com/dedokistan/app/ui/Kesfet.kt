@@ -64,7 +64,7 @@ enum class KesfetOgesi(
     Hava("Hava", "🌤️", Mavi, "5 günlük tahmin", Icons.Rounded.WbSunny),
     Deprem("Deprem", "🌍", Kirmizi, "Son depremler", Icons.Rounded.Public),
     Haber("Haber", "📰", Color(0xFFB4B4BE), "Gündem", Icons.Rounded.Newspaper),
-    Roblox("Roblox", "🎮", Color(0xFF4FD18B), "Popüler oyunlar, kullanıcı ara", Icons.Rounded.SportsEsports, logoAd = "roblox"),
+    Roblox("Roblox", "🎮", Color(0xFF4FD18B), "Limitedlar, avatarda dene, oyunlar", Icons.Rounded.SportsEsports, logoAd = "roblox"),
     Valorant("Valorant", "🔫", Color(0xFFFF5A64), "Skin fiyatları ve videolar", Icons.Rounded.SportsEsports, logoAd = "valorant");
 
     val logo: androidx.compose.ui.graphics.vector.ImageVector?
@@ -131,7 +131,7 @@ private fun KesfetIzgara(sec: (KesfetOgesi) -> Unit) {
 }
 
 @Composable
-private fun AramaKutusu(ilk: String, ipucu: String, ara: (String) -> Unit) {
+internal fun AramaKutusu(ilk: String, ipucu: String, ara: (String) -> Unit) {
     var m by remember { mutableStateOf(ilk) }
     OutlinedTextField(
         m, { m = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -528,12 +528,12 @@ fun RobloxEkrani() {
     var sekme by remember { mutableIntStateOf(0) }
     Column {
         TabRow(sekme, containerColor = Color.Transparent, contentColor = Color.White, modifier = Modifier.padding(horizontal = 16.dp)) {
-            listOf("Popüler oyunlar", "Kullanıcı ara").forEachIndexed { i, t ->
+            listOf("Limitedlar", "Popüler oyunlar", "Kullanıcı ara").forEachIndexed { i, t ->
                 Tab(sekme == i, { sekme = i }, text = { Text(t, fontWeight = FontWeight.SemiBold) })
             }
         }
         Spacer(Modifier.height(8.dp))
-        if (sekme == 0) RobloxPopuler() else RobloxKullaniciAra()
+        when (sekme) { 0 -> RobloxLimitedlar(); 1 -> RobloxPopuler(); else -> RobloxKullaniciAra() }
     }
 }
 

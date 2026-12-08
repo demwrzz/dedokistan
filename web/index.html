@@ -58,7 +58,7 @@ h2{font-size:15px;font-weight:600;margin:24px 4px 10px}
 .hata{color:var(--kirmizi);font-size:14px;margin:8px 2px}
 .yukleniyor{height:64px;border-radius:16px;background:linear-gradient(90deg,var(--yuzey) 30%,#1a1a1e 50%,var(--yuzey) 70%);background-size:300% 100%;animation:p 1.6s linear infinite}
 @keyframes p{0%{background-position:100% 0}100%{background-position:-200% 0}}
-.cip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--cizgi);border-radius:999px;padding:7px 14px;font-size:13px;font-weight:500;background:var(--yuzey2);cursor:pointer;color:var(--soluk);text-decoration:none;transition:background .2s,color .2s,transform .2s var(--egri)}
+.cip{display:inline-flex;white-space:nowrap;flex:none;align-items:center;gap:6px;border:1px solid var(--cizgi);border-radius:999px;padding:7px 14px;font-size:13px;font-weight:500;background:var(--yuzey2);cursor:pointer;color:var(--soluk);text-decoration:none;transition:background .2s,color .2s,transform .2s var(--egri)}
 .cip:active{transform:scale(.94)}
 .cip.secili{background:var(--mor);color:var(--arka);border-color:transparent}
 /* alt menü */
@@ -192,7 +192,7 @@ const KESFET = [
   ["hava", "Hava", ikon('<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'), "#5AA9FF", "5 günlük tahmin"],
   ["deprem", "Deprem", ikon('<path d="M2 12h4l2-5 3 10 3-8 2 3h6"/>'), "#FF5C5C", "Son depremler"],
   ["haber", "Haber", ikon('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h6"/>'), "#B4B4BE", "Gündem"],
-  ["roblox", "Roblox", ikon('<rect x="4" y="4" width="16" height="16" rx="2" transform="rotate(15 12 12)"/><rect x="10" y="10" width="4" height="4" transform="rotate(15 12 12)"/>'), "#4FD18B", "Popüler oyunlar, kullanıcı ara"],
+  ["roblox", "Roblox", ikon('<rect x="4" y="4" width="16" height="16" rx="2" transform="rotate(15 12 12)"/><rect x="10" y="10" width="4" height="4" transform="rotate(15 12 12)"/>'), "#4FD18B", "Limitedlar, avatarda dene, oyunlar"],
   ["valorant", "Valorant", ikon('<path d="M3 5l9 14h-4L3 11zM21 5l-7 9h-4l11-9z"/>'), "#FF5A64", "Skin fiyatları ve videolar"],
 ];
 const kIkon = (e, r, boyut = 40) => `<span style="width:${boyut}px;height:${boyut}px;border-radius:${boyut * .3}px;background:${r}24;color:${r};display:grid;place-items:center;flex:none"><span style="width:${boyut * .55}px;height:${boyut * .55}px;display:block">${e}</span></span>`;
@@ -520,7 +520,157 @@ function haber(el, q = "") {
   });
 }
 
+// ---------------------------------------------------------------- roblox
 function roblox(el) {
+  el.innerHTML = `<div style="display:flex;gap:6px;margin-bottom:12px">${["Limitedlar", "Oyunlar & kullanıcı"].map((t, i) =>
+    `<button class="cip${i ? "" : " secili"}" data-rs="${i}">${t}</button>`).join("")}</div><div id="rIc"></div>`;
+  const ac = i => {
+    el.querySelectorAll("[data-rs]").forEach(b => b.classList.toggle("secili", b.dataset.rs == i));
+    (i == 0 ? rbxLimitedlar : robloxOyun)($("#rIc"));
+  };
+  el.querySelectorAll("[data-rs]").forEach(b => b.onclick = () => ac(+b.dataset.rs));
+  ac(0);
+}
+
+const rbx = {sirala: "deger", filtre: "", q: "", dolap: [], avatar: null, secili: null};
+const robux = n => n > 0 ? Number(n).toLocaleString("tr-TR") : "—";
+const robuxIkon = (b = 14) => `<svg width="${b}" height="${b}" viewBox="0 0 24 24" style="vertical-align:-2px;flex:none"><path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5z" fill="none" stroke="#00B06F" stroke-width="2.6"/><rect x="9.2" y="9.2" width="5.6" height="5.6" fill="#00B06F"/></svg>`;
+const rRozet = (o) => (o.nadir ? '<span class="rozet" style="margin:0 4px 0 0;color:#5AA9FF;background:rgba(90,169,255,.14)">Nadir</span>' : "") +
+  (o.hyped ? '<span class="rozet" style="margin:0 4px 0 0;color:#FF6A3D;background:rgba(255,106,61,.14)">Hyped</span>' : "") +
+  (o.projected ? '<span class="rozet" style="margin:0 4px 0 0;color:#FF5C5C;background:rgba(255,92,92,.14)">Proj</span>' : "");
+
+function rbxLimitedlar(el) {
+  el.innerHTML = aramaKutusu("lAra", "Limited ara: dominus, valk, fedora…", rbx.q) +
+    `<div style="display:flex;gap:6px;overflow-x:auto;margin-bottom:10px;padding-bottom:2px">${[["deger", "En değerli"], ["rap", "RAP"], ["talep", "Talep"], ["ucuz", "En ucuz"], ["ad", "A-Z"]].map(([k, a]) =>
+      `<button class="cip${rbx.sirala == k ? " secili" : ""}" data-s="${k}">${a}</button>`).join("")}${[["nadir", "Nadir"], ["hyped", "Hyped"], ["projected", "Projected"]].map(([k, a]) =>
+      `<button class="cip${rbx.filtre == k ? " secili" : ""}" data-f="${k}">${a}</button>`).join("")}</div>
+    <div class="soluk kucuk" id="lSay" style="margin:0 4px 8px">Yükleniyor…</div><div class="izgara" id="lIz"></div><div id="lDaha" style="margin-top:12px"></div>`;
+  $("#lAraF").onsubmit = e => { e.preventDefault(); rbx.q = $("#lAra").value.trim(); rbxLimitedlar(el); };
+  el.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { rbx.sirala = b.dataset.s; rbxLimitedlar(el); });
+  el.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { rbx.filtre = rbx.filtre == b.dataset.f ? "" : b.dataset.f; rbxLimitedlar(el); });
+  let sayfa = 0;
+  const getir = async () => {
+    $("#lDaha").innerHTML = '<div class="yukleniyor"></div>';
+    try {
+      const d = await api(`/api/roblox/limitedlar?q=${encodeURIComponent(rbx.q)}&sirala=${rbx.sirala}&filtre=${rbx.filtre}&sayfa=${sayfa}`);
+      $("#lSay").textContent = d.toplam.toLocaleString("tr-TR") + " limited" + (rbx.dolap.length ? ` • denenen: ${rbx.dolap.length}` : "");
+      $("#lIz").insertAdjacentHTML("beforeend", d.limitedlar.map(o => `<div class="kart" data-id="${o.id}" style="padding:0;overflow:hidden">
+        <div style="aspect-ratio:1;background:radial-gradient(var(--yuzey3),var(--yuzey));position:relative;display:grid;place-items:center">
+          ${o.resim ? `<img src="${esc(o.resim)}" alt="" loading="lazy" style="width:88%;height:88%;object-fit:contain">` : ""}
+          <div style="position:absolute;top:8px;left:8px">${rRozet(o)}</div><div class="soluk kucuk kalin" style="position:absolute;top:8px;right:10px">${esc(o.kisa)}</div></div>
+        <div style="padding:10px 12px"><div class="tek" style="font-size:13px;font-weight:500">${esc(o.ad)}</div>
+          <div class="kalin" style="margin-top:4px;font-variant-numeric:tabular-nums">${robuxIkon()} ${robux(o.deger)}</div>
+          <div class="soluk tek" style="font-size:11px">RAP ${robux(o.rap)}${o.talep ? " · " + esc(o.talep) : ""}</div></div></div>`).join(""));
+      if (!d.toplam) $("#lIz").outerHTML = '<p class="soluk">Limited bulunamadı.</p>';
+      $("#lDaha").innerHTML = d.devam ? '<button class="dugme ikincil">Daha fazla</button>' : "";
+      if (d.devam) $("#lDaha button").onclick = () => { sayfa++; getir(); };
+    } catch (e) { $("#lDaha").innerHTML = `<p class="hata">${esc(e.message)}</p>`; }
+  };
+  $("#lIz").onclick = e => { const k = e.target.closest("[data-id]"); if (k) rbxDetay(el, +k.dataset.id); };
+  getir();
+}
+
+function rbxDetay(el, id) {
+  el.innerHTML = `<button class="geri" id="dGeri">←</button><div id="dIc">${iskelet()}</div>`;
+  $("#dGeri").onclick = () => rbxLimitedlar(el);
+  yukle($("#dIc"), async () => {
+    const o = await api("/api/roblox/limited/" + id);
+    const bilgi = [["Talep", o.talep || "—"], ["Eğilim", o.egilim || "—"], o.orijinal ? ["Çıkış fiyatı", "R$ " + robux(o.orijinal)] : null,
+      o.ort_fiyat ? ["Son ort. satış", "R$ " + robux(o.ort_fiyat)] : null, o.satis ? ["Toplam satış", robux(o.satis)] : null,
+      o.stok ? ["Stok", robux(o.stok)] : null, o.olusturma ? ["Çıkış tarihi", o.olusturma.split("-").reverse().join(".")] : null].filter(Boolean);
+    $("#dIc").innerHTML = `<div class="kart" style="padding:0;overflow:hidden;background:radial-gradient(rgba(0,176,111,.2),var(--yuzey) 60%)">
+      <div style="height:240px;display:grid;place-items:center;position:relative">${o.resim ? `<img src="${esc(o.resim)}" alt="" style="height:210px;object-fit:contain">` : ""}
+      <div style="position:absolute;top:12px;left:12px"><span class="rozet" style="margin:0 4px 0 0;color:var(--soluk);background:rgba(255,255,255,.06)">${esc(o.tur_ad)}</span>${rRozet(o)}</div></div></div>
+      <h1 style="font-size:22px">${esc(o.ad)}</h1>${o.kisa ? `<div class="soluk" style="margin:0 4px">${esc(o.kisa)}</div>` : ""}
+      <div class="satir" style="margin:12px 4px;align-items:flex-end"><div class="esnek"><div class="soluk kucuk">${o.degerli ? "Değer" : "Değer (RAP)"}</div>
+        <div style="font-size:26px;font-weight:700;font-variant-numeric:tabular-nums">${robuxIkon(22)} ${robux(o.deger)}</div></div>
+        <div class="sag"><div class="soluk kucuk">RAP</div><div class="kalin soluk">${robuxIkon(13)} ${robux(o.rap)}</div></div></div>
+      <button class="dugme" id="dDene" style="background:#00B06F;color:#fff;font-size:16px">👕 Avatarda dene</button>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px">${bilgi.map(([a, b]) => `<div class="kart" style="padding:12px"><div class="soluk kucuk">${a}</div><div class="kalin">${esc(b)}</div></div>`).join("")}</div>
+      ${o.gecmis.length > 1 ? `<h2>Satış fiyatı geçmişi</h2><div class="kart">${grafik(o.gecmis.map((p, i) => [i, p.f])).replace("Son 7 gün", esc(o.gecmis[0].t + " → " + o.gecmis[o.gecmis.length - 1].t))}</div>` : ""}
+      ${o.aciklama ? `<h2>Açıklama</h2><p class="soluk" style="margin:0 4px;font-size:14px">${esc(o.aciklama)}</p>` : ""}
+      <div style="display:flex;gap:8px;margin-top:16px"><a class="dugme ikincil" style="text-align:center;text-decoration:none" href="${esc(o.link)}" target="_blank" rel="noopener">Roblox'ta aç ↗</a>
+      <a class="dugme ikincil" style="text-align:center;text-decoration:none" href="${esc(o.rolimons)}" target="_blank" rel="noopener">Rolimons ↗</a></div>
+      <p class="soluk kucuk" style="margin:10px 4px">Değer ve talep: Rolimons • RAP ve satışlar: Roblox</p>`;
+    $("#dDene").onclick = () => {
+      if (!rbx.dolap.some(x => x.id == o.id)) rbx.dolap.push({id: o.id, ad: o.ad, resim: o.resim, tur: o.tur, sinir: o.sinir, deger: o.deger, dx: 0, dy: 0, olcek: 1});
+      rbx.secili = o.id;
+      rbxDene(el, () => rbxDetay(el, id));
+    };
+  });
+}
+
+/** Eşyanın avatar resmindeki yeri (0-1): uygulamadaki kuralla aynı. */
+function rbxYer(e, a) {
+  const es = e.sinir || {sol: .15, sag: .85, ust: .15, alt: .85};
+  const hh = Math.max(.05, a.boyun - a.ust), kg = Math.max(.05, a.kafa_g);
+  const K = {8: [1.5, 0, .58, 0], 41: [1.35, 1, -.05, 0], 42: [.95, 2, .55, 0], 18: [.6, 2, .6, 0], 43: [1.1, 2, 1.05, 0], 44: [.9, 0, 1.1, -1.1],
+    45: [1.4, 2, 1.6, 0], 46: [2.4, 2, 1.6, 0], 47: [1.6, 2, 2.6, 0], 19: [1.4, 2, 2.4, 1.5]}[e.tur] || [1.3, 2, .5, 0];
+  const ew = Math.max(.05, es.sag - es.sol), eh = Math.max(.05, es.alt - es.ust);
+  const gor = kg * K[0] * e.olcek, olcek = gor / ew, yRef = a.ust + hh * K[2], vh = eh * olcek;
+  const vUst = K[1] == 0 ? yRef - vh : K[1] == 1 ? yRef : yRef - vh / 2;
+  const vSol = a.kafa_x + kg * K[3] - gor / 2;
+  return [vSol - es.sol * olcek + e.dx, vUst - es.ust * olcek + e.dy, olcek];
+}
+
+function rbxDene(el, geri) {
+  const ad = rbx.avatar?.ad || depo.al("roblox_ad") || "";
+  el.innerHTML = `<div class="satir"><button class="geri" id="aGeri">←</button><div class="esnek kalin">Avatarda dene</div><div class="kalin" id="aTop"></div></div>
+    <form id="aF" style="display:flex;gap:8px;margin:8px 0 12px"><input class="giris" id="aAd" placeholder="Roblox kullanıcı adın" value="${esc(ad)}" autocomplete="off" autocapitalize="off" enterkeyhint="go">
+    <button class="dugme" style="width:auto;padding:0 18px">Getir</button></form><div id="aHata"></div>
+    <div id="sahne" style="position:relative;aspect-ratio:1;max-width:460px;margin:0 auto;border-radius:24px;overflow:hidden;touch-action:none;background:linear-gradient(#1F2A26,var(--yuzey),#101013)"></div>
+    <h2>Takılanlar</h2><div id="aDolap" style="display:flex;gap:8px;overflow-x:auto"></div><div id="aSec" style="margin-top:10px"></div>
+    <p class="soluk kucuk" style="margin:12px 4px">Eşyalar, avatarının Roblox'taki gerçek görüntüsüne kafa ve gövde konumuna göre otomatik yerleştirilir. Tam oturmazsa parmağınla sürükle, ＋/－ ile boyutla. Avatarındaki mevcut şapka altta görünebilir.</p>`;
+  $("#aGeri").onclick = geri;
+  const ciz = () => {
+    const s = $("#sahne"), a = rbx.avatar;
+    $("#aTop").innerHTML = rbx.dolap.length ? robuxIkon() + " " + kisa(rbx.dolap.reduce((t, x) => t + (x.deger || 0), 0)) : "";
+    if (!a) { s.innerHTML = '<div class="soluk" style="position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;font-size:14px">Roblox kullanıcı adını yaz, avatarın gelsin; limitedları üstünde dene.</div>'; }
+    else {
+      const sn = a.sinir || {ust: .12, boyun: .33, kafa_g: .15, kafa_x: .5};
+      const k = e => { const [x, y, o] = rbxYer(e, sn); return `<img data-e="${e.id}" src="${esc(e.resim)}" alt="" draggable="false" style="position:absolute;left:${x * 100}%;top:${y * 100}%;width:${o * 100}%;height:${o * 100}%;object-fit:contain;transition:width .2s,height .2s;${rbx.secili == e.id ? "outline:1px solid rgba(0,176,111,.5);border-radius:8px" : ""}">`; };
+      s.innerHTML = rbx.dolap.filter(e => e.tur == 46).map(k).join("") + `<img src="${esc(a.resim)}" alt="" draggable="false" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain">` +
+        rbx.dolap.filter(e => e.tur != 46).map(k).join("") + `<div class="soluk kucuk" style="position:absolute;left:12px;bottom:10px">@${esc(a.ad)}</div>`;
+    }
+    $("#aDolap").innerHTML = rbx.dolap.map(e => `<div data-d="${e.id}" style="position:relative;flex:none;width:72px;height:72px;border-radius:16px;cursor:pointer;background:${rbx.secili == e.id ? "rgba(0,176,111,.14)" : "var(--yuzey)"};border:1.5px solid ${rbx.secili == e.id ? "#00B06F" : "var(--cizgi)"}">
+      <img src="${esc(e.resim)}" alt="" style="width:100%;height:100%;object-fit:contain;padding:8px"><button data-x="${e.id}" style="position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;border:0;background:rgba(0,0,0,.7);color:#fff;font-size:11px;cursor:pointer">✕</button></div>`).join("") +
+      `<div id="aEkle" style="flex:none;width:72px;height:72px;border-radius:16px;border:1.5px dashed var(--cizgi);display:grid;place-items:center;cursor:pointer;color:var(--soluk);font-size:11px;text-align:center">＋<br>Limited ekle</div>`;
+    const e = rbx.dolap.find(x => x.id == rbx.secili);
+    $("#aSec").innerHTML = e ? `<div class="satir"><div class="esnek"><div class="kalin tek">${esc(e.ad)}</div><div class="soluk kucuk">Sürükleyerek taşı</div></div>
+      <button class="cip" data-o="0.9">－</button><button class="cip" data-o="1.1">＋</button><button class="cip" data-o="0">↺</button></div>` : "";
+    $("#aSec").querySelectorAll("[data-o]").forEach(b => b.onclick = () => { const o = +b.dataset.o; if (!o) { e.dx = e.dy = 0; e.olcek = 1; } else e.olcek = Math.min(3, Math.max(.3, e.olcek * o)); ciz(); });
+    $("#aDolap").onclick = ev => {
+      const x = ev.target.closest("[data-x]"), d = ev.target.closest("[data-d]");
+      if (x) { rbx.dolap = rbx.dolap.filter(y => y.id != x.dataset.x); if (rbx.secili == x.dataset.x) rbx.secili = rbx.dolap.at(-1)?.id; ciz(); }
+      else if (d) { rbx.secili = +d.dataset.d; ciz(); }
+      else if (ev.target.closest("#aEkle")) rbxLimitedlar(el);
+    };
+  };
+  // sürükleme: seçili eşyayı taşı
+  let surukle = null;
+  const s = $("#sahne");
+  s.onpointerdown = ev => { const e = rbx.dolap.find(x => x.id == rbx.secili); if (!e || !rbx.avatar) return; surukle = {e, x: ev.clientX, y: ev.clientY, w: s.clientWidth}; s.setPointerCapture(ev.pointerId); };
+  s.onpointermove = ev => {
+    if (!surukle) return;
+    const {e, w} = surukle; e.dx += (ev.clientX - surukle.x) / w; e.dy += (ev.clientY - surukle.y) / w; surukle.x = ev.clientX; surukle.y = ev.clientY;
+    const im = s.querySelector(`[data-e="${e.id}"]`), [x, y] = rbxYer(e, rbx.avatar.sinir || {ust: .12, boyun: .33, kafa_g: .15, kafa_x: .5});
+    if (im) { im.style.left = x * 100 + "%"; im.style.top = y * 100 + "%"; }
+  };
+  s.onpointerup = s.onpointercancel = () => surukle = null;
+  const getir = async q => {
+    if (!q) return;
+    $("#aHata").innerHTML = '<div class="yukleniyor" style="height:8px;margin-bottom:8px"></div>';
+    try {
+      const r = await api("/api/roblox/avatar?q=" + encodeURIComponent(q));
+      rbx.avatar = r; depo.koy("roblox_ad", r.ad); $("#aHata").innerHTML = ""; ciz();
+    } catch (e) { $("#aHata").innerHTML = `<p class="hata">${esc(e.message)}</p>`; }
+  };
+  $("#aF").onsubmit = e => { e.preventDefault(); getir($("#aAd").value.trim()); };
+  ciz();
+  if (!rbx.avatar && ad) getir(ad);
+}
+
+function robloxOyun(el) {
   el.innerHTML = aramaKutusu("rAra", "Roblox kullanıcı adı ara") + `<h2>🔥 Popüler oyunlar</h2><div id="rOyun">${iskelet()}</div>`;
   $("#rAraF").onsubmit = async e => {
     e.preventDefault();

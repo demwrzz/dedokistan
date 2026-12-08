@@ -35,6 +35,69 @@ YEDEK_OYUNLAR = [
 ]
 
 
+def png_sinirlari(veri: bytes) -> dict | None:
+    """RGBA PNG'de görünen (saydam olmayan) bölgenin sınırları, 0-1 arası.
+    Avatarın kafasının nerede olduğunu bulmak için: {sol, sag, ust, alt, kafa_x}."""
+    import struct
+    import zlib
+
+    if veri[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    i, idat, gen = 8, b"", None
+    while i < len(veri):
+        n, tur = struct.unpack(">I4s", veri[i:i + 8])
+        govde = veri[i + 8:i + 8 + n]
+        if tur == b"IHDR":
+            gen, yuk, derinlik, renk, _, _, aralik = struct.unpack(">IIBBBBB", govde)
+            if derinlik != 8 or renk not in (4, 6) or aralik:  # gri+alfa ya da RGBA
+                return None
+        elif tur == b"IDAT":
+            idat += govde
+        elif tur == b"IEND":
+            break
+        i += 12 + n
+    if not gen:
+        return None
+    ham = zlib.decompress(idat)
+    bpp = 4 if renk == 6 else 2
+    satir = gen * bpp
+    onceki = bytearray(satir)
+    alfa: list[bytearray] = []
+    p = 0
+    for _ in range(yuk):
+        f = ham[p]; s = bytearray(ham[p + 1:p + 1 + satir]); p += 1 + satir
+        for x in range(satir):
+            a = s[x - bpp] if x >= bpp else 0
+            b = onceki[x]
+            c = onceki[x - bpp] if x >= bpp else 0
+            if f == 1: s[x] = (s[x] + a) & 255
+            elif f == 2: s[x] = (s[x] + b) & 255
+            elif f == 3: s[x] = (s[x] + ((a + b) >> 1)) & 255
+            elif f == 4:
+                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                s[x] = (s[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        alfa.append(s[bpp - 1::bpp]); onceki = s
+    satirlar = {}
+    for y in range(yuk):
+        xs = [x for x in range(gen) if alfa[y][x] > 40]
+        if xs:
+            satirlar[y] = (xs[0], xs[-1])
+    if not satirlar:
+        return None
+    ust, alt = min(satirlar), max(satirlar)
+    boy = max(1, alt - ust)
+    # Kafa genişliği: üst %15'lik bölgedeki satırların ortanca genişliği
+    ustler = sorted(b - a for y, (a, b) in satirlar.items() if y <= ust + boy * 0.15)
+    kafa_g = ustler[len(ustler) // 2] if ustler else boy * 0.25
+    # Boyun/omuz çizgisi: genişliğin kafanın ~1,6 katına sıçradığı ilk satır
+    boyun = next((y for y in range(int(ust + boy * 0.08), alt) if y in satirlar and satirlar[y][1] - satirlar[y][0] > kafa_g * 1.6),
+                 int(ust + boy * 0.28))
+    kafa = [(a + b) / 2 for y, (a, b) in satirlar.items() if ust <= y < boyun]
+    return {"sol": min(a for a, _ in satirlar.values()) / gen, "sag": max(b for _, b in satirlar.values()) / gen,
+            "ust": ust / yuk, "alt": alt / yuk, "boyun": boyun / yuk, "kafa_g": kafa_g / gen,
+            "kafa_x": (sum(kafa) / len(kafa) / gen) if kafa else 0.5}
+
+
 class Roblox(commands.Cog, name="Roblox"):
     """Roblox oyunları ve kullanıcıları."""
 
@@ -43,6 +106,7 @@ class Roblox(commands.Cog, name="Roblox"):
 
     def __init__(self, bot):
         self.bot = bot
+        self._sinir_onbellek: dict[str, dict | None] = {}
 
     # ------------------------------------------------------------------ #
     async def _explore_oyunlar(self) -> list[int]:
@@ -260,6 +324,108 @@ class Roblox(commands.Cog, name="Roblox"):
         kafalar = await self.avatarlar([x["id"] for x in liste])
         return [{"id": x["id"], "ad": x.get("name"), "gorunen": x.get("displayName"), "dogrulanmis": bool(x.get("hasVerifiedBadge")),
                  "kafa": kafalar.get(x["id"])} for x in liste]
+
+    # ------------------------------ limitedlar ------------------------------ #
+    # Rolimons alanları: [ad, kısaltma, rap, değer, varsayılan değer, talep, eğilim, projected, hyped, nadir]
+    TALEP = {0: "Çok düşük", 1: "Düşük", 2: "Normal", 3: "Yüksek", 4: "Çok yüksek"}
+    EGILIM = {0: "Düşüyor", 1: "Dengesiz", 2: "Sabit", 3: "Yükseliyor", 4: "Dalgalı"}
+    TURLER = {
+        8: "Şapka", 41: "Saç", 42: "Yüz aksesuarı", 43: "Boyun", 44: "Omuz", 45: "Ön", 46: "Sırt", 47: "Bel",
+        18: "Yüz", 19: "Gear", 17: "Kafa", 11: "Gömlek", 12: "Pantolon", 2: "T-Shirt",
+    }
+
+    async def limitedlar(self) -> list[dict]:
+        """Tüm limitedlar (Rolimons), 5 dk önbellekli."""
+        d = await self.bot.get("https://www.rolimons.com/itemapi/itemdetails", cache=300)
+        out = []
+        for i, v in (d.get("items") or {}).items():
+            ad, kisa, rap, deger, varsayilan, talep, egilim, projected, hyped, nadir = (list(v) + [-1] * 10)[:10]
+            out.append({
+                "id": int(i), "ad": ad, "kisa": kisa or "", "rap": rap if rap and rap > 0 else 0,
+                "deger": varsayilan if varsayilan and varsayilan > 0 else (rap or 0),
+                "degerli": bool(deger and deger > 0),  # Rolimons'un elle belirlediği değer var mı
+                "talep": self.TALEP.get(talep), "egilim": self.EGILIM.get(egilim),
+                "projected": projected == 1, "hyped": hyped == 1, "nadir": nadir == 1,
+            })
+        return out
+
+    async def esya_resimleri(self, ids: list[int], boyut: str = "150x150") -> dict[int, str]:
+        out: dict[int, str] = {}
+        for p in range(0, len(ids), 100):
+            parca = ids[p:p + 100]
+            try:
+                a = await self.bot.get("https://thumbnails.roblox.com/v1/assets",
+                                       params={"assetIds": ",".join(map(str, parca)), "size": boyut, "format": "Png"}, cache=3600)
+                out.update({x["targetId"]: x.get("imageUrl") for x in a.get("data") or [] if x.get("imageUrl")})
+            except APIError:
+                pass
+        return out
+
+    async def limited_detay(self, aid: int) -> dict:
+        liste = {x["id"]: x for x in await self.limitedlar()}
+        temel = liste.get(aid)
+        if not temel:
+            raise APIError("Bu eşya bir limited değil.")
+
+        async def guvenli(url, **kw):
+            try:
+                return await self.bot.get(url, **kw)
+            except APIError:
+                return {}
+
+        det, satis, resim = await asyncio.gather(
+            guvenli(f"https://economy.roblox.com/v2/assets/{aid}/details", cache=3600),
+            guvenli(f"https://economy.roblox.com/v1/assets/{aid}/resale-data", cache=600),
+            self.esya_resimleri([aid], "420x420"),
+        )
+        gecmis = sorted(
+            ({"t": x.get("date", "")[:10], "f": x.get("value")} for x in satis.get("priceDataPoints") or [] if x.get("value")),
+            key=lambda x: x["t"],
+        )
+        tur = det.get("AssetTypeId")
+        esya_sinir = None
+        if resim.get(aid):
+            esya_sinir = self._sinir_onbellek.get(resim[aid])
+            if esya_sinir is None:
+                try:
+                    esya_sinir = await asyncio.to_thread(png_sinirlari, await self.bot.get(resim[aid], raw=True))
+                    self._sinir_onbellek[resim[aid]] = esya_sinir
+                except Exception:
+                    esya_sinir = None
+        return {**temel,
+                "resim": resim.get(aid), "sinir": esya_sinir, "tur": tur, "tur_ad": self.TURLER.get(tur, "Eşya"),
+                "aciklama": (det.get("Description") or "")[:600], "olusturma": (det.get("Created") or "")[:10],
+                "orijinal": det.get("PriceInRobux"), "satis": satis.get("sales"), "kalan": satis.get("numberRemaining"),
+                "stok": satis.get("assetStock"), "ort_fiyat": satis.get("recentAveragePrice"), "gecmis": gecmis[-180:],
+                "link": f"https://www.roblox.com/catalog/{aid}",
+                "rolimons": f"https://www.rolimons.com/item/{aid}"}
+
+    async def avatar_veri(self, kullanici_adi: str) -> dict | None:
+        """Kullanıcının tam boy avatarı + avatarın resimdeki yeri (aksesuar yerleştirmek için)."""
+        d = await self.bot.post("https://users.roblox.com/v1/usernames/users",
+                                json={"usernames": [kullanici_adi], "excludeBannedUsers": True})
+        if not d.get("data"):
+            return None
+        u = d["data"][0]
+        uid = u["id"]
+        resim = (await self.avatarlar([uid], "avatar", "420x420")).get(uid)
+        try:
+            av = await self.bot.get(f"https://avatar.roblox.com/v1/users/{uid}/avatar", cache=300)
+        except APIError:
+            av = {}
+        sinir = self._sinir_onbellek.get(resim) if resim else None
+        if resim and sinir is None:
+            try:
+                sinir = await asyncio.to_thread(png_sinirlari, await self.bot.get(resim, raw=True))
+                if len(self._sinir_onbellek) > 300:
+                    self._sinir_onbellek.clear()
+                self._sinir_onbellek[resim] = sinir
+            except Exception:
+                sinir = None
+        return {"id": uid, "ad": u.get("name"), "gorunen": u.get("displayName"), "resim": resim,
+                "tip": av.get("playerAvatarType") or "R15", "sinir": sinir,
+                "esyalar": [{"id": a["id"], "ad": a.get("name"), "tur": (a.get("assetType") or {}).get("id")}
+                            for a in av.get("assets") or []]}
 
     @commands.command(name="robloxuser", aliases=["rbxuser", "robloxkullanici", "rkullanici"], brief="Roblox profili")
     async def robloxuser(self, ctx: commands.Context, kullanici_adi: str):

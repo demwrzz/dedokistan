@@ -246,6 +246,9 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         r.add_get("/api/haber", self.haber)
         r.add_get("/api/roblox/top", self.roblox_top)
         r.add_get("/api/roblox/kullanici", self.roblox_kullanici)
+        r.add_get("/api/roblox/limitedlar", self.roblox_limitedlar)
+        r.add_get("/api/roblox/limited/{id}", self.roblox_limited)
+        r.add_get("/api/roblox/avatar", self.roblox_avatar)
         r.add_get("/api/valorant", self.valorant)
         self.runner = web.AppRunner(app, access_log=None)
         await self.runner.setup()
@@ -882,6 +885,63 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
              "link": f"https://www.roblox.com/games/{g.get('rootPlaceId')}"}
             for g in games
         ]})
+
+    async def roblox_limitedlar(self, request):
+        """?q=arama &sirala=deger|rap|ad|talep &filtre=projected|hyped|nadir|degerli &sayfa=0"""
+        self._giris_sart(request)
+        cog = self._cog("Roblox")
+        try:
+            liste = await cog.limitedlar()
+        except Exception:
+            return hata("Limited listesi şu an alınamadı, biraz sonra tekrar dene.", 503)
+        q = request.query.get("q", "").strip().lower()
+        if q:
+            liste = [x for x in liste if q in x["ad"].lower() or (x["kisa"] and q == x["kisa"].lower()) or q == str(x["id"])]
+        filtre = request.query.get("filtre", "")
+        if filtre in ("projected", "hyped", "nadir", "degerli"):
+            liste = [x for x in liste if x[filtre]]
+        sirala = request.query.get("sirala", "deger")
+        talep_sira = {v: k for k, v in cog.TALEP.items()}
+        anahtar = {
+            "deger": lambda x: -x["deger"], "rap": lambda x: -x["rap"], "ad": lambda x: x["ad"].lower(),
+            "ucuz": lambda x: x["deger"] or 10**12, "talep": lambda x: (-talep_sira.get(x["talep"], -1), -x["deger"]),
+        }.get(sirala, lambda x: -x["deger"])
+        liste = sorted(liste, key=anahtar)
+        try:
+            sayfa = max(0, int(request.query.get("sayfa", "0")))
+        except ValueError:
+            sayfa = 0
+        boy = 40
+        parca = liste[sayfa * boy:(sayfa + 1) * boy]
+        resimler = await cog.esya_resimleri([x["id"] for x in parca])
+        return web.json_response({
+            "toplam": len(liste), "sayfa": sayfa, "devam": (sayfa + 1) * boy < len(liste),
+            "limitedlar": [{**x, "resim": resimler.get(x["id"])} for x in parca],
+        })
+
+    async def roblox_limited(self, request):
+        self._giris_sart(request)
+        try:
+            aid = int(request.match_info["id"])
+        except ValueError:
+            return hata("Geçersiz eşya.")
+        try:
+            return web.json_response(await self._cog("Roblox").limited_detay(aid))
+        except APIError as e:
+            return hata(str(e), 404)
+
+    async def roblox_avatar(self, request):
+        self._giris_sart(request)
+        q = request.query.get("q", "").strip().lstrip("@")
+        if len(q) < 3:
+            return hata("Roblox kullanıcı adını yaz (en az 3 harf).")
+        try:
+            a = await self._cog("Roblox").avatar_veri(q)
+        except APIError as e:
+            return hata(str(e), 502)
+        if not a:
+            return hata("Bu isimde Roblox kullanıcısı bulunamadı.", 404)
+        return web.json_response(a)
 
     async def valorant(self, request):
         self._giris_sart(request)
