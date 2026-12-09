@@ -142,8 +142,37 @@ class DB:
                 anahtar TEXT PRIMARY KEY,
                 deger TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS arkadaslar (
+                gonderen INTEGER NOT NULL,
+                alan INTEGER NOT NULL,
+                kabul INTEGER NOT NULL DEFAULT 0,
+                zaman INTEGER NOT NULL,
+                PRIMARY KEY (gonderen, alan)
+            );
+            CREATE TABLE IF NOT EXISTS dm (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                gonderen INTEGER NOT NULL,
+                alan INTEGER NOT NULL,
+                metin TEXT NOT NULL,
+                zaman INTEGER NOT NULL,
+                okundu INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS dm_cift ON dm (gonderen, alan, id);
+            CREATE INDEX IF NOT EXISTS dm_alan ON dm (alan, okundu);
+            CREATE TABLE IF NOT EXISTS rozetler (
+                kullanici_id INTEGER NOT NULL,
+                anahtar TEXT NOT NULL,
+                zaman INTEGER NOT NULL,
+                bildirildi INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (kullanici_id, anahtar)
+            );
             """
         )
+        # Sonradan eklenen sütunlar (eski veritabanları için)
+        var = {r[1] for r in self.c.execute("PRAGMA table_info(kullanicilar)")}
+        for sutun, tanim in (("kapak", "TEXT NOT NULL DEFAULT 'kar'"), ("durum", "TEXT NOT NULL DEFAULT ''")):
+            if sutun not in var:
+                self.c.execute(f"ALTER TABLE kullanicilar ADD COLUMN {sutun} {tanim}")
         self.c.commit()
 
     def bos(self) -> bool:
@@ -206,7 +235,29 @@ def kullanici_json(r: sqlite3.Row, simdi: int | None = None) -> dict:
         "id": r["id"], "ad": r["ad"], "avatar": r["avatar"], "bio": r["bio"],
         "olusturma": r["olusturma"], "son_gorulme": r["son_gorulme"],
         "online": simdi - r["son_gorulme"] < ONLINE_SANIYE, "mesaj_sayisi": r["mesaj_sayisi"],
+        "kapak": r["kapak"] if "kapak" in r.keys() else "kar", "durum": r["durum"] if "durum" in r.keys() else "",
     }
+
+
+KAPAKLAR = ("kar", "noel", "ayaz", "kuzey", "somine", "gece", "gunbatimi", "orman")
+
+# Rozetler: (anahtar, ad, açıklama, emoji, hedef). Hedefi olanlar sayaçla, olmayanlar olayla kazanılır.
+ROZETLER = [
+    ("ilk10", "İlk 10", "Dedokistan'ın ilk 10 üyesinden biri", "🏅", None),
+    ("ilk_mesaj", "İlk Söz", "Global sohbete ilk mesajını yaz", "💬", 1),
+    ("geveze", "Geveze", "Global sohbete 100 mesaj yaz", "🗣️", 100),
+    ("efsane", "Sohbet Efsanesi", "Global sohbete 1000 mesaj yaz", "👑", 1000),
+    ("sosyal", "Sosyal Kelebek", "İlk arkadaşını ekle", "🤝", 1),
+    ("populer", "Popüler", "10 arkadaşa ulaş", "⭐", 10),
+    ("fisilti", "Fısıltı", "İlk özel mesajını gönder", "✉️", 1),
+    ("kalem", "Kendini Anlat", "Profiline bir 'hakkımda' yaz", "✍️", None),
+    ("mudavim", "Müdavim", "30 gündür üyesin", "📅", 30),
+    ("kidemli", "Kıdemli", "1 yıldır üyesin", "🎖️", 365),
+    ("gece", "Gece Kuşu", "Gece 02:00-05:00 arası sohbete yaz", "🦉", None),
+    ("noel", "Noel Ruhu", "Aralık ayında uygulamaya gir", "🎄", None),
+    ("yilbasi", "Yeni Yıl Gecesi", "Yılbaşı gecesi (23:00-01:00) online ol", "🎆", None),
+]
+ROZET_SOZLUK = {r[0]: r for r in ROZETLER}
 
 
 class Mobil(commands.Cog, name="Mobil Uygulama"):
@@ -242,6 +293,13 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         r.add_post("/api/ben", self.ben_guncelle)
         r.add_get("/api/online", self.online)
         r.add_get("/api/kullanici/{ad}", self.kullanici)
+        r.add_get("/api/sayaclar", self.sayaclar)
+        r.add_get("/api/arkadaslar", self.arkadaslar)
+        r.add_post("/api/arkadas", self.arkadas_islem)
+        r.add_get("/api/dm", self.dm_liste)
+        r.add_get("/api/dm-yeni", self.dm_yeni)
+        r.add_get("/api/dm/{ad}", self.dm_al)
+        r.add_post("/api/dm/{ad}", self.dm_gonder)
         r.add_get("/api/sohbet", self.sohbet_al)
         r.add_post("/api/sohbet", self.sohbet_gonder)
         r.add_get("/api/hava", self.hava)
@@ -419,8 +477,13 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         u = self._giris_sart(request)
         d = await self._govde(request)
         avatar = str(d.get("avatar", u["avatar"]))[:8] or u["avatar"]
-        bio = str(d.get("bio", u["bio"]))[:150]
-        self.db.yaz("UPDATE kullanicilar SET avatar = ?, bio = ? WHERE id = ?", avatar, bio, u["id"])
+        bio = re.sub(r"\n{3,}", "\n\n", str(d.get("bio", u["bio"])))[:150]
+        kapak = str(d.get("kapak", u["kapak"]))
+        if kapak not in KAPAKLAR:
+            kapak = u["kapak"]
+        durum = " ".join(str(d.get("durum", u["durum"])).split())[:40]
+        self.db.yaz("UPDATE kullanicilar SET avatar = ?, bio = ?, kapak = ?, durum = ? WHERE id = ?", avatar, bio, kapak, durum, u["id"])
+        self._rozet_denetle(u["id"])
         return web.json_response(kullanici_json(self.db.bir("SELECT * FROM kullanicilar WHERE id = ?", u["id"])))
 
     async def online(self, request):
@@ -435,11 +498,245 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         })
 
     async def kullanici(self, request):
-        self._giris_sart(request)
+        ben = self._giris_sart(request)
         u = self.db.bir("SELECT * FROM kullanicilar WHERE ad = ?", request.match_info["ad"])
         if not u:
             return hata("Kullanıcı bulunamadı.", 404)
-        return web.json_response(kullanici_json(u))
+        if u["id"] == ben["id"]:
+            self._rozet_denetle(u["id"])
+        rozetler = self._rozetler(u)
+        return web.json_response(kullanici_json(u) | {
+            "ben": u["id"] == ben["id"],
+            "arkadaslik": self._arkadaslik(ben["id"], u["id"]),
+            "arkadas_sayisi": self._arkadas_sayisi(u["id"]),
+            # Başkasının profilinde yalnızca kazanılan rozetler görünür
+            "rozetler": rozetler if u["id"] == ben["id"] else [r for r in rozetler if r["kazanildi"]],
+            "rozet_toplam": len(ROZETLER),
+        })
+
+    # ----------------------------- rozetler ----------------------------- #
+    def _arkadas_sayisi(self, uid: int) -> int:
+        return self.db.bir("SELECT COUNT(*) n FROM arkadaslar WHERE kabul = 1 AND (gonderen = ? OR alan = ?)", uid, uid)["n"]
+
+    def _rozet_ver(self, uid: int, anahtar: str) -> bool:
+        if self.db.bir("SELECT 1 FROM rozetler WHERE kullanici_id = ? AND anahtar = ?", uid, anahtar):
+            return False
+        self.db.yaz("INSERT OR IGNORE INTO rozetler (kullanici_id, anahtar, zaman) VALUES (?,?,?)", uid, anahtar, int(time.time()))
+        return True
+
+    def _ilerleme(self, u: sqlite3.Row) -> dict[str, int]:
+        uid = u["id"]
+        gun = (int(time.time()) - u["olusturma"]) // 86400
+        arkadas = self._arkadas_sayisi(uid)
+        dm = self.db.bir("SELECT COUNT(*) n FROM dm WHERE gonderen = ?", uid)["n"]
+        m = u["mesaj_sayisi"]
+        return {"ilk_mesaj": m, "geveze": m, "efsane": m, "sosyal": arkadas, "populer": arkadas,
+                "fisilti": dm, "mudavim": gun, "kidemli": gun}
+
+    def _rozet_denetle(self, uid: int) -> list[str]:
+        """Kazanılmış ama verilmemiş rozetleri verir; yeni kazanılanları döndürür."""
+        u = self.db.bir("SELECT * FROM kullanicilar WHERE id = ?", uid)
+        if not u:
+            return []
+        yeni = []
+        ilerleme = self._ilerleme(u)
+        simdi = datetime.now(TZ)
+        for anahtar, _, _, _, hedef in ROZETLER:
+            if hedef is not None:
+                kazandi = ilerleme.get(anahtar, 0) >= hedef
+            elif anahtar == "ilk10":
+                kazandi = uid <= 10
+            elif anahtar == "kalem":
+                kazandi = bool(u["bio"].strip())
+            elif anahtar == "noel":
+                kazandi = simdi.month == 12
+            elif anahtar == "yilbasi":
+                kazandi = (simdi.month == 12 and simdi.day == 31 and simdi.hour >= 23) or (simdi.month == 1 and simdi.day == 1 and simdi.hour < 1)
+            else:
+                kazandi = False  # olayla verilir (gece kuşu)
+            if kazandi and self._rozet_ver(uid, anahtar):
+                yeni.append(anahtar)
+        return yeni
+
+    def _rozetler(self, u: sqlite3.Row) -> list[dict]:
+        alinan = {r["anahtar"]: r["zaman"] for r in self.db.q("SELECT * FROM rozetler WHERE kullanici_id = ?", u["id"])}
+        ilerleme = self._ilerleme(u)
+        out = []
+        for anahtar, ad, aciklama, emoji, hedef in ROZETLER:
+            out.append({
+                "anahtar": anahtar, "ad": ad, "aciklama": aciklama, "emoji": emoji,
+                "kazanildi": anahtar in alinan, "zaman": alinan.get(anahtar),
+                "ilerleme": min(ilerleme.get(anahtar, 0), hedef) if hedef else None, "hedef": hedef,
+            })
+        out.sort(key=lambda r: (not r["kazanildi"], -(r["zaman"] or 0)))
+        return out
+
+    async def sayaclar(self, request):
+        """Rozet/DM/istek sayaçları: uygulama ara ara çağırır, yeni rozetleri de bildirir."""
+        u = self._giris_sart(request)
+        self._rozet_denetle(u["id"])
+        yeni = [r["anahtar"] for r in self.db.q("SELECT anahtar FROM rozetler WHERE kullanici_id = ? AND bildirildi = 0", u["id"])
+                if r["anahtar"] in ROZET_SOZLUK]
+        if yeni:
+            self.db.yaz("UPDATE rozetler SET bildirildi = 1 WHERE kullanici_id = ?", u["id"])
+        return web.json_response({
+            "dm": self.db.bir("SELECT COUNT(*) n FROM dm WHERE alan = ? AND okundu = 0", u["id"])["n"],
+            "istek": self.db.bir("SELECT COUNT(*) n FROM arkadaslar WHERE alan = ? AND kabul = 0", u["id"])["n"],
+            "yeni_rozetler": [
+                {"anahtar": k, "ad": ROZET_SOZLUK[k][1], "aciklama": ROZET_SOZLUK[k][2], "emoji": ROZET_SOZLUK[k][3]} for k in yeni
+            ],
+        })
+
+    # ---------------------------- arkadaşlık ---------------------------- #
+    def _arkadaslik(self, ben: int, o: int) -> str:
+        """yok | gonderildi | geldi | arkadas | ben"""
+        if ben == o:
+            return "ben"
+        r = self.db.bir("SELECT * FROM arkadaslar WHERE (gonderen = ? AND alan = ?) OR (gonderen = ? AND alan = ?)", ben, o, o, ben)
+        if not r:
+            return "yok"
+        if r["kabul"]:
+            return "arkadas"
+        return "gonderildi" if r["gonderen"] == ben else "geldi"
+
+    async def arkadaslar(self, request):
+        u = self._giris_sart(request)
+        simdi = int(time.time())
+        def liste(sql: str) -> list[dict]:
+            return [kullanici_json(r, simdi) for r in self.db.q(sql, u["id"], u["id"]) if r["id"] != u["id"]]
+        arkadas = liste("""SELECT k.* FROM arkadaslar a JOIN kullanicilar k ON k.id = CASE WHEN a.gonderen = ? THEN a.alan ELSE a.gonderen END
+                           WHERE a.kabul = 1 AND ? IN (a.gonderen, a.alan) ORDER BY k.son_gorulme DESC""")
+        gelen = [kullanici_json(r, simdi) for r in self.db.q(
+            "SELECT k.* FROM arkadaslar a JOIN kullanicilar k ON k.id = a.gonderen WHERE a.alan = ? AND a.kabul = 0 ORDER BY a.zaman DESC", u["id"])]
+        giden = [kullanici_json(r, simdi) for r in self.db.q(
+            "SELECT k.* FROM arkadaslar a JOIN kullanicilar k ON k.id = a.alan WHERE a.gonderen = ? AND a.kabul = 0 ORDER BY a.zaman DESC", u["id"])]
+        return web.json_response({"arkadaslar": arkadas, "gelen": gelen, "giden": giden})
+
+    async def arkadas_islem(self, request):
+        """{"ad": "...", "islem": "ekle" | "kabul" | "reddet" | "sil"}"""
+        u = self._giris_sart(request)
+        if not self._sinirla(request, 30, 60):
+            return hata("Biraz yavaş ol.", 429)
+        d = await self._govde(request)
+        islem = str(d.get("islem", ""))
+        o = self.db.bir("SELECT * FROM kullanicilar WHERE ad = ?", str(d.get("ad", ""))[:20])
+        if not o:
+            return hata("Kullanıcı bulunamadı.", 404)
+        if o["id"] == u["id"]:
+            return hata("Kendini arkadaş ekleyemezsin. 🙂")
+        durum = self._arkadaslik(u["id"], o["id"])
+        if islem == "ekle":
+            if durum == "geldi":  # o zaten istek atmış: direkt arkadaş olun
+                self.db.yaz("UPDATE arkadaslar SET kabul = 1, zaman = ? WHERE gonderen = ? AND alan = ?", int(time.time()), o["id"], u["id"])
+            elif durum == "yok":
+                bekleyen = self.db.bir("SELECT COUNT(*) n FROM arkadaslar WHERE gonderen = ? AND kabul = 0", u["id"])["n"]
+                if bekleyen >= 50:
+                    return hata("Çok fazla bekleyen isteğin var.")
+                self.db.yaz("INSERT OR IGNORE INTO arkadaslar (gonderen, alan, kabul, zaman) VALUES (?,?,0,?)", u["id"], o["id"], int(time.time()))
+        elif islem == "kabul":
+            if durum != "geldi":
+                return hata("Bekleyen bir istek yok.")
+            self.db.yaz("UPDATE arkadaslar SET kabul = 1, zaman = ? WHERE gonderen = ? AND alan = ?", int(time.time()), o["id"], u["id"])
+        elif islem in ("reddet", "sil"):
+            self.db.yaz("DELETE FROM arkadaslar WHERE (gonderen = ? AND alan = ?) OR (gonderen = ? AND alan = ?)", u["id"], o["id"], o["id"], u["id"])
+        else:
+            return hata("Geçersiz işlem.")
+        self._rozet_denetle(u["id"])
+        self._rozet_denetle(o["id"])
+        self._mesaj_haber()
+        return web.json_response({"arkadaslik": self._arkadaslik(u["id"], o["id"])})
+
+    # ------------------------------- DM -------------------------------- #
+    @staticmethod
+    def _dm_json(r: sqlite3.Row, ben_id: int) -> dict:
+        return {"id": r["id"], "metin": r["metin"], "zaman": r["zaman"], "ben": r["gonderen"] == ben_id, "okundu": bool(r["okundu"])}
+
+    async def dm_liste(self, request):
+        u = self._giris_sart(request)
+        simdi = int(time.time())
+        rows = self.db.q(
+            """SELECT k.*, d.metin son_metin, d.zaman son_zaman, d.gonderen son_gonderen,
+                      (SELECT COUNT(*) FROM dm x WHERE x.gonderen = k.id AND x.alan = ? AND x.okundu = 0) okunmamis
+               FROM (SELECT CASE WHEN gonderen = ? THEN alan ELSE gonderen END diger, MAX(id) son
+                     FROM dm WHERE ? IN (gonderen, alan) GROUP BY diger) s
+               JOIN dm d ON d.id = s.son JOIN kullanicilar k ON k.id = s.diger
+               ORDER BY d.id DESC LIMIT 100""",
+            u["id"], u["id"], u["id"],
+        )
+        return web.json_response({"sohbetler": [{
+            "kullanici": kullanici_json(r, simdi), "son": r["son_metin"], "zaman": r["son_zaman"],
+            "ben": r["son_gonderen"] == u["id"], "okunmamis": r["okunmamis"],
+        } for r in rows]})
+
+    async def dm_yeni(self, request):
+        """Bildirim servisi için: ?sonra=<id> sonrası gelen okunmamış özel mesajlar (okundu işaretlemez)."""
+        u = self._giris_sart(request)
+        try:
+            sonra = int(request.query.get("sonra", "0"))
+        except ValueError:
+            sonra = 0
+        son = self.db.bir("SELECT MAX(id) m FROM dm WHERE alan = ?", u["id"])["m"] or 0
+        if sonra <= 0:
+            return web.json_response({"son": son, "mesajlar": []})
+        rows = self.db.q(
+            "SELECT d.id, d.metin, d.zaman, k.ad, k.avatar FROM dm d JOIN kullanicilar k ON k.id = d.gonderen "
+            "WHERE d.alan = ? AND d.id > ? AND d.okundu = 0 ORDER BY d.id LIMIT 20", u["id"], sonra)
+        return web.json_response({"son": son, "mesajlar": [
+            {"id": r["id"], "yazar": r["ad"], "avatar": r["avatar"], "metin": r["metin"], "zaman": r["zaman"], "kaynak": "dm", "ben": False}
+            for r in rows]})
+
+    def _dm_karsi(self, request, u) -> sqlite3.Row:
+        o = self.db.bir("SELECT * FROM kullanicilar WHERE ad = ?", request.match_info["ad"])
+        if not o:
+            raise web.HTTPNotFound(text='{"hata": "Kullanıcı bulunamadı."}', content_type="application/json")
+        if o["id"] == u["id"]:
+            raise web.HTTPBadRequest(text='{"hata": "Kendine mesaj atamazsın."}', content_type="application/json")
+        return o
+
+    async def dm_al(self, request):
+        u = self._giris_sart(request)
+        o = self._dm_karsi(request, u)
+        try:
+            sonra = int(request.query.get("sonra", "0"))
+            bekle = min(max(float(request.query.get("bekle", "0")), 0), 30)
+        except ValueError:
+            sonra, bekle = 0, 0
+        sql = "SELECT * FROM dm WHERE ((gonderen = ? AND alan = ?) OR (gonderen = ? AND alan = ?))"
+        a = (u["id"], o["id"], o["id"], u["id"])
+        if sonra > 0:
+            rows = self.db.q(sql + " AND id > ? ORDER BY id LIMIT 100", *a, sonra)
+            if not rows and bekle:
+                try:
+                    await asyncio.wait_for(self.yeni_mesaj.wait(), bekle)
+                except asyncio.TimeoutError:
+                    pass
+                rows = self.db.q(sql + " AND id > ? ORDER BY id LIMIT 100", *a, sonra)
+        else:
+            rows = list(reversed(self.db.q(sql + " ORDER BY id DESC LIMIT 80", *a)))
+        if any(r["alan"] == u["id"] and not r["okundu"] for r in rows):
+            self.db.yaz("UPDATE dm SET okundu = 1 WHERE gonderen = ? AND alan = ? AND okundu = 0", o["id"], u["id"], onemli=False)
+        # Karşı taraf en son neyi okudu (görüldü bilgisi)
+        okunan = self.db.bir("SELECT MAX(id) m FROM dm WHERE gonderen = ? AND alan = ? AND okundu = 1", u["id"], o["id"])["m"] or 0
+        return web.json_response({
+            "kullanici": kullanici_json(o), "arkadaslik": self._arkadaslik(u["id"], o["id"]),
+            "mesajlar": [self._dm_json(r, u["id"]) for r in rows], "goruldu": okunan,
+        })
+
+    async def dm_gonder(self, request):
+        u = self._giris_sart(request)
+        o = self._dm_karsi(request, u)
+        d = await self._govde(request)
+        metin = re.sub(r"\s+\n", "\n", str(d.get("metin", ""))).strip()[:1000]
+        if not metin:
+            return hata("Boş mesaj gönderilemez.")
+        simdi = time.monotonic()
+        if simdi - self.son_mesaj.get(-u["id"], 0) < 0.7:
+            return hata("Çok hızlı yazıyorsun, yavaş ol. 🐢", 429)
+        self.son_mesaj[-u["id"]] = simdi
+        mid = self.db.yaz("INSERT INTO dm (gonderen, alan, metin, zaman) VALUES (?,?,?,?)", u["id"], o["id"], metin, int(time.time()))
+        self._mesaj_haber()
+        self._rozet_ver(u["id"], "fisilti")
+        return web.json_response(self._dm_json(self.db.bir("SELECT * FROM dm WHERE id = ?", mid), u["id"]))
 
     # ------------------------------ sohbet ------------------------------ #
     @staticmethod
@@ -493,6 +790,8 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         )
         self._mesaj_haber()
         self.db.yaz("UPDATE kullanicilar SET mesaj_sayisi = mesaj_sayisi + 1 WHERE id = ?", u["id"])
+        if 2 <= datetime.now(TZ).hour < 5:
+            self._rozet_ver(u["id"], "gece")
         asyncio.create_task(self._discorda_ilet(u["avatar"], u["ad"], metin))
         r = self.db.bir("SELECT * FROM mesajlar WHERE id = ?", mid)
         return web.json_response(self._mesaj_json(r, u["id"]))

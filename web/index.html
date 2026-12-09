@@ -103,10 +103,33 @@ nav.menu button.aktif span{background:var(--yuzey3)}
 .rozet{display:inline-block;font-size:10px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;background:rgba(139,147,255,.15);color:#8B93FF;border-radius:6px;padding:2px 6px;margin-left:6px}
 .hikon{width:44px;height:44px;object-fit:contain;flex:none}.hikon.buyuk{width:84px;height:84px}
 svg.grafik{width:100%;height:120px}
+#kar{position:fixed;inset:0;pointer-events:none;z-index:8}
+.kizak{position:fixed;left:100%;z-index:8;pointer-events:none;font-size:30px;white-space:nowrap;animation:kiz 9s linear forwards;filter:drop-shadow(0 2px 6px rgba(0,0,0,.5))}
+.kizak .toz{display:inline-block;width:90px;height:3px;margin-left:4px;vertical-align:middle;background:linear-gradient(90deg,#FFE58A,transparent);border-radius:3px;box-shadow:0 0 10px #FFE58A}
+@keyframes kiz{0%{transform:translate(0,0)}25%{transform:translate(-40vw,-10px)}50%{transform:translate(-80vw,6px)}75%{transform:translate(-120vw,-8px)}100%{transform:translate(calc(-100vw - 360px),0)}}
+.isiklar{position:relative;overflow:hidden;background:linear-gradient(135deg,rgba(200,30,50,.22),rgba(20,110,60,.22)),var(--yuzey)!important;padding-top:26px!important}
+.isiklar i{position:absolute;top:6px;width:7px;height:10px;border-radius:50% 50% 45% 45%;box-shadow:0 0 10px currentColor;animation:isik 1.5s ease-in-out infinite alternate}
+.isiklar::before{content:"";position:absolute;left:0;right:0;top:2px;height:8px;border-bottom:1.5px solid rgba(255,255,255,.25);border-radius:0 0 50% 50%}
+@keyframes isik{from{opacity:.35}to{opacity:1}}
+#ust{position:fixed;inset:0;z-index:7;background:var(--arka);overflow-y:auto;-webkit-overflow-scrolling:touch;animation:gir .3s var(--egri) both}
+#ust .yaz{bottom:var(--alt)!important}
+.kapak{position:relative;height:200px;overflow:hidden}.kapak svg{position:absolute;inset:0;width:100%;height:100%}
+.yuvar{position:absolute;top:calc(var(--ust) + 10px);z-index:2;width:40px;height:40px;border-radius:50%;border:0;background:rgba(0,0,0,.45);color:#fff;font-size:20px;cursor:pointer;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.pAvatar{position:relative;width:104px;height:104px;border-radius:50%;background:var(--yuzey2);border:4px solid var(--arka);display:grid;place-items:center;font-size:52px}
+.rozetIzgara{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.rozetK{background:var(--yuzey);border:1px solid var(--cizgi);border-radius:16px;padding:12px 6px;text-align:center;cursor:pointer;min-width:0}
+.rozetK .e{font-size:30px;opacity:.35;filter:grayscale(1)}.rozetK.var .e{opacity:1;filter:none}
+.rozetK.var{background:radial-gradient(90% 70% at 50% 0%,rgba(255,197,61,.16),transparent),var(--yuzey);border-color:rgba(255,197,61,.35)}
+.cubuk{height:4px;border-radius:4px;background:var(--yuzey3);margin:6px 6px 2px;overflow:hidden}.cubuk b{display:block;height:100%;background:var(--sari)}
+.sayiRozet{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--kirmizi);color:#fff;font-size:11px;font-weight:700;display:inline-grid;place-items:center}
+nav.menu button span{position:relative}nav.menu .sayiRozet{position:absolute;top:-4px;right:6px}
+.toast{position:fixed;left:12px;right:12px;top:calc(var(--ust) + 12px);z-index:10;max-width:420px;margin:0 auto;display:flex;gap:12px;align-items:center;background:var(--yuzey2);border:1px solid rgba(255,197,61,.4);border-radius:18px;padding:12px 16px;box-shadow:0 16px 40px rgba(0,0,0,.5);animation:gir .4s var(--egri) both}
+.sekmeler{display:flex;gap:6px;margin:4px 0 14px}.sekmeler .cip{position:relative}.sekmeler .sayiRozet{margin-left:2px}
 </style>
 </head>
 <body>
 <div id="kok"></div>
+<div id="ust" hidden></div><canvas id="kar"></canvas>
 <nav class="menu" id="menu" hidden></nav>
 
 <script>
@@ -258,7 +281,8 @@ function ciz() {
   if (!token) return girisEkrani();
   const m = $("#menu");
   m.hidden = false;
-  m.innerHTML = SEKMELER.map(([k, e, a]) => `<button class="${k === sekme ? "aktif" : ""}" data-s="${k}"><span>${e}</span>${a}</button>`).join("");
+  const rz = sosyal.dm + sosyal.istek;
+  m.innerHTML = SEKMELER.map(([k, e, a]) => `<button class="${k === sekme ? "aktif" : ""}" data-s="${k}"><span>${e}${k === "sohbet" && rz ? `<b class="sayiRozet">${rz > 99 ? "99+" : rz}</b>` : ""}</span>${a}</button>`).join("");
   m.querySelectorAll("button").forEach(b => b.onclick = () => { sekme = b.dataset.s; if (sekme !== "kesfet") kesfetDetay = null; ciz(); scrollTo(0, 0); });
   ({ana: anaSayfa, sohbet: sohbetEkrani, kesfet: kesfetEkrani, online: onlineEkrani, profil: profilEkrani})[sekme]();
 }
@@ -273,7 +297,7 @@ async function anaSayfa() {
     <div class="istat"><div class="kart"><b id="iOn">…</b><span class="soluk kucuk"><span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--yesil);margin-right:5px;vertical-align:middle"></span>Online</span></div>
       <div class="kart"><b id="iUye">…</b><span class="soluk kucuk">Üye</span></div>
       <div class="kart"><b id="iSun">…</b><span class="soluk kucuk">Sunucu</span></div></div>
-    <div class="kart" style="margin-top:12px"><div class="soluk" style="font-size:13px">Yılbaşına</div><div class="sayac" id="sayac"></div></div>
+    <div class="kart${kis.acik ? " isiklar" : ""}" style="margin-top:12px">${kis.acik ? isikHtml() : ""}<div class="soluk" style="font-size:13px">🎄 Yılbaşına</div><div class="sayac" id="sayac"></div></div>
     <div class="kart dokun" style="margin-top:14px;cursor:pointer" id="sohbeteGit">
       <div class="satir">${kIkon(SEKMELER[1][1], "#5AA9FF")}<div class="esnek"><div class="kalin" style="font-size:16px">Global sohbet</div>
       <div class="soluk" style="font-size:13px">Uygulama ve Discord aynı odada</div></div><span class="soluk" style="font-size:20px">›</span></div></div>
@@ -297,12 +321,20 @@ async function anaSayfa() {
 }
 
 // ---------------------------------------------------------------- sohbet
+let sohbetSekme = "global";
+const sohbetSekmeleri = () => `<h1>Sohbet</h1><div class="sekmeler">${[["global", "🌍 Global", 0], ["dm", "✉️ Mesajlar", sosyal.dm], ["arkadas", "👥 Arkadaşlar", sosyal.istek]].map(([k, a, n]) =>
+  `<button class="cip${k === sohbetSekme ? " secili" : ""}" data-ss="${k}">${a}${n ? `<b class="sayiRozet">${n}</b>` : ""}</button>`).join("")}</div>`;
+function sohbetSekmeBagla() { document.querySelectorAll("[data-ss]").forEach(b => b.onclick = () => { sohbetSekme = b.dataset.ss; ciz(); scrollTo(0, 0); }); }
 async function sohbetEkrani() {
-  $("#kok").innerHTML = `<div class="sayfa"><h1>Global sohbet</h1><p class="alt-baslik">Uygulama ve Discord aynı odada</p>
+  if (sohbetSekme === "dm") return dmListesi();
+  if (sohbetSekme === "arkadas") return arkadaslarEkrani();
+  $("#kok").innerHTML = `<div class="sayfa">${sohbetSekmeleri()}<p class="alt-baslik">Uygulama ve Discord aynı odada</p>
     <div class="sohbet" id="mesajlar">${iskelet(4)}</div></div>
     <div class="yaz"><form id="yazForm"><input class="giris" id="yazGiris" placeholder="Mesaj yaz…" maxlength="500" autocomplete="off" enterkeyhint="send">
     <button class="dugme" aria-label="Gönder">➤</button></form></div>`;
+  sohbetSekmeBagla();
   const kutu = $("#mesajlar");
+  kutu.onclick = e => { const p = e.target.closest("[data-profil]"); if (p) profilAc(p.dataset.profil); };
   const goruldu = new Set();
   const ekle = (liste, ilk) => {
     if (ilk) kutu.innerHTML = liste.length ? "" : `<p class="soluk" style="text-align:center">Henüz mesaj yok. İlk sen yaz! 👋</p>`;
@@ -312,7 +344,8 @@ async function sohbetEkrani() {
       goruldu.add(m.id); sohbetSon = Math.max(sohbetSon, m.id);
       const d = document.createElement("div");
       d.className = "mesaj" + (m.ben ? " ben" : "");
-      d.innerHTML = `${m.ben ? "" : avatar(m.avatar)}<div class="balon">${m.ben ? "" : `<div class="yazar">${esc(m.yazar)}${m.kaynak === "discord" ? ' <span class="soluk">· Discord</span>' : ""}</div>`}<div></div><div class="zaman">${saat(m.zaman)}</div></div>`;
+      const pr = m.kaynak !== "discord" && !m.ben ? ` data-profil="${esc(m.yazar)}" style="cursor:pointer"` : "";
+      d.innerHTML = `${m.ben ? "" : `<span${pr}>${avatar(m.avatar)}</span>`}<div class="balon">${m.ben ? "" : `<div class="yazar"><span${pr}>${esc(m.yazar)}</span>${m.kaynak === "discord" ? ' <span class="soluk">· Discord</span>' : ""}</div>`}<div></div><div class="zaman">${saat(m.zaman)}</div></div>`;
       d.querySelector(".balon > div:nth-last-child(2)").textContent = m.metin;
       kutu.appendChild(d);
     }
@@ -638,38 +671,307 @@ function onlineEkrani() {
   yukle($("#oListe"), async () => {
     const d = await api("/api/online");
     $("#oOzet").textContent = `${d.online} online • ${d.uye} üye`;
-    $("#oListe").innerHTML = `<div class="liste">${d.kullanicilar.map(k => `<div class="oge"><span style="position:relative">${avatar(k.avatar).replace('class="av"', 'class="av" style="width:44px;height:44px;font-size:24px"')}
+    $("#oListe").innerHTML = `<div class="liste">${d.kullanicilar.map(k => `<div class="oge dokun" data-profil="${esc(k.ad)}" style="cursor:pointer"><span style="position:relative">${avatar(k.avatar).replace('class="av"', 'class="av" style="width:44px;height:44px;font-size:24px"')}
       ${k.online ? '<span style="position:absolute;right:0;bottom:0;width:12px;height:12px;border-radius:50%;background:var(--yesil);border:2px solid var(--yuzey)"></span>' : ""}</span>
-      <div class="esnek"><div class="kalin">${esc(k.ad)}${k.id === ben?.id ? ' <span class="soluk kucuk">(sen)</span>' : ""}</div><div class="soluk kucuk tek">${k.online ? "🟢 Şu an online" : "Son görülme: " + once(k.son_gorulme)}${k.bio ? " • " + esc(k.bio) : ""}</div></div>
+      <div class="esnek"><div class="kalin">${esc(k.ad)}${k.id === ben?.id ? ' <span class="soluk kucuk">(sen)</span>' : ""}</div><div class="soluk kucuk tek">${k.durum ? esc(k.durum) + " • " : ""}${k.online ? "🟢 Şu an online" : "Son görülme: " + once(k.son_gorulme)}${k.bio && !k.durum ? " • " + esc(k.bio) : ""}</div></div>
       <div class="soluk kucuk">💬 ${k.mesaj_sayisi}</div></div>`).join("")}</div>`;
+    $("#oListe").onclick = e => { const p = e.target.closest("[data-profil]"); if (p) profilAc(p.dataset.profil); };
   });
 }
 
-// ---------------------------------------------------------------- profil
-const AVATARLAR = ["😎", "🦊", "🐱", "🐶", "🐼", "🦁", "🐸", "👻", "🤖", "👽", "🎮", "🔥", "💀", "🐉", "🦄", "⚡"];
-function profilEkrani() {
-  const k = ben || {};
-  $("#kok").innerHTML = `<div class="sayfa"><h1>Profil</h1>
-    <div class="kart" style="text-align:center;margin-top:10px"><div style="font-size:64px">${/^https?:/.test(k.avatar || "") ? "🙂" : esc(k.avatar || "🙂")}</div>
-      <div style="font-size:24px;font-weight:700">${esc(k.ad)}</div><div class="soluk kucuk">Üyelik: ${k.olusturma ? new Date(k.olusturma * 1000).toLocaleDateString("tr-TR") : "—"} • 💬 ${k.mesaj_sayisi ?? 0} mesaj</div></div>
-    <h2>Avatar</h2><div style="display:flex;flex-wrap:wrap;gap:8px">${AVATARLAR.map(a => `<button class="cip ${a === k.avatar ? "secili" : ""}" data-a="${a}" style="font-size:22px;padding:6px 10px">${a}</button>`).join("")}</div>
-    <h2>Hakkımda</h2><form id="bioF" style="display:flex;gap:8px"><input class="giris" id="bio" maxlength="150" value="${esc(k.bio || "")}" placeholder="Kendinden bahset…"><button class="dugme" style="width:auto">Kaydet</button></form>
-    <div class="hata" id="pHata" hidden></div>
+// ---------------------------------------------------------------- yılbaşı teması
+const kis = {
+  acik: depo.al("kis_temasi") !== "0",
+  ayarla(v) { this.acik = v; depo.koy("kis_temasi", v ? "1" : "0"); this.baslat(); },
+  baslat() {
+    const c = $("#kar"), x = c.getContext("2d");
+    cancelAnimationFrame(this._k); clearTimeout(this._z);
+    if (!this.acik || matchMedia("(prefers-reduced-motion: reduce)").matches) { x.clearRect(0, 0, c.width, c.height); return; }
+    const taneler = Array.from({length: 55}, () => ({x: Math.random(), y: Math.random(), h: .025 + Math.random() * .05, b: .9 + Math.random() * 2.2, s: 6 + Math.random() * 20, f: .3 + Math.random() * .8, p: Math.random() * 6.3, a: .35 + Math.random() * .55}));
+    const bas = performance.now();
+    const kare = () => {
+      const d = devicePixelRatio || 1, w = innerWidth, h = innerHeight;
+      if (c.width !== w * d) { c.width = w * d; c.height = h * d; c.style.width = w + "px"; c.style.height = h + "px"; }
+      x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, w, h);
+      const t = (performance.now() - bas) / 1000;
+      for (const k of taneler) {
+        const yy = ((k.y + t * k.h) % 1.1) * h - h * .05, xx = k.x * w + Math.sin(t * k.f + k.p) * k.s;
+        x.fillStyle = `rgba(255,255,255,${k.a * .3})`; x.beginPath(); x.arc(xx, yy, k.b * 1.9, 0, 7); x.fill();
+        x.fillStyle = `rgba(255,255,255,${k.a})`; x.beginPath(); x.arc(xx, yy, k.b, 0, 7); x.fill();
+      }
+      this._k = requestAnimationFrame(kare);
+    };
+    kare();
+    // Noel Baba kızağı: arada bir ekranın üstünden geçer
+    const kizak = () => {
+      if (!this.acik) return;
+      const k = document.createElement("div");
+      k.className = "kizak";
+      k.style.top = `calc(var(--ust) + ${8 + Math.random() * 22}vh)`;
+      k.innerHTML = '🦌🦌<span style="position:relative;display:inline-block;font-size:36px">🛷<span style="position:absolute;left:10px;top:-16px;font-size:24px">🎅</span><span style="position:absolute;left:30px;top:-6px;font-size:14px">🎁</span></span><span class="toz"></span>';
+      document.body.appendChild(k);
+      setTimeout(() => k.remove(), 9500);
+      this._z = setTimeout(kizak, 25000 + Math.random() * 30000);
+    };
+    this._z = setTimeout(kizak, 5000);
+  },
+};
+const ISIK = ["#FF4D4D", "#FFD34D", "#4DE38A", "#4DB8FF", "#FF7AE0"];
+const isikHtml = () => Array.from({length: 14}, (_, i) => `<i style="left:${3.5 + i * 7}%;color:${ISIK[i % 5]};background:${ISIK[i % 5]};animation-delay:${(i % 5) * .3}s"></i>`).join("");
+
+// Profil kapakları (uygulamadakiyle aynı anahtarlar)
+const KAPAKLAR = [["kar", "Karlı gece", "#0B1E3F", "#24497F"], ["noel", "Noel", "#8C1022", "#0F4D2E"], ["ayaz", "Ayaz", "#9ED8F5", "#3C7FB8"],
+  ["kuzey", "Kuzey ışıkları", "#04131F", "#0B2A3A"], ["somine", "Şömine", "#2A0D06", "#9A3A12"], ["gece", "Yıldızlı gece", "#05060F", "#1A1440"],
+  ["gunbatimi", "Kış akşamı", "#FF8A5B", "#5B2A86"], ["orman", "Çam ormanı", "#0D2A20", "#2B6B4C"]];
+function kapakSvg(a) {
+  const k = KAPAKLAR.find(x => x[0] === a) || KAPAKLAR[0];
+  const cam = (x, y, b, r, kar = true) => [0, 1, 2].map(i => {
+    const ust = y - b + i * b * .26, g = b * (.32 + i * .14), alt = ust + b * .42;
+    return `<path d="M${x} ${ust}L${x - g / 2} ${alt}H${x + g / 2}Z" fill="${r}"/>` + (kar ? `<path d="M${x} ${ust}L${x - g * .18} ${ust + b * .12}H${x + g * .18}Z" fill="#fff" opacity=".85"/>` : "");
+  }).join("");
+  const yildiz = (n, ust = 70) => Array.from({length: n}, (_, i) => `<circle cx="${(i * 37.7) % 400}" cy="${(i * 53.3) % ust}" r="${.5 + (i % 3) * .4}" fill="#fff" opacity="${.4 + (i % 4) * .15}"/>`).join("");
+  const tepe = (r, s, d) => `<path d="M0 ${s}Q100 ${s - d} 200 ${s}T400 ${s - d / 2}V100H0Z" fill="${r}"/>`;
+  const sahne = {
+    kar: yildiz(30) + '<circle cx="320" cy="24" r="11" fill="#FFF6D8"/>' + tepe("#B9D3F0", 74, 8) + tepe("#EAF3FF", 86, 5) + cam(64, 88, 42, "#16324F") + cam(108, 90, 30, "#16324F"),
+    noel: Array.from({length: 15}, (_, i) => `<circle cx="${i * 28.5}" cy="${12 + Math.sin(i * .9) * 3}" r="3" fill="${ISIK[i % 5]}"/>`).join("") + tepe("#F3F7F3", 84, 4) + [0, 1, 2, 3, 4, 5].map(i => cam(32 + i * 72, 90, 36 + (i % 2) * 14, "#0A3A22")).join(""),
+    ayaz: Array.from({length: 23}, (_, i) => `<path d="M${i * 18 - 5} 0H${i * 18 + 5}L${i * 18} ${8 + (i * 37 % 11) * 1.6}Z" fill="#fff" opacity=".75"/>`).join("") + tepe("#E6F6FF", 80, 6),
+    kuzey: yildiz(40) + '<ellipse cx="200" cy="28" rx="230" ry="16" fill="#40F2A0" opacity=".4"/><ellipse cx="220" cy="38" rx="200" ry="9" fill="#7A5CFF" opacity=".3"/>' + tepe("#0E2433", 82, 5) + [0, 1, 2, 3, 4, 5, 6, 7].map(i => cam(20 + i * 52, 92, 26 + (i % 3) * 8, "#061018", false)).join(""),
+    somine: Array.from({length: 12}, (_, i) => `<circle cx="${(i * 71) % 400}" cy="${30 + (i * 29) % 60}" r="${14 + (i * 7) % 22}" fill="#FFB347" opacity=".18"/>`).join(""),
+    gece: yildiz(70, 95) + '<circle cx="312" cy="30" r="13" fill="#F3EBC8"/><circle cx="306" cy="26" r="12" fill="#05060F"/>',
+    gunbatimi: '<circle cx="120" cy="72" r="32" fill="#FFE0A0" opacity=".4"/><circle cx="120" cy="72" r="16" fill="#FFD27A"/>' + tepe("#3B1E5E", 78, 7) + tepe("#F5E9FF", 90, 3),
+    orman: [0, 1, 2].map(s => Array.from({length: 10}, (_, i) => cam(i * 44 + s * 14, 80 + s * 10, 32 + s * 10 + (i % 3) * 5, ["#1B4A37", "#123628", "#0A2219"][s])).join("")).join(""),
+  }[k[0]];
+  return `<svg viewBox="0 0 400 100" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="kg${k[0]}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${k[2]}"/><stop offset="1" stop-color="${k[3]}"/></linearGradient></defs><rect width="400" height="100" fill="url(#kg${k[0]})"/>${sahne}</svg>`;
+}
+
+// ---------------------------------------------------------------- sosyal: sayaçlar, rozet bildirimi
+const sosyal = {dm: 0, istek: 0};
+async function sayaclar() {
+  try {
+    const r = await api("/api/sayaclar", null, true);
+    const degisti = r.dm !== sosyal.dm || r.istek !== sosyal.istek;
+    sosyal.dm = r.dm; sosyal.istek = r.istek;
+    if (degisti && $("#ust").hidden && sekme !== "sohbet") ciz();
+    (r.yeni_rozetler || []).forEach((g, i) => setTimeout(() => {
+      const t = document.createElement("div");
+      t.className = "toast";
+      t.innerHTML = `<span style="font-size:30px">${esc(g.emoji)}</span><div><div class="sari kucuk kalin">Yeni rozet kazandın!</div><div class="kalin">${esc(g.ad)}</div><div class="soluk kucuk">${esc(g.aciklama)}</div></div>`;
+      t.onclick = () => t.remove();
+      document.body.appendChild(t); setTimeout(() => t.remove(), 4200);
+    }, i * 4500));
+  } catch {}
+}
+
+// ---------------------------------------------------------------- üst katman (profil / dm / düzenle)
+const ustYigin = [];
+let dmDongu = 0;
+function ustAc(e) { ustYigin.push(e); ustCiz(); }
+function ustGeri() { ustYigin.pop(); dmDongu++; ustCiz(); }
+function ustCiz() {
+  const u = $("#ust"), e = ustYigin.at(-1);
+  if (!e) { u.hidden = true; u.innerHTML = ""; document.body.style.overflow = ""; ciz(); return; }
+  u.hidden = false; document.body.style.overflow = "hidden"; u.scrollTop = 0;
+  if (e.tur === "profil") profilSayfasi(u, e.ad, true);
+  else if (e.tur === "dm") dmEkrani(u, e.ad);
+  else profilDuzenle(u);
+}
+const profilAc = ad => ustAc({tur: "profil", ad});
+const dmAc = ad => ustAc({tur: "dm", ad});
+const gunAyYil = z => new Date(z * 1000).toLocaleDateString("tr-TR", {day: "numeric", month: "long", year: "numeric"});
+
+async function profilSayfasi(el, ad, geri) {
+  el.innerHTML = `<div class="kapak" style="background:var(--yuzey)"></div>${iskelet(3)}`;
+  let p;
+  try { p = await api("/api/kullanici/" + encodeURIComponent(ad)); } catch (e) { el.innerHTML = (geri ? '<button class="yuvar" style="left:12px;position:fixed" onclick="ustGeri()">←</button>' : "") + `<div class="sayfa">${hataKutusu(e.message)}</div>`; return; }
+  const kazan = p.rozetler.filter(r => r.kazanildi).length;
+  const ark = {arkadas: ["✓ Arkadaşsınız", "sil", "ikincil"], gonderildi: ["⏳ İstek gönderildi", "sil", "ikincil"], geldi: ["➕ İsteği kabul et", "kabul", ""], yok: ["➕ Arkadaş ekle", "ekle", ""]}[p.arkadaslik] || ["", "", ""];
+  el.innerHTML = `<div class="kapak">${kapakSvg(p.kapak)}<div style="position:absolute;inset:0;background:linear-gradient(rgba(0,0,0,.2),transparent 40%,rgba(9,9,11,.6))"></div>
+      ${geri ? '<button class="yuvar" style="left:12px" id="pGeri">←</button>' : ""}${p.ben ? '<button class="yuvar" style="right:12px" id="pDuz">✎</button>' : ""}</div>
+    <div style="max-width:640px;margin:-52px auto 0;padding:0 18px calc(var(--alt) + 100px);position:relative">
+      <div class="pAvatar">${esc(p.avatar)}${p.online ? '<span style="position:absolute;right:4px;bottom:4px;width:18px;height:18px;border-radius:50%;background:var(--yesil);border:3px solid var(--arka)"></span>' : ""}${kis.acik ? '<span style="position:absolute;right:-8px;top:-14px;font-size:28px;transform:rotate(18deg)">🎅</span>' : ""}</div>
+      <div style="font-size:24px;font-weight:700;margin-top:10px">${esc(p.ad)} ${p.id <= 10 ? '<span class="rozet" style="color:var(--sari);background:rgba(255,197,61,.14)">KURUCU ÜYE</span>' : ""}</div>
+      ${p.durum ? `<div class="cip" style="margin-top:6px;cursor:default;color:var(--yazi)">${esc(p.durum)}</div>` : ""}
+      <div class="kucuk" style="margin-top:8px;color:${p.online ? "var(--yesil)" : "var(--soluk)"}">${p.online ? "Şu an çevrimiçi" : "Son görülme: " + once(p.son_gorulme)}</div>
+      ${p.bio ? `<p style="margin:10px 0 0;white-space:pre-wrap">${esc(p.bio)}</p>` : ""}
+      <div class="istat" style="margin-top:14px"><div class="kart"><b>${p.mesaj_sayisi}</b><span class="soluk kucuk">Mesaj</span></div><div class="kart"><b>${p.arkadas_sayisi}</b><span class="soluk kucuk">Arkadaş</span></div><div class="kart"><b>${kazan}/${p.rozet_toplam}</b><span class="soluk kucuk">Rozet</span></div></div>
+      <div class="soluk kucuk" style="margin:6px 4px 14px">${new Date(p.olusturma * 1000).toLocaleDateString("tr-TR", {month: "long", year: "numeric"})}'den beri üye</div>
+      ${p.ben ? '<button class="dugme ikincil" id="pDuz2">✎ Profili düzenle</button>' :
+        `<div style="display:flex;gap:8px"><button class="dugme ${ark[2]}" id="pArk">${ark[0]}</button><button class="dugme ikincil" id="pDm">💬 Mesaj</button></div>`}
+      <h2 style="display:flex;justify-content:space-between">Rozetler <span class="soluk kucuk" style="font-weight:400">${kazan} kazanıldı</span></h2>
+      <div class="rozetIzgara">${p.rozetler.map((r, i) => `<div class="rozetK${r.kazanildi ? " var" : ""}" data-r="${i}"><div class="e">${esc(r.emoji)}${r.kazanildi ? "" : '<span style="font-size:12px">🔒</span>'}</div><div class="kucuk kalin tek" style="margin-top:4px;${r.kazanildi ? "" : "color:var(--soluk)"}">${esc(r.ad)}</div>
+        ${!r.kazanildi && r.hedef ? `<div class="cubuk"><b style="width:${Math.min(100, r.ilerleme / r.hedef * 100)}%"></b></div><div class="soluk" style="font-size:10px">${r.ilerleme}/${r.hedef}</div>` : ""}</div>`).join("")}</div>
+      ${p.rozetler.length ? "" : '<p class="soluk">Henüz rozet yok.</p>'}
+      <div id="pEk"></div>
+    </div>`;
+  el.querySelector("#pGeri")?.addEventListener("click", ustGeri);
+  el.querySelectorAll("#pDuz,#pDuz2").forEach(b => b.onclick = () => ustAc({tur: "duzenle"}));
+  el.querySelector("#pDm")?.addEventListener("click", () => dmAc(p.ad));
+  el.querySelector("#pArk")?.addEventListener("click", async () => {
+    if (ark[1] === "sil" && !confirm(p.arkadaslik === "arkadas" ? "Arkadaşlıktan çıkarılsın mı?" : "İstek geri çekilsin mi?")) return;
+    try { await api("/api/arkadas", {ad: p.ad, islem: ark[1]}); sayaclar(); profilSayfasi(el, ad, geri); } catch (e) { alert(e.message); }
+  });
+  el.querySelectorAll("[data-r]").forEach(k => k.onclick = () => {
+    const r = p.rozetler[+k.dataset.r];
+    alert(`${r.emoji} ${r.ad}\n\n${r.aciklama}\n\n${r.kazanildi ? "🏆 " + gunAyYil(r.zaman) + " tarihinde kazanıldı" : r.hedef ? `İlerleme: ${r.ilerleme} / ${r.hedef}` : "Henüz kazanılmadı"}`);
+  });
+  return el.querySelector("#pEk");
+}
+
+// ---------------------------------------------------------------- profil düzenle
+const AVATARLAR = ["😎", "🦊", "🐱", "🐼", "🐸", "🦁", "🐺", "👾", "🤖", "🎮", "🔥", "⚡", "🍕", "👑", "💎", "🚀", "🐉", "🦄", "💀", "🌙"];
+const HAZIR_DURUM = ["🎄 Yılbaşı modunda", "🎮 Oyunda", "😴 Uyuyor", "📚 Ders çalışıyor", "🎧 Müzik dinliyor", "☕ Kahve molası"];
+function profilDuzenle(el) {
+  const s = {avatar: ben.avatar, kapak: ben.kapak || "kar", durum: ben.durum || "", bio: ben.bio || ""};
+  const ciz2 = () => {
+    const sx = el.querySelector("#kpS")?.scrollLeft || 0;
+    el.innerHTML = `<div style="max-width:640px;margin:0 auto;padding:calc(var(--ust) + 8px) 16px calc(var(--alt) + 40px)">
+      <div class="satir" style="margin-bottom:12px"><button class="geri" id="dGeri">✕</button><div class="esnek kalin" style="font-size:17px">Profili düzenle</div><button class="dugme" id="dKay" style="width:auto;padding:10px 18px">Kaydet</button></div>
+      <div class="kapak" style="border-radius:22px;height:160px">${kapakSvg(s.kapak)}<div style="position:absolute;left:14px;bottom:14px;display:flex;gap:10px;align-items:center">
+        <div class="pAvatar" style="width:62px;height:62px;font-size:30px;border-width:3px">${esc(s.avatar)}</div><div style="color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.8)"><div class="kalin" style="font-size:18px">${esc(ben.ad)}</div><div class="kucuk">${esc(s.durum)}</div></div></div></div>
+      <h2>Kapak</h2><div id="kpS" style="display:flex;gap:10px;overflow-x:auto;padding-bottom:6px">${KAPAKLAR.map(([k, a]) => `<div data-kp="${k}" style="flex:none;cursor:pointer;text-align:center">
+        <div class="kapak" style="width:118px;height:70px;border-radius:14px;border:${k === s.kapak ? "2.5px solid #fff" : "1px solid var(--cizgi)"}">${kapakSvg(k)}</div><div class="kucuk" style="margin-top:4px;color:${k === s.kapak ? "var(--yazi)" : "var(--soluk)"}">${a}</div></div>`).join("")}</div>
+      <h2>Avatar</h2><div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px">${AVATARLAR.map(a => `<button data-av="${a}" style="aspect-ratio:1;border-radius:50%;font-size:24px;cursor:pointer;background:${a === s.avatar ? "var(--yuzey3)" : "var(--yuzey)"};border:2px solid ${a === s.avatar ? "#fff" : "transparent"}">${a}</button>`).join("")}</div>
+      <h2>Durum</h2><input class="giris" id="dDur" maxlength="40" placeholder="Ne yapıyorsun?" value="${esc(s.durum)}">
+      <div style="display:flex;gap:6px;overflow-x:auto;margin-top:8px">${HAZIR_DURUM.map(h => `<button class="cip${h === s.durum ? " secili" : ""}" data-hd="${esc(h)}">${h}</button>`).join("")}</div>
+      <h2>Hakkımda</h2><textarea class="giris" id="dBio" maxlength="150" rows="3" placeholder="Kendinden bahset" style="resize:none;font:inherit;color:inherit">${esc(s.bio)}</textarea>
+      <div class="hata" id="dHata" hidden></div></div>`;
+    $("#kpS").scrollLeft = sx;
+    $("#dGeri").onclick = ustGeri;
+    el.querySelectorAll("[data-kp]").forEach(b => b.onclick = () => { s.kapak = b.dataset.kp; ciz2(); });
+    el.querySelectorAll("[data-av]").forEach(b => b.onclick = () => { s.avatar = b.dataset.av; ciz2(); });
+    el.querySelectorAll("[data-hd]").forEach(b => b.onclick = () => { s.durum = b.dataset.hd; ciz2(); });
+    $("#dDur").oninput = e => s.durum = e.target.value;
+    $("#dBio").oninput = e => s.bio = e.target.value;
+    $("#dKay").onclick = async () => {
+      try { ben = await api("/api/ben", s); sayaclar(); ustGeri(); }
+      catch (e) { $("#dHata").textContent = e.message; $("#dHata").hidden = false; }
+    };
+  };
+  ciz2();
+}
+
+// ---------------------------------------------------------------- profil sekmesi
+async function profilEkrani() {
+  $("#kok").innerHTML = `<div id="pKok"></div>`;
+  const ek = await profilSayfasi($("#pKok"), ben.ad, false);
+  if (!ek) return;
+  ek.innerHTML = `<h2>Ayarlar</h2><div class="liste">
+      <button class="oge dokun" id="kisT" style="border:1px solid var(--cizgi);text-align:left;cursor:pointer;width:100%;color:inherit"><span style="font-size:24px">❄️</span><div class="esnek"><div class="kalin">Yılbaşı teması</div><div class="soluk kucuk">${kis.acik ? "Kar yağıyor, Noel Baba geçiyor 🎅" : "Kapalı"}</div></div>${kis.acik ? "🟢" : "⚪"}</button></div>
     <h2>📲 Uygulamalar</h2>
     <div class="liste">
       <a class="oge dokun" href="https://github.com/demwrzz/dedokistan/releases/download/latest/Dedokistan.apk"><span style="font-size:28px">🤖</span><div class="esnek"><div class="kalin">Android (APK)</div><div class="soluk kucuk">Bildirimler + tam uygulama</div></div>⬇️</a>
       <a class="oge dokun" href="https://github.com/demwrzz/dedokistan/releases/download/latest/Dedokistan-Kurulum.exe"><span style="font-size:28px">💻</span><div class="esnek"><div class="kalin">Windows</div><div class="soluk kucuk">Bilgisayar uygulaması</div></div>⬇️</a>
       <button class="oge dokun" id="iosRehber" style="border:0;text-align:left;cursor:pointer;width:100%"><span style="font-size:28px"></span><div class="esnek"><div class="kalin">iPhone / iPad</div><div class="soluk kucuk">Bu sayfayı ana ekrana ekle</div></div>➕</button>
     </div>
-    <button class="dugme ikincil" id="cikis" style="margin-top:22px;color:var(--kirmizi)">Çıkış yap</button></div>`;
-  const kaydet = async g => {
-    try { ben = await api("/api/ben", g); profilEkrani(); }
-    catch (e) { $("#pHata").textContent = e.message; $("#pHata").hidden = false; }
-  };
-  document.querySelectorAll("[data-a]").forEach(b => b.onclick = () => kaydet({avatar: b.dataset.a}));
-  $("#bioF").onsubmit = e => { e.preventDefault(); kaydet({bio: $("#bio").value.trim()}); };
+    <button class="dugme ikincil" id="cikis" style="margin-top:22px;color:var(--kirmizi)">Çıkış yap</button>`;
+  $("#kisT").onclick = () => { kis.ayarla(!kis.acik); profilEkrani(); };
   $("#cikis").onclick = () => { if (confirm("Çıkış yapılsın mı?")) cikisYap(); };
   $("#iosRehber").onclick = () => iosIpucu(true);
+}
+
+// ---------------------------------------------------------------- arkadaşlar
+async function arkadaslarEkrani(mesaj = "") {
+  $("#kok").innerHTML = `<div class="sayfa">${sohbetSekmeleri()}
+    <form id="aEkle" style="display:flex;gap:8px"><input class="giris" id="aAd" maxlength="20" placeholder="Kullanıcı adıyla arkadaş ekle" autocomplete="off" autocapitalize="off"><button class="dugme" style="width:auto;padding:0 18px">Ekle</button></form>
+    <p class="soluk kucuk" style="margin:8px 6px">${esc(mesaj)}</p><div id="aListe">${iskelet(3)}</div></div>`;
+  sohbetSekmeBagla();
+  const islem = async (ad, i, bildir) => {
+    try {
+      const r = await api("/api/arkadas", {ad, islem: i}); sayaclar();
+      arkadaslarEkrani(bildir ? (r.arkadaslik === "arkadas" ? `🎉 ${ad} ile artık arkadaşsınız` : `✉️ ${ad} kişisine istek gönderildi`) : "");
+    } catch (e) { arkadaslarEkrani(e.message); }
+  };
+  $("#aEkle").onsubmit = e => { e.preventDefault(); const a = $("#aAd").value.trim(); if (a.length >= 3) islem(a, "ekle", true); };
+  let d;
+  try { d = await api("/api/arkadaslar"); } catch (e) { $("#aListe").innerHTML = hataKutusu(e.message, "ciz()"); return; }
+  const satir = (k, sag) => `<div class="oge"><span data-profil="${esc(k.ad)}" style="cursor:pointer;position:relative">${avatar(k.avatar)}${k.online ? '<span style="position:absolute;right:0;bottom:0;width:11px;height:11px;border-radius:50%;background:var(--yesil);border:2px solid var(--yuzey)"></span>' : ""}</span>
+    <div class="esnek" data-profil="${esc(k.ad)}" style="cursor:pointer"><div class="kalin">${esc(k.ad)}</div><div class="soluk kucuk tek">${esc(k.durum || (k.online ? "Çevrimiçi" : once(k.son_gorulme)))}</div></div>${sag}</div>`;
+  $("#aListe").innerHTML =
+    (d.gelen.length ? `<h2>Gelen istekler · ${d.gelen.length}</h2><div class="liste">${d.gelen.map(k => satir(k, `<button class="cip" data-i="kabul" data-ad="${esc(k.ad)}" style="color:var(--yesil)">✓ Kabul</button><button class="cip" data-i="reddet" data-ad="${esc(k.ad)}">✕</button>`)).join("")}</div>` : "") +
+    `<h2>Arkadaşlar · ${d.arkadaslar.length}</h2>` + (d.arkadaslar.length ? `<div class="liste">${d.arkadaslar.map(k => satir(k, `<button class="cip" data-dm="${esc(k.ad)}">💬</button>`)).join("")}</div>` :
+      '<p class="soluk" style="text-align:center">Henüz arkadaşın yok. Yukarıdan kullanıcı adıyla ekle ya da Online listesinden birinin profiline gir.</p>') +
+    (d.giden.length ? `<h2>Gönderilen istekler</h2><div class="liste">${d.giden.map(k => satir(k, `<button class="cip" data-i="sil" data-ad="${esc(k.ad)}">Geri çek</button>`)).join("")}</div>` : "");
+  $("#aListe").onclick = e => {
+    const b = e.target.closest("[data-i]"), m = e.target.closest("[data-dm]"), p = e.target.closest("[data-profil]");
+    if (b) islem(b.dataset.ad, b.dataset.i); else if (m) dmAc(m.dataset.dm); else if (p) profilAc(p.dataset.profil);
+  };
+}
+
+// ---------------------------------------------------------------- mesajlar (DM listesi)
+async function dmListesi() {
+  $("#kok").innerHTML = `<div class="sayfa">${sohbetSekmeleri()}<div id="dmL">${iskelet(3)}</div></div>`;
+  sohbetSekmeBagla();
+  const bu = ++sohbetDongu;
+  while (bu === sohbetDongu && sekme === "sohbet") {
+    try {
+      const d = await api("/api/dm");
+      if (bu !== sohbetDongu) return;
+      const el = $("#dmL");
+      el.innerHTML = d.sohbetler.length ? `<div class="liste">${d.sohbetler.map(s => `<div class="oge dokun" data-dm="${esc(s.kullanici.ad)}" style="cursor:pointer">
+        <span style="position:relative">${avatar(s.kullanici.avatar).replace('class="av"', 'class="av" style="width:46px;height:46px;font-size:24px"')}${s.kullanici.online ? '<span style="position:absolute;right:0;bottom:0;width:12px;height:12px;border-radius:50%;background:var(--yesil);border:2px solid var(--yuzey)"></span>' : ""}</span>
+        <div class="esnek"><div class="satir"><div class="esnek ${s.okunmamis ? "kalin" : ""}" style="font-weight:${s.okunmamis ? 700 : 500}">${esc(s.kullanici.ad)}</div><div class="soluk kucuk">${saat(s.zaman)}</div></div>
+        <div class="satir"><div class="esnek tek kucuk" style="color:${s.okunmamis ? "var(--yazi)" : "var(--soluk)"}">${s.ben ? "Sen: " : ""}${esc(s.son)}</div>${s.okunmamis ? `<b class="sayiRozet">${s.okunmamis}</b>` : ""}</div></div></div>`).join("")}</div>`
+        : '<div class="kart" style="text-align:center"><div style="font-size:40px">✉️</div><div class="kalin">Henüz özel mesajın yok</div><p class="soluk">Bir arkadaşının ya da online birinin profiline girip "Mesaj"a bas.</p></div>';
+      el.onclick = e => { const o = e.target.closest("[data-dm]"); if (o) dmAc(o.dataset.dm); };
+    } catch (e) { $("#dmL") && ($("#dmL").innerHTML = hataKutusu(e.message, "ciz()")); }
+    await new Promise(r => setTimeout(r, 6000));
+  }
+}
+
+// ---------------------------------------------------------------- DM ekranı
+async function dmEkrani(el, ad) {
+  el.innerHTML = `<div style="position:sticky;top:0;z-index:2;background:rgba(9,9,11,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid var(--cizgi);padding:calc(var(--ust) + 8px) 12px 8px">
+      <div class="satir"><button class="geri" id="dmGeri">←</button><div class="satir esnek" id="dmUst" style="cursor:pointer"><span id="dmAv">${avatar("🙂")}</span><div><div class="kalin">${esc(ad)}</div><div class="kucuk soluk" id="dmDurum"> </div></div></div></div></div>
+    <div class="sohbet" id="dmMesajlar" style="max-width:640px;margin:0 auto;padding:12px 12px 110px">${iskelet(3)}</div>
+    <div class="yaz" style="bottom:var(--alt)"><form id="dmForm"><input class="giris" id="dmGiris" placeholder="${esc(ad)} kişisine mesaj" maxlength="1000" autocomplete="off" enterkeyhint="send"><button class="dugme" aria-label="Gönder">➤</button></form></div>`;
+  $("#dmGeri").onclick = ustGeri;
+  $("#dmUst").onclick = () => profilAc(ad);
+  const kutu = $("#dmMesajlar"), var_ = new Set();
+  let son = 0, gor = 0, ilk = true;
+  const isle = d => {
+    if (d.kullanici) {
+      $("#dmAv").innerHTML = avatar(d.kullanici.avatar);
+      $("#dmDurum").textContent = d.kullanici.online ? "Çevrimiçi" : "Son görülme " + once(d.kullanici.son_gorulme);
+      $("#dmDurum").style.color = d.kullanici.online ? "var(--yesil)" : "";
+    }
+    if (d.goruldu != null) gor = d.goruldu;
+    if (ilk) { kutu.innerHTML = d.mesajlar.length ? "" : `<p class="soluk" style="text-align:center;margin-top:40px">Bu, ${esc(ad)} ile özel sohbetinin başlangıcı. Bir "selam" yaz 👋</p>`; ilk = false; }
+    for (const m of d.mesajlar) {
+      if (var_.has(m.id)) continue;
+      if (!var_.size) kutu.innerHTML = "";
+      var_.add(m.id); son = Math.max(son, m.id);
+      const x = document.createElement("div");
+      x.className = "mesaj" + (m.ben ? " ben" : ""); x.dataset.id = m.id; x.dataset.ben = m.ben ? 1 : 0;
+      x.innerHTML = `<div class="balon"><div></div><div class="zaman">${saat(m.zaman)}</div></div>`;
+      x.querySelector(".balon > div").textContent = m.metin;
+      kutu.appendChild(x);
+    }
+    kutu.querySelector(".gor")?.remove();
+    const s = kutu.lastElementChild;
+    if (s && s.dataset.ben === "1" && gor >= +s.dataset.id) kutu.insertAdjacentHTML("beforeend", '<div class="gor soluk" style="align-self:flex-end;font-size:11px">Görüldü</div>');
+    el.scrollTop = el.scrollHeight;
+  };
+  $("#dmForm").onsubmit = async e => {
+    e.preventDefault();
+    const g = $("#dmGiris"), metin = g.value.trim();
+    if (!metin) return;
+    g.value = "";
+    try { isle({mesajlar: [await api("/api/dm/" + encodeURIComponent(ad), {metin})]}); }
+    catch (err) { g.value = metin; alert(err.message); }
+  };
+  const bu = ++dmDongu;
+  let bekleme = 2000;
+  while (bu === dmDongu) {
+    try {
+      const d = await api(`/api/dm/${encodeURIComponent(ad)}?sonra=${son}&bekle=20`);
+      if (bu !== dmDongu) break;
+      isle(d); bekleme = 2000;
+      if (son && sosyal.dm) sayaclar();
+    } catch (e) {
+      if (ilk) { kutu.innerHTML = hataKutusu(e.message); return; }
+      await new Promise(r => setTimeout(r, bekleme)); bekleme = Math.min(bekleme * 2, 30000);
+    }
+  }
 }
 
 // ---------------------------------------------------------------- iPhone: ana ekrana ekle
@@ -700,8 +1002,10 @@ function iosIpucu(zorla) {
   if (token) {
     try { ben = await api("/api/ben"); } catch (e) { if (e.kod !== 401) ben = null; }
   }
+  kis.baslat();
   ciz();
-  if (token) setTimeout(() => iosIpucu(false), 1500);
+  if (token) { setTimeout(() => iosIpucu(false), 1500); sayaclar(); }
+  setInterval(() => { if (token && !document.hidden) sayaclar(); }, 20000);
   // online görünmek için arada bir "buradayım"
   setInterval(() => { if (token && !document.hidden) api("/api/ben").then(k => ben = k).catch(() => {}); }, 45000);
 })();

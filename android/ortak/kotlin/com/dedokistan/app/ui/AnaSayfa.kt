@@ -13,7 +13,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -119,9 +119,14 @@ fun YilbasiSayac(hedef: Long?, modifier: Modifier = Modifier) {
         val c = Calendar.getInstance(); c.set(c.get(Calendar.YEAR) + 1, 0, 1, 0, 0, 0); c.timeInMillis / 1000
     }
     val kalan = (h - simdi).coerceAtLeast(0)
-    Kart(modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth()) {
+    val isik = rememberInfiniteTransition(label = "isik")
+    val t by isik.animateFloat(0f, 1000f, infiniteRepeatable(tween(1_000_000, easing = LinearEasing)), label = "t")
+    Kart(modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+        .then(if (KisTemasi.acik) Modifier.yilbasiIsiklari(t) else Modifier)
+        .background(Yuzey).background(Brush.linearGradient(listOf(Color(0x338C1022), Color(0x220F4D2E)))), renk = Color.Transparent) {
+        if (KisTemasi.acik) Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Yılbaşına", color = Soluk, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Text("🎄 Yılbaşına", color = Soluk, fontSize = 13.sp, modifier = Modifier.weight(1f))
             Rozet("${Calendar.getInstance().get(Calendar.YEAR) + 1}", Sari)
         }
         Spacer(Modifier.height(10.dp))

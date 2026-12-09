@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +41,41 @@ import java.util.Locale
 
 @Composable
 fun SohbetEkrani(ben: Kullanici) {
+    var sekme by rememberSaveable { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 10.dp)) {
+            Text("Sohbet", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SekmeHap("Global", sekme == 0, 0) { sekme = 0 }
+                SekmeHap("Mesajlar", sekme == 1, Sosyal.dmSayi) { sekme = 1 }
+                SekmeHap("Arkadaşlar", sekme == 2, Sosyal.istekSayi) { sekme = 2 }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Cizgi))
+        Crossfade(sekme, animationSpec = tween(200), label = "sohbetSekme") { s ->
+            when (s) {
+                0 -> GlobalSohbet(ben)
+                1 -> MesajlarListesi()
+                else -> ArkadaslarEkrani()
+            }
+        }
+    }
+}
+
+@Composable
+private fun SekmeHap(metin: String, secili: Boolean, sayi: Int, onClick: () -> Unit) {
+    Box(Modifier.padding(top = 4.dp, end = 6.dp)) {
+        Hap(secili, metin, onClick = onClick)
+        if (sayi > 0) Text(
+            "$sayi", Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp).border(2.dp, Arka, CircleShape).clip(CircleShape).background(Pembe).padding(horizontal = 6.dp),
+            color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+@Composable
+private fun GlobalSohbet(ben: Kullanici) {
     val mesajlar = remember { mutableStateListOf<Mesaj>() }
     var yazi by remember { mutableStateOf("") }
     var hata by remember { mutableStateOf<String?>(null) }
@@ -86,17 +122,11 @@ fun SohbetEkrani(ben: Kullanici) {
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        Row(Modifier.statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Global sohbet", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(if (hata == null) Yesil else Kirmizi))
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (hata == null) "Uygulama ve Discord bağlı" else "Bağlantı yeniden kuruluyor…", color = Soluk, fontSize = 13.sp)
-                }
-            }
+        Row(Modifier.fillMaxWidth().background(Yuzey).padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(if (hata == null) Yesil else Kirmizi))
+            Spacer(Modifier.width(6.dp))
+            Text(if (hata == null) "Uygulama ve Discord aynı odada" else "Bağlantı yeniden kuruluyor…", color = Soluk, fontSize = 12.sp)
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Cizgi))
         Box(Modifier.weight(1f)) {
             if (ilkYukleme && mesajlar.isEmpty()) YukleniyorListe(5, 54)
             else if (mesajlar.isEmpty()) BosDurum(Icons.Rounded.ChatBubbleOutline, "Henüz mesaj yok", "İlk mesajı sen yaz.", Modifier.align(Alignment.Center))
@@ -148,17 +178,18 @@ fun SohbetEkrani(ben: Kullanici) {
 private val saatFmt = SimpleDateFormat("HH:mm", Locale("tr"))
 
 @Composable
-fun MesajBalonu(m: Mesaj, grupBasi: Boolean = true, grupSonu: Boolean = true, modifier: Modifier = Modifier) {
+fun MesajBalonu(m: Mesaj, grupBasi: Boolean = true, grupSonu: Boolean = true, modifier: Modifier = Modifier, isimGoster: Boolean = true) {
+    val profil = Modifier.then(if (!m.ben && m.kaynak == "app") Modifier.clickableSade { Sosyal.ac(Ust.Profil(m.yazar)) } else Modifier)
     val buyuk = 20.dp; val kucuk = 6.dp
     val sekil = if (m.ben) RoundedCornerShape(buyuk, if (grupBasi) buyuk else kucuk, if (grupSonu) buyuk else kucuk, buyuk)
         else RoundedCornerShape(if (grupBasi) buyuk else kucuk, buyuk, buyuk, if (grupSonu) buyuk else kucuk)
     Row(modifier.fillMaxWidth(), horizontalArrangement = if (m.ben) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.Bottom) {
         if (!m.ben) {
-            if (grupSonu) AvatarBalon(m.avatar, 30) else Spacer(Modifier.width(30.dp))
+            if (grupSonu) Box(profil) { AvatarBalon(m.avatar, 30) } else Spacer(Modifier.width(30.dp))
             Spacer(Modifier.width(8.dp))
         }
         Column(Modifier.widthIn(max = 300.dp)) {
-            if (!m.ben && grupBasi) Row(Modifier.padding(start = 12.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!m.ben && grupBasi && isimGoster) Row(profil.padding(start = 12.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(m.yazar, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Soluk)
                 if (m.kaynak == "discord") { Spacer(Modifier.width(6.dp)); Rozet("Discord", Color(0xFF8B93FF)) }
             }

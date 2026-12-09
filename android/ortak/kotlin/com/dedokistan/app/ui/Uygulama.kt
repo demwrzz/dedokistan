@@ -81,6 +81,7 @@ fun Uygulama() {
                 }
             }
         }
+        KisKatmani()
         GuncellemeDenetleyici()
     }
 }
@@ -95,7 +96,9 @@ fun AnaIskelet(ben: Kullanici, benGuncelle: (Kullanici) -> Unit, cikis: () -> Un
 
     // Bildirime dokunulunca sohbet sekmesine geç
     LaunchedEffect(Gezinti.istenenSekme) {
-        if (Gezinti.istenenSekme == "sohbet") { sekme = Sekme.Sohbet; detay = null }
+        val istek = Gezinti.istenenSekme
+        if (istek == "sohbet") { sekme = Sekme.Sohbet; detay = null }
+        if (istek != null && istek.startsWith("dm:")) { sekme = Sekme.Sohbet; detay = null; Sosyal.ac(Ust.Dm(istek.removePrefix("dm:"))) }
         Gezinti.istenenSekme = null
     }
 
@@ -127,6 +130,7 @@ fun AnaIskelet(ben: Kullanici, benGuncelle: (Kullanici) -> Unit, cikis: () -> Un
             }
         }
     }
+    SosyalKatman(ben, benGuncelle)
 }
 
 /** Alt menü: seçili sekmenin arkasında kayan bir hap, dolu/boş ikon geçişi. */
@@ -154,8 +158,16 @@ fun AltMenu(secili: Sekme, sec: (Sekme) -> Unit) {
                         }.padding(top = 11.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Crossfade(aktif, animationSpec = tween(180), label = "ikon") { a ->
-                            Icon(if (a) s.ikon else s.bos, s.ad, Modifier.size(22.dp), tint = renk)
+                        Box {
+                            Crossfade(aktif, animationSpec = tween(180), label = "ikon") { a ->
+                                Icon(if (a) s.ikon else s.bos, s.ad, Modifier.size(22.dp), tint = renk)
+                            }
+                            val n = if (s == Sekme.Sohbet) Sosyal.dmSayi + Sosyal.istekSayi else 0
+                            if (n > 0) Text(
+                                if (n > 9) "9+" else "$n",
+                                Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-5).dp).clip(CircleShape).background(Pembe).padding(horizontal = 5.dp),
+                                color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                            )
                         }
                         Spacer(Modifier.height(7.dp))
                         Text(s.ad, color = renk, fontSize = 11.sp, fontWeight = if (aktif) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)

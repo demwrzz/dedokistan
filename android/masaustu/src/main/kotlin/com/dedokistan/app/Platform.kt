@@ -44,6 +44,7 @@ object Platform {
 object MasaustuBildirim {
     suspend fun dongu() {
         var son = 0L
+        var sonDm = 0L
         var bekleme = 5_000L
         while (true) {
             if (Api.token == null || !Api.depo.mantik("bildirim", true)) { son = 0L; kotlinx.coroutines.delay(5_000); continue }
@@ -61,9 +62,14 @@ object MasaustuBildirim {
                         }
                     }
                 }
+                val dm = Api.get("/api/dm-yeni?sonra=$sonDm", arkaPlan = true)
+                if (sonDm > 0) dm.getJSONArray("mesajlar").harita(Mesaj::json)
+                    .filter { com.dedokistan.app.ui.Sosyal.yigin.lastOrNull() != com.dedokistan.app.ui.Ust.Dm(it.yazar) || !Platform.pencereAktif }
+                    .groupBy { it.yazar }.forEach { (ad, l) -> Platform.bildirimGoster("✉️ $ad", l.last().metin) }
+                sonDm = dm.optLong("son").coerceAtLeast(1L)
                 bekleme = 5_000L
             } catch (e: ApiHata) {
-                if (e.kod == 401) son = 0L
+                if (e.kod == 401) { son = 0L; sonDm = 0L }
                 kotlinx.coroutines.delay(bekleme); bekleme = (bekleme * 2).coerceAtMost(120_000L)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e

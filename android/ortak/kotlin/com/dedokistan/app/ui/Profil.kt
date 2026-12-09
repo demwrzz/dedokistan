@@ -73,7 +73,8 @@ fun OnlineEkrani(ben: Kullanici) {
                             if (i == grup.lastIndex) 18.dp else 4.dp, if (i == grup.lastIndex) 18.dp else 4.dp,
                         )
                         Row(
-                            Modifier.animateItem().belir(i).padding(bottom = 2.dp).fillMaxWidth().clip(sekil).background(Yuzey).padding(horizontal = 14.dp, vertical = 12.dp),
+                            Modifier.animateItem().belir(i).padding(bottom = 2.dp).fillMaxWidth().clip(sekil).background(Yuzey)
+                                .clickable { Sosyal.ac(Ust.Profil(k.ad)) }.padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             AvatarBalon(k.avatar, 42, online = k.online)
@@ -83,7 +84,7 @@ fun OnlineEkrani(ben: Kullanici) {
                                     Text(k.ad, fontWeight = FontWeight.Medium, maxLines = 1)
                                     if (k.id == ben.id) { Spacer(Modifier.width(6.dp)); Rozet("Sen") }
                                 }
-                                Text(k.bio.ifBlank { if (k.online) "Şu an aktif" else once(k.sonGorulme) }, color = Soluk, fontSize = 13.sp, maxLines = 1)
+                                Text(k.durum.ifBlank { k.bio.ifBlank { if (k.online) "Şu an aktif" else once(k.sonGorulme) } }, color = Soluk, fontSize = 13.sp, maxLines = 1)
                             }
                             Text("${k.mesajSayisi}", color = Soluk2, fontSize = 12.sp, style = Rakam)
                             Icon(Icons.Rounded.ChatBubbleOutline, null, Modifier.padding(start = 4.dp).size(14.dp), tint = Soluk2)
@@ -97,63 +98,12 @@ fun OnlineEkrani(ben: Kullanici) {
 
 @Composable
 fun ProfilEkrani(ben: Kullanici, guncelle: (Kullanici) -> Unit, cikis: () -> Unit) {
-    var avatar by remember(ben.id) { mutableStateOf(ben.avatar) }
-    var bio by remember(ben.id) { mutableStateOf(ben.bio) }
-    var mesaj by remember { mutableStateOf<String?>(null) }
-    var kaydediyor by remember { mutableStateOf(false) }
     val kapsam = rememberCoroutineScope()
-    val degisti = avatar != ben.avatar || bio != ben.bio
-
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        // Avatar: seçim değişince yaylanarak yenisine geçer
-        AnimatedContent(
-            avatar,
-            transitionSpec = { (scaleIn(spring(.5f, Spring.StiffnessMediumLow), initialScale = .6f) + fadeIn()) togetherWith (scaleOut(targetScale = 1.2f) + fadeOut(tween(120))) },
-            label = "avatar",
-        ) { a ->
-            Box(Modifier.padding(top = 20.dp).size(104.dp).clip(CircleShape).background(Yuzey2).border(1.dp, Cizgi, CircleShape), contentAlignment = Alignment.Center) {
-                Text(a, fontSize = 50.sp)
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Text(ben.ad, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("${SimpleDateFormat("MMMM yyyy", Locale("tr")).format(Date(ben.olusturma * 1000))}'den beri · ${ben.mesajSayisi} mesaj", color = Soluk, fontSize = 13.sp)
-        Spacer(Modifier.height(24.dp))
-
-        Kart(Modifier.fillMaxWidth()) {
-            Text("Avatar", fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(12.dp))
-            AVATARLAR.chunked(5).forEach { satir ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    satir.forEach { a ->
-                        val secili = a == avatar
-                        val s by animateFloatAsState(if (secili) 1.08f else 1f, spring(.5f, Spring.StiffnessMedium), label = "a")
-                        val cerceve by animateColorAsState(if (secili) Mor else Color.Transparent, tween(180), label = "c")
-                        Box(
-                            Modifier.padding(4.dp).size(50.dp).graphicsLayer { scaleX = s; scaleY = s }.clip(CircleShape)
-                                .background(if (secili) Yuzey3 else Yuzey2).border(2.dp, cerceve, CircleShape)
-                                .basilabilir(.88f) { avatar = a },
-                            contentAlignment = Alignment.Center,
-                        ) { Text(a, fontSize = 24.sp) }
-                    }
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            OutlinedTextField(bio, { bio = it.take(150) }, Modifier.fillMaxWidth(), label = { Text("Hakkımda") }, shape = RoundedCornerShape(14.dp), maxLines = 3,
-                colors = alanRenkleri(), supportingText = { Text("${bio.length}/150", style = Rakam, fontSize = 12.sp) })
-            Spacer(Modifier.height(6.dp))
-            Button(
-                onClick = {
-                    kaydediyor = true
-                    kapsam.launch {
-                        mesaj = try {
-                            guncelle(Kullanici.json(Api.post("/api/ben", JSONObject().put("avatar", avatar).put("bio", bio)))); "Kaydedildi"
-                        } catch (e: ApiHata) { e.message } finally { kaydediyor = false }
-                    }
-                },
-                enabled = degisti && !kaydediyor, modifier = Modifier.fillMaxWidth().height(48.dp), shape = CircleShape,
-            ) { Text(if (kaydediyor) "Kaydediliyor…" else "Kaydet", fontWeight = FontWeight.SemiBold) }
-            AnimatedVisibility(mesaj != null && !degisti) { Text(mesaj ?: "", Modifier.padding(top = 8.dp).fillMaxWidth(), color = Soluk, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+    ProfilSayfasi(ben.ad, ben) {
+      Column(Modifier.padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(12.dp))
+        Kart(Modifier.fillMaxWidth(), ic = 0.dp) {
+            AyarSatiri(Icons.Rounded.AcUnit, "Yılbaşı teması", if (KisTemasi.acik) "Kar yağıyor, Noel Baba geçiyor 🎅" else "Kapalı", ok = false) { KisTemasi.ayarla(!KisTemasi.acik) }
         }
         Spacer(Modifier.height(12.dp))
         BildirimAyari()
@@ -188,6 +138,7 @@ fun ProfilEkrani(ben: Kullanici, guncelle: (Kullanici) -> Unit, cikis: () -> Uni
             }
         }
         Spacer(Modifier.height(16.dp))
+      }
     }
 }
 

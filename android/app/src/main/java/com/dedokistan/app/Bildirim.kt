@@ -80,6 +80,29 @@ object Bildirim {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
+    /** Özel mesaj bildirimi: her kişi için ayrı; dokununca o sohbet açılır. */
+    fun dmGoster(ctx: Context, yeni: List<Mesaj>) {
+        if (yeni.isEmpty() || !izinVar(ctx)) return
+        yeni.groupBy { it.yazar }.forEach { (ad, liste) ->
+            if (com.dedokistan.app.ui.Sosyal.yigin.lastOrNull() == com.dedokistan.app.ui.Ust.Dm(ad)) return@forEach
+            val ben = Person.Builder().setName("Sen").build()
+            val stil = NotificationCompat.MessagingStyle(ben).setConversationTitle("✉️ $ad")
+            val kim = Person.Builder().setName("${liste.last().avatar} $ad").build()
+            liste.forEach { stil.addMessage(it.metin, it.zaman * 1000, kim) }
+            val ac = PendingIntent.getActivity(
+                ctx, ad.hashCode(),
+                Intent(ctx, MainActivity::class.java).putExtra("sekme", "dm:$ad").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val n = NotificationCompat.Builder(ctx, KANAL_MESAJ)
+                .setSmallIcon(R.drawable.ic_bildirim).setColor(0xFF8E54FF.toInt()).setStyle(stil)
+                .setContentTitle("✉️ $ad").setContentText(liste.last().metin)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE).setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true).setContentIntent(ac).build()
+            try { NotificationManagerCompat.from(ctx).notify(1000 + (ad.hashCode() and 0xFFFF), n) } catch (_: SecurityException) {}
+        }
+    }
+
     fun servisBildirimi(ctx: Context): Notification =
         NotificationCompat.Builder(ctx, KANAL_SERVIS)
             .setSmallIcon(R.drawable.ic_bildirim)
@@ -173,6 +196,7 @@ class BildirimServisi : Service() {
 
     private suspend fun dongu() {
         var son = Api.depo.sayi("son_bildirim_id")
+        var sonDm = 0L
         var bekleme = 5_000L
         while (currentCoroutineContext().isActive) {
             try {
@@ -188,6 +212,10 @@ class BildirimServisi : Service() {
                     }
                 }
                 Api.depo.sayiKoy("son_bildirim_id", son)
+                // Özel mesajlar: sohbet yoklaması DM gelince de uyanır
+                val dm = Api.get("/api/dm-yeni?sonra=$sonDm", arkaPlan = true)
+                if (sonDm > 0) Bildirim.dmGoster(applicationContext, dm.getJSONArray("mesajlar").harita(Mesaj::json))
+                sonDm = dm.optLong("son").coerceAtLeast(1L)
                 bekleme = 5_000L
             } catch (e: ApiHata) {
                 if (e.kod == 401) { stopSelf(); return }

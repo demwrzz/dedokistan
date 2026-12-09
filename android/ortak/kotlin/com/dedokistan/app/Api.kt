@@ -115,11 +115,13 @@ fun JSONObject.dbl(k: String): Double? = if (isNull(k) || !has(k)) null else opt
 data class Kullanici(
     val id: Int, val ad: String, val avatar: String, val bio: String,
     val olusturma: Long, val sonGorulme: Long, val online: Boolean, val mesajSayisi: Int,
+    val kapak: String = "kar", val durum: String = "",
 ) {
     companion object {
         fun json(o: JSONObject) = Kullanici(
             o.optInt("id"), o.str("ad"), o.str("avatar"), o.str("bio"),
             o.optLong("olusturma"), o.optLong("son_gorulme"), o.optBoolean("online"), o.optInt("mesaj_sayisi"),
+            o.str("kapak").ifBlank { "kar" }, o.str("durum"),
         )
     }
 }
