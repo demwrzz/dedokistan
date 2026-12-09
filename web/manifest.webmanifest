@@ -1,7 +1,7 @@
 {
   "name": "Dedokistan",
   "short_name": "Dedokistan",
-  "description": "Global sohbet, kripto, döviz, hava, deprem, haber, Roblox ve Valorant.",
+  "description": "Global sohbet, hava, deprem, haber, Roblox ve Valorant.",
   "lang": "tr",
   "start_url": "/",
   "scope": "/",

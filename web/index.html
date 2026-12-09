@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Dedokistan</title>
-<meta name="description" content="Dedokistan: global sohbet, kripto, döviz, hava, deprem, haber, Roblox ve Valorant.">
+<meta name="description" content="Dedokistan: global sohbet, hava, deprem, haber, Roblox ve Valorant.">
 <meta name="theme-color" content="#09090B">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
@@ -187,8 +187,6 @@ const SEKMELER = [
 ];
 // Keşfet: tek renkli SVG ikonlar, ögenin renginde yumuşak bir kutu içinde
 const KESFET = [
-  ["kripto", "Kripto", ikon('<circle cx="12" cy="12" r="9"/><path d="M9.5 7.5h4a2.25 2.25 0 0 1 0 4.5h-4zm0 4.5h4.5a2.25 2.25 0 0 1 0 4.5H9.5zM11 6v1.5m0 9V18m2.5-12v1.5m0 9V18"/>'), "#FFC53D", "Canlı fiyatlar ve grafikler"],
-  ["doviz", "Döviz", ikon('<path d="M4 8h13l-3-3M20 16H7l3 3"/>'), "#3DD68C", "Dolar, euro, altın"],
   ["hava", "Hava", ikon('<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'), "#5AA9FF", "5 günlük tahmin"],
   ["deprem", "Deprem", ikon('<path d="M2 12h4l2-5 3 10 3-8 2 3h6"/>'), "#FF5C5C", "Son depremler"],
   ["haber", "Haber", ikon('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h6"/>'), "#B4B4BE", "Gündem"],
@@ -283,7 +281,6 @@ async function anaSayfa() {
     <div style="display:flex;gap:12px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none">${KESFET.map(([k, ad, e, r]) =>
       `<button class="dokun" data-k="${k}" style="flex:none;width:84px;border:1px solid var(--cizgi);border-radius:18px;padding:14px 0;background:var(--yuzey);color:var(--yazi);cursor:pointer;display:flex;flex-direction:column;align-items:center;transition:transform .25s var(--egri)">
         ${kIkon(e, r)}<div style="font-size:12px;font-weight:500;margin-top:8px">${ad}</div></button>`).join("")}</div>
-    <h2>Piyasa</h2><div id="piyasa">${iskelet(3)}</div>
   </div>`;
   $("#sohbeteGit").onclick = () => { sekme = "sohbet"; ciz(); };
   document.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { sekme = "kesfet"; kesfetDetay = b.dataset.k; ciz(); });
@@ -297,17 +294,7 @@ async function anaSayfa() {
   };
   sayacCiz(); window._sayacZ = setInterval(sayacCiz, 1000);
   api("/api/durum").then(d => { $("#iOn").textContent = d.online; $("#iUye").textContent = d.uye; $("#iSun").textContent = d.sunucu; hedef = d.yilbasi; sayacCiz(); }).catch(() => {});
-  try {
-    const d = await api("/api/kripto/top");
-    $("#piyasa").innerHTML = `<div class="liste">${d.coinler.slice(0, 5).map(c => coinSatiri(c)).join("")}</div>`;
-    $("#piyasa").querySelectorAll(".oge").forEach(o => o.onclick = () => { sekme = "kesfet"; kesfetDetay = "kripto"; ciz(); });
-  } catch (e) { $("#piyasa").innerHTML = hataKutusu(e.message); }
 }
-const coinSatiri = c => `<div class="oge dokun" style="cursor:pointer" data-coin="${esc(c.symbol)}" data-id="${esc(c.id || "")}">
-  <span class="soluk kucuk" style="width:30px;flex:none">${c.rank || "–"}</span>${resim(c.image)}
-  <div class="esnek"><div class="kalin tek">${esc(c.name)}</div><div class="soluk kucuk">${esc(c.symbol)}</div></div>
-  <div class="sag"><div class="kalin">${para(c.usd)}</div>${c.ch == null ? "" : `<div class="kucuk ${yRenk(c.ch)}">${yuzde(c.ch)}</div>`}</div></div>`;
-const KRIPTO_KAT = [["", "Tümü"], ["meme", "Meme"], ["ai", "Yapay zeka"], ["defi", "DeFi"], ["layer1", "Layer 1"], ["solana", "Solana"], ["oyun", "Oyun"], ["stabil", "Stabil"]];
 
 // ---------------------------------------------------------------- sohbet
 async function sohbetEkrani() {
@@ -362,8 +349,6 @@ function kesfetEkrani() {
     $("#kok").innerHTML = `<div class="sayfa"><h1>Keşfet</h1><p class="alt-baslik">Botun her özelliği, tek dokunuşta</p>
       <div class="izgara">${KESFET.map(([k, ad, e, r, a]) => `<button class="kart dokun" data-k="${k}" style="background:radial-gradient(120% 90% at 100% 0%,${r}12,transparent 60%),var(--yuzey);min-height:128px;display:flex;flex-direction:column;justify-content:space-between">
         ${kIkon(e, r)}<div><div class="kalin" style="font-size:16px">${ad}</div><div class="soluk kucuk tek">${a}</div></div></button>`).join("")}</div>
-      <div class="kart" style="margin-top:12px"><div class="kalin">Kripto cüzdan</div>
-        <div class="soluk kucuk" style="margin-top:4px">Güvenlik için cüzdan yalnızca Android ve Windows uygulamasında. Anahtarların tarayıcıda tutulmaz.</div></div>
     </div>`;
     document.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { kesfetDetay = b.dataset.k; ciz(); scrollTo(0, 0); });
     return;
@@ -373,7 +358,7 @@ function kesfetEkrani() {
     <div class="esnek"><div style="font-size:20px;font-weight:600;letter-spacing:-.3px">${o[1]}</div><div class="soluk kucuk">${o[4]}</div></div>${kIkon(o[2], o[3], 34)}</div>
     <div id="detay">${iskelet()}</div></div>`;
   $("#geri").onclick = () => { kesfetDetay = null; ciz(); };
-  ({kripto: kripto, doviz: doviz, hava: hava, deprem: deprem, haber: haber, roblox: roblox, valorant: valorant})[kesfetDetay]($("#detay"));
+  ({hava: hava, deprem: deprem, haber: haber, roblox: roblox, valorant: valorant})[kesfetDetay]($("#detay"));
 }
 
 async function yukle(el, f) {
@@ -386,81 +371,6 @@ function aramaKutusu(id, yer, deger = "") {
     <button class="dugme" style="width:auto;padding:0 18px">🔎</button></form><div id="${id}S"></div>`;
 }
 
-async function kripto(el) {
-  el.innerHTML = `<input class="giris" id="kAra" placeholder="Coin ara: ltc, pepe, bonk, wif…" autocomplete="off" autocapitalize="off" enterkeyhint="search" style="margin-bottom:10px">
-    <div id="kDetay"></div>
-    <div id="kKat" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:10px;scrollbar-width:none">${KRIPTO_KAT.map(([k, a]) => `<button class="cip${k ? "" : " secili"}" data-kat="${k}" style="flex:none">${a}</button>`).join("")}</div>
-    <div id="kListe"></div>`;
-  const liste = $("#kListe");
-  const tikla = kok => kok.querySelectorAll("[data-coin]").forEach(o => o.onclick = () => { detay(o.dataset.coin, o.dataset.id); scrollTo(0, 0); });
-  const detay = async (q, id) => {
-    const s = $("#kDetay");
-    s.innerHTML = iskelet(2);
-    const p = "q=" + encodeURIComponent(q) + (id ? "&id=" + encodeURIComponent(id) : "");
-    try {
-      const [c, g] = await Promise.all([api("/api/kripto?" + p), api("/api/kripto/grafik?aralik=7G&" + p).catch(() => null)]);
-      s.innerHTML = `<div class="kart" style="margin-bottom:14px"><div class="satir">${resim(c.image)}<div class="esnek"><div class="kalin" style="font-size:18px">${esc(c.name)} <span class="soluk">${esc(c.symbol)}</span></div>
-        <div class="soluk kucuk">#${c.rank ?? "?"} • ${esc(c.kaynak || "")}</div></div><button class="geri" id="kKapat" aria-label="Kapat">×</button></div>
-        <div style="font-size:28px;font-weight:700;margin-top:10px">${para(c.usd)}</div><div class="soluk">${para(c.try, "₺")}</div>
-        ${g && g.noktalar?.length > 2 ? grafik(g.noktalar) : ""}
-        <div class="istat" style="margin-top:10px">${[["1s", c.ch1h], ["24s", c.ch24h], ["7g", c.ch7d]].map(([a, v]) => `<div class="kart" style="background:rgba(14,11,26,.5);padding:10px"><span class="soluk kucuk">${a}</span><b style="font-size:16px" class="${yRenk(v)}">${yuzde(v)}</b></div>`).join("")}</div>
-        <p class="soluk kucuk">Piyasa değeri: $${kisa(c.mcap)} • Hacim: $${kisa(c.vol)}</p></div>`;
-      $("#kKapat").onclick = () => { s.innerHTML = ""; };
-    } catch (e) { s.innerHTML = hataKutusu(e.message); }
-  };
-  // Kategori listesi: aşağı kaydırdıkça 50'şer yüklenir
-  let kat = "", sayfa = 0, devam = true, yukleniyor = false, nesil = 0;
-  const gozcu = new IntersectionObserver(g => { if (g.some(x => x.isIntersecting)) dahaFazla(); }, {rootMargin: "600px"});
-  async function dahaFazla() {
-    if (yukleniyor || !devam || $("#kAra").value.trim().length >= 2) return;
-    yukleniyor = true;
-    const bu = nesil;
-    $("#kSon")?.remove();
-    liste.insertAdjacentHTML("beforeend", `<div id="kSon">${sayfa ? '<div class="yukleniyor" style="margin-top:8px"></div>' : iskelet()}</div>`);
-    try {
-      const d = await api(`/api/kripto/top?adet=50&sayfa=${sayfa + 1}${kat ? "&kategori=" + kat : ""}`);
-      if (bu !== nesil) return;
-      sayfa++; devam = d.devam && d.coinler.length > 0;
-      $("#kSon").remove();
-      const kutu = document.createElement("div");
-      kutu.className = "liste"; kutu.style.marginTop = "8px";
-      kutu.innerHTML = d.coinler.map(coinSatiri).join("");
-      tikla(kutu); liste.appendChild(kutu);
-      liste.insertAdjacentHTML("beforeend", `<div id="kSon" class="soluk kucuk" style="text-align:center;padding:14px">${devam ? "Yükleniyor…" : `Hepsi bu kadar 🎉`}</div>`);
-      if (devam) gozcu.observe($("#kSon"));
-    } catch (e) {
-      if (bu !== nesil) return;
-      $("#kSon").innerHTML = `<button class="dugme ikincil" style="margin-top:8px">⚠️ ${esc(e.message)} • Tekrar dene</button>`;
-      $("#kSon button").onclick = () => dahaFazla();
-    } finally { if (bu === nesil) yukleniyor = false; }
-  }
-  const sifirla = () => { nesil++; gozcu.disconnect(); liste.innerHTML = ""; sayfa = 0; devam = true; yukleniyor = false; dahaFazla(); };
-  document.querySelectorAll("[data-kat]").forEach(b => b.onclick = () => {
-    kat = b.dataset.kat;
-    document.querySelectorAll("[data-kat]").forEach(x => x.classList.toggle("secili", x === b));
-    sifirla();
-  });
-  // Yazarken ara (meme coinler dahil tüm coinler)
-  let zaman = 0;
-  $("#kAra").oninput = () => {
-    clearTimeout(zaman);
-    const q = $("#kAra").value.trim();
-    $("#kKat").style.display = q.length >= 2 ? "none" : "flex";
-    if (q.length < 2) { if (!liste.dataset.liste) return; delete liste.dataset.liste; sifirla(); return; }
-    zaman = setTimeout(async () => {
-      nesil++; gozcu.disconnect(); liste.dataset.liste = "ara";
-      liste.innerHTML = iskelet(4);
-      try {
-        const d = await api("/api/kripto/ara?q=" + encodeURIComponent(q));
-        if ($("#kAra").value.trim() !== q) return;
-        liste.innerHTML = d.coinler.length ? `<div class="liste">${d.coinler.map(coinSatiri).join("")}</div>` : `<p class="soluk">"${esc(q)}" diye bir coin bulunamadı. 🤔</p>`;
-        tikla(liste);
-      } catch (e) { liste.innerHTML = hataKutusu(e.message); }
-    }, 450);
-  };
-  $("#kAra").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); $("#kAra").blur(); } };
-  dahaFazla();
-}
 function grafik(n) {
   const ys = n.map(p => p[1]), mn = Math.min(...ys), mx = Math.max(...ys), w = 300, h = 110;
   const pts = n.map((p, i) => [(i / (n.length - 1)) * w, h - ((p[1] - mn) / (mx - mn || 1)) * (h - 10) - 5]);
@@ -468,18 +378,6 @@ function grafik(n) {
   const renk = ys[ys.length - 1] >= ys[0] ? "#2ECC71" : "#FF5263";
   return `<svg class="grafik" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><defs><linearGradient id="gg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${renk}" stop-opacity=".35"/><stop offset="1" stop-color="${renk}" stop-opacity="0"/></linearGradient></defs>
     <path d="${d} L${w} ${h} L0 ${h} Z" fill="url(#gg)"/><path d="${d}" fill="none" stroke="${renk}" stroke-width="2.2" vector-effect="non-scaling-stroke"/></svg><div class="soluk kucuk">Son 7 gün</div>`;
-}
-
-function doviz(el) {
-  yukle(el, async () => {
-    const d = await api("/api/doviz");
-    el.innerHTML = (d.altin ? `<div class="kart" style="margin-bottom:12px;background:rgba(255,213,79,.14)"><div class="kalin">🥇 Altın</div>
-      <div class="istat" style="margin-top:8px"><div><span class="soluk kucuk">Gram</span><b style="font-size:17px">${para(d.altin.gram_tl, "₺")}</b></div>
-      <div><span class="soluk kucuk">Çeyrek</span><b style="font-size:17px">${para(d.altin.ceyrek_tl, "₺")}</b></div>
-      <div><span class="soluk kucuk">Ons</span><b style="font-size:17px">${para(d.altin.ons_usd)}</b></div></div></div>` : "") +
-      `<div class="liste">${d.kurlar.map(k => `<div class="oge">${resim(k.bayrak_url, k.bayrak)}<div class="esnek"><div class="kalin">${esc(k.kod)}</div><div class="soluk kucuk">${esc(k.ad)}</div></div>
-       <div class="kalin">${para(k.tl, "₺")}</div></div>`).join("")}</div>`;
-  });
 }
 
 function hava(el, sehir) {
@@ -759,7 +657,7 @@ function profilEkrani() {
     <div class="hata" id="pHata" hidden></div>
     <h2>📲 Uygulamalar</h2>
     <div class="liste">
-      <a class="oge dokun" href="https://github.com/demwrzz/dedokistan/releases/download/latest/Dedokistan.apk"><span style="font-size:28px">🤖</span><div class="esnek"><div class="kalin">Android (APK)</div><div class="soluk kucuk">Kripto cüzdan + bildirimler</div></div>⬇️</a>
+      <a class="oge dokun" href="https://github.com/demwrzz/dedokistan/releases/download/latest/Dedokistan.apk"><span style="font-size:28px">🤖</span><div class="esnek"><div class="kalin">Android (APK)</div><div class="soluk kucuk">Bildirimler + tam uygulama</div></div>⬇️</a>
       <a class="oge dokun" href="https://github.com/demwrzz/dedokistan/releases/download/latest/Dedokistan-Kurulum.exe"><span style="font-size:28px">💻</span><div class="esnek"><div class="kalin">Windows</div><div class="soluk kucuk">Bilgisayar uygulaması</div></div>⬇️</a>
       <button class="oge dokun" id="iosRehber" style="border:0;text-align:left;cursor:pointer;width:100%"><span style="font-size:28px"></span><div class="esnek"><div class="kalin">iPhone / iPad</div><div class="soluk kucuk">Bu sayfayı ana ekrana ekle</div></div>➕</button>
     </div>

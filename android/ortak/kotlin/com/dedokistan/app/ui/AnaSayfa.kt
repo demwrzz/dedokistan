@@ -33,7 +33,7 @@ import org.json.JSONObject
 import java.util.Calendar
 
 @Composable
-fun AnaSayfa(ben: Kullanici, git: (KesfetOgesi) -> Unit, sohbet: () -> Unit, cuzdan: () -> Unit) {
+fun AnaSayfa(ben: Kullanici, git: (KesfetOgesi) -> Unit, sohbet: () -> Unit) {
     var durum by remember { mutableStateOf<JSONObject?>(null) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -55,7 +55,6 @@ fun AnaSayfa(ben: Kullanici, git: (KesfetOgesi) -> Unit, sohbet: () -> Unit, cuz
                 AvatarBalon(ben.avatar, 44, online = true)
             }
         }
-        item { CuzdanKarti(cuzdan, Modifier.belir(1)) }
         item {
             Kart(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().belir(2), ic = 0.dp) {
                 Row(Modifier.height(IntrinsicSize.Min)) {
@@ -97,12 +96,6 @@ fun AnaSayfa(ben: Kullanici, git: (KesfetOgesi) -> Unit, sohbet: () -> Unit, cuz
                 }
             }
         }
-        item {
-            BolumBasligi("Piyasa") {
-                TextButton({ git(KesfetOgesi.Kripto) }) { Text("Tümü", color = Soluk, fontSize = 13.sp) }
-            }
-        }
-        item { MiniPiyasa { git(KesfetOgesi.Kripto) } }
     }
 }
 
@@ -138,67 +131,6 @@ fun YilbasiSayac(hedef: Long?, modifier: Modifier = Modifier) {
                 KayanMetin("%02d".format(v), style = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.5).sp))
                 Text(a, color = Soluk, fontSize = 13.sp, modifier = Modifier.padding(start = 3.dp, bottom = 5.dp))
             }
-        }
-    }
-}
-
-@Composable
-fun MiniPiyasa(tikla: () -> Unit) {
-    val (d, tekrar) = rememberYukleyici { Api.get("/api/kripto/top").getJSONArray("coinler") }
-    DurumGoster(d, tekrar, iskelet = { YukleniyorListe(3, 56) }) { arr ->
-        Kart(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), ic = 0.dp) {
-            for (i in 0 until minOf(5, arr.length())) {
-                val c = arr.getJSONObject(i)
-                val ch = c.optDouble("ch").takeIf { !it.isNaN() }
-                if (i > 0) Box(Modifier.padding(start = 62.dp).fillMaxWidth().height(1.dp).background(Cizgi))
-                Row(
-                    Modifier.fillMaxWidth().clickable(onClick = tikla).padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ResimVeyaEmoji(c.optString("image"), "🪙", Modifier.size(32.dp).clip(CircleShape))
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(c.optString("name"), fontWeight = FontWeight.Medium, maxLines = 1)
-                        Text(c.optString("symbol").uppercase(), color = Soluk, fontSize = 12.sp)
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(para(c.optDouble("usd")), fontWeight = FontWeight.Medium, style = Rakam)
-                        Text(yuzde(ch), color = yuzdeRenk(ch), fontSize = 12.sp, style = Rakam)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Ana sayfadaki cüzdan kartı: toplam bakiye, kayan rakamlarla. */
-@Composable
-fun CuzdanKarti(ac: () -> Unit, modifier: Modifier = Modifier) {
-    val c = com.dedokistan.app.cuzdan.Cuzdan
-    val var_ = c.hesap != null
-    LaunchedEffect(var_) { if (var_) runCatching { c.yenile() } }
-    Kart(modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth(), renk = Yuzey, ic = 18.dp, onClick = ac) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.AccountBalanceWallet, null, Modifier.size(16.dp), tint = Soluk)
-            Spacer(Modifier.width(6.dp))
-            Text("Kripto cüzdan", color = Soluk, fontSize = 13.sp, modifier = Modifier.weight(1f))
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Soluk2)
-        }
-        Spacer(Modifier.height(6.dp))
-        if (var_) {
-            val metin = when {
-                c.gizli -> "••••••"
-                c.tl -> para(c.toplam, "₺")
-                else -> para(c.toplam)
-            }
-            KayanMetin(metin, style = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp))
-            if (!c.yedeklendi) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(Sari)); Spacer(Modifier.width(6.dp))
-                Text("Yedeklenmedi · dokun ve yedekle", color = Sari, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            }
-        } else {
-            Text("Cüzdan oluştur", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-            Text("BTC, ETH, SOL ve binlerce token. Anahtar sende.", color = Soluk, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }

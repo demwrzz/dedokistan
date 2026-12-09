@@ -52,9 +52,6 @@ fun Uygulama() {
         }
     }
 
-    // Cüzdan hesaba özeldir: kim giriş yaptıysa yalnızca onun cüzdanı yüklenir
-    remember(ben?.id, kontrol) { if (!kontrol) com.dedokistan.app.cuzdan.Cuzdan.kullaniciAyarla(ben?.id); 0 }
-
     // Giriş yapılınca bildirimleri hazırla (izin, arka plan servisi…)
     OturumKancasi(ben?.id)
 
@@ -79,7 +76,7 @@ fun Uygulama() {
                 1 -> GirisEkrani(onGiris = { ben = it })
                 else -> ben?.let { k ->
                     AnaIskelet(ben = k, benGuncelle = { ben = it }, cikis = {
-                        Platform.cikisYapildi(); Api.tokenAyarla(null); com.dedokistan.app.cuzdan.Cuzdan.kullaniciAyarla(null); ben = null
+                        Platform.cikisYapildi(); Api.tokenAyarla(null); ben = null
                     })
                 }
             }
@@ -92,7 +89,6 @@ fun Uygulama() {
 fun AnaIskelet(ben: Kullanici, benGuncelle: (Kullanici) -> Unit, cikis: () -> Unit) {
     var sekme by rememberSaveable { mutableStateOf(Sekme.Ana) }
     var detay by remember { mutableStateOf<KesfetOgesi?>(null) }
-    var cuzdanAcik by rememberSaveable { mutableStateOf(false) }
 
     // Güncellemeden sonra yenilikleri göster
     YeniliklerKancasi()
@@ -122,7 +118,7 @@ fun AnaIskelet(ben: Kullanici, benGuncelle: (Kullanici) -> Unit, cikis: () -> Un
                 label = "sekme",
             ) { s ->
                 when (s) {
-                    Sekme.Ana -> AnaSayfa(ben, git = { o -> detay = o; sekme = Sekme.Kesfet }, sohbet = { sekme = Sekme.Sohbet }, cuzdan = { cuzdanAcik = true })
+                    Sekme.Ana -> AnaSayfa(ben, git = { o -> detay = o; sekme = Sekme.Kesfet }, sohbet = { sekme = Sekme.Sohbet })
                     Sekme.Sohbet -> SohbetEkrani(ben)
                     Sekme.Kesfet -> KesfetEkrani(detay, sec = { detay = it })
                     Sekme.Online -> OnlineEkrani(ben)
@@ -130,15 +126,6 @@ fun AnaIskelet(ben: Kullanici, benGuncelle: (Kullanici) -> Unit, cikis: () -> Un
                 }
             }
         }
-    }
-
-    // Kripto cüzdan tam ekran açılır
-    AnimatedVisibility(
-        cuzdanAcik,
-        enter = slideInVertically(tween(380, easing = Vurgulu)) { it / 6 } + fadeIn(tween(240)),
-        exit = slideOutVertically(tween(220, easing = VurguluCikis)) { it / 8 } + fadeOut(tween(180)),
-    ) {
-        CuzdanEkrani { cuzdanAcik = false }
     }
 }
 

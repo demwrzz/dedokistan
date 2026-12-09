@@ -56,16 +56,6 @@ object Platform {
             override fun sayi(k: String) = p.getLong(k, 0L)
             override fun sayiKoy(k: String, v: Long) = p.edit().putLong(k, v).apply()
         }, BuildConfig.SUNUCU)
-        // Cüzdan ayrı dosyada durur (yedeklemeye dahil edilmez)
-        val c = ctx.getSharedPreferences("dedokistan_cuzdan", Context.MODE_PRIVATE)
-        com.dedokistan.app.cuzdan.Cuzdan.baslat(object : Depo {
-            override fun yazi(k: String) = c.getString(k, null)
-            override fun yaziKoy(k: String, v: String?) { c.edit().putString(k, v).commit() }
-            override fun mantik(k: String, v: Boolean) = c.getBoolean(k, v)
-            override fun mantikKoy(k: String, v: Boolean) = c.edit().putBoolean(k, v).apply()
-            override fun sayi(k: String) = c.getLong(k, 0L)
-            override fun sayiKoy(k: String, v: Long) = c.edit().putLong(k, v).apply()
-        }, AndroidKasasi.kullanilabilir())
     }
 
     fun cikisYapildi() = Bildirim.durdur(ctx)

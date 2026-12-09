@@ -31,15 +31,6 @@ object Platform {
             override fun sayi(k: String) = p.getLong(k, 0L)
             override fun sayiKoy(k: String, v: Long) { p.putLong(k, v); p.flush() }
         }, YapiBilgisi.SUNUCU)
-        val c = Preferences.userRoot().node("dedokistan/cuzdan")
-        com.dedokistan.app.cuzdan.Cuzdan.baslat(object : Depo {
-            override fun yazi(k: String): String? = c.get(k, null)
-            override fun yaziKoy(k: String, v: String?) { if (v == null) c.remove(k) else c.put(k, v); c.flush() }
-            override fun mantik(k: String, v: Boolean) = c.getBoolean(k, v)
-            override fun mantikKoy(k: String, v: Boolean) { c.putBoolean(k, v); c.flush() }
-            override fun sayi(k: String) = c.getLong(k, 0L)
-            override fun sayiKoy(k: String, v: Long) { c.putLong(k, v); c.flush() }
-        }, null)
     }
 
     fun cikisYapildi() {}

@@ -3,7 +3,7 @@
 Bot ile aynı süreçte, Railway'in verdiği $PORT üzerinde çalışan bir aiohttp web sunucusu:
   - Hesap sistemi (kayıt / giriş / profil), online kullanıcılar
   - Global sohbet; Discord'daki "📱・uygulama-sohbet" kanalıyla iki yönlü köprü
-  - Botun veri kaynakları: kripto, döviz/altın, hava, deprem, haber, Roblox, Valorant
+  - Botun veri kaynakları: hava, deprem, haber, Roblox, Valorant
 
 Veriler SQLite'ta tutulur: $DATA_DIR/dedokistan.db. Railway'de Volume gerekmez: veritabanı her değişiklikten
 sonra (en geç ~1 dk) Discord'daki gizli "🔒・dedokistan-yedek" kanalına yedeklenir ve bot yeniden
@@ -63,7 +63,6 @@ KULLANICI_RE = re.compile(r"^[A-Za-z0-9_.çğıöşüÇĞİÖŞÜ]{3,20}$")
 AVATARLAR = ["😎", "🦊", "🐱", "🐼", "🐸", "🦁", "🐺", "👾", "🤖", "🎮", "🔥", "⚡", "🍕", "👑", "💎", "🚀"]
 TZ = ZoneInfo("Europe/Istanbul")
 
-BAYRAK = {"USD": "us", "EUR": "eu", "GBP": "gb", "CHF": "ch", "JPY": "jp", "SAR": "sa", "AZN": "az", "RUB": "ru"}
 
 
 def hava_ikon(kod: int, gunduz: bool = True) -> str:
@@ -245,11 +244,6 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         r.add_get("/api/kullanici/{ad}", self.kullanici)
         r.add_get("/api/sohbet", self.sohbet_al)
         r.add_post("/api/sohbet", self.sohbet_gonder)
-        r.add_get("/api/kripto/top", self.kripto_top)
-        r.add_get("/api/kripto/ara", self.kripto_ara)
-        r.add_get("/api/kripto", self.kripto)
-        r.add_get("/api/kripto/grafik", self.kripto_grafik)
-        r.add_get("/api/doviz", self.doviz)
         r.add_get("/api/hava", self.hava)
         r.add_get("/api/deprem", self.deprem)
         r.add_get("/api/haber", self.haber)
@@ -708,7 +702,7 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         e = discord.Embed(
             title="📱💻 Dedokistan Uygulaması (Telefon + PC)",
             description=(
-                "Hesap aç, **global sohbete** katıl, kim online gör; kripto, döviz, hava, deprem, haber, "
+                "Hesap aç, **global sohbete** katıl, kim online gör; hava, deprem, haber, "
                 "Roblox ve Valorant hepsi cebinde!\n\n"
                 f"**[⬇️ İndirme sayfası]({APK_LINK})** — telefon için APK, Windows için .exe\n"
                 f"💬 Uygulama sohbeti Discord'da: {' '.join(c.mention for c in self._sohbet_kanallari() if c.guild == ctx.guild) or '`#uygulama-sohbet`'}"
@@ -752,67 +746,6 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         await ctx.send(embed=e)
 
     # ------------------------------ veriler ----------------------------- #
-    async def kripto_top(self, request):
-        self._giris_sart(request)
-        try:
-            sayfa = int(request.query.get("sayfa", 1))
-            adet = int(request.query.get("adet", 10))
-        except ValueError:
-            return hata("Geçersiz sayfa.")
-        kategori = request.query.get("kategori") or None
-        liste = await self._cog("Kripto").piyasa(sayfa, adet, kategori)
-        return web.json_response({"coinler": liste, "sayfa": sayfa, "devam": len(liste) >= min(max(adet, 1), 100)})
-
-    async def kripto_ara(self, request):
-        self._giris_sart(request)
-        q = request.query.get("q", "").strip()[:50]
-        if not q:
-            return web.json_response({"coinler": []})
-        return web.json_response({"coinler": await self._cog("Kripto").ara(q)})
-
-    async def kripto(self, request):
-        self._giris_sart(request)
-        q = request.query.get("q", "").strip()
-        cid = request.query.get("id", "").strip() or None
-        if not q and not cid:
-            return hata("Coin adı yaz.")
-        c = await self._cog("Kripto").coin_getir(q, cid)
-        return web.json_response({k: v for k, v in c.__dict__.items()} | {"try": c.try_})
-
-    async def kripto_grafik(self, request):
-        self._giris_sart(request)
-        cog = self._cog("Kripto")
-        aralik = request.query.get("aralik", "7G").upper()
-        if aralik not in ("24S", "7G", "30G", "1Y"):
-            aralik = "7G"
-        c = await cog.coin_getir(request.query.get("q", "").strip() or "btc", request.query.get("id", "").strip() or None)
-        veri = await cog._mumlar(c, aralik)
-        adim = max(1, len(veri) // 150)
-        return web.json_response({"aralik": aralik, "noktalar": [[int(t), p] for t, p in veri[::adim]]})
-
-    async def doviz(self, request):
-        self._giris_sart(request)
-        d = await self.bot.get("https://open.er-api.com/v6/latest/TRY", cache=600)
-        r = d.get("rates") or {}
-        kurlar = [
-            {"kod": k, "ad": ad, "bayrak": b, "tl": 1 / r[k], "bayrak_url": f"https://flagcdn.com/w80/{BAYRAK.get(k, k[:2].lower())}.png"}
-            for k, ad, b in (("USD", "Dolar", "🇺🇸"), ("EUR", "Euro", "🇪🇺"), ("GBP", "Sterlin", "🇬🇧"),
-                             ("CHF", "Frank", "🇨🇭"), ("JPY", "Yen", "🇯🇵"), ("SAR", "Riyal", "🇸🇦"),
-                             ("AZN", "Manat", "🇦🇿"), ("RUB", "Ruble", "🇷🇺"))
-            if r.get(k)
-        ]
-        altin = None
-        try:
-            fin = self._cog("Finans")
-            ons = (await fin._yahoo("GC=F")).get("regularMarketPrice")
-            usd = 1 / r["USD"]
-            if ons:
-                gram = ons / 31.1034768 * usd
-                altin = {"ons_usd": ons, "gram_tl": gram, "ceyrek_tl": gram * 1.75}
-        except (APIError, KeyError, TypeError, ZeroDivisionError):
-            pass
-        return web.json_response({"kurlar": kurlar, "altin": altin, "guncelleme": d.get("time_last_update_unix")})
-
     async def hava(self, request):
         self._giris_sart(request)
         sehir = request.query.get("sehir", "İstanbul").strip() or "İstanbul"

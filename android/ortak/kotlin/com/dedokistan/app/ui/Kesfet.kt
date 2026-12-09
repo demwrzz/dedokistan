@@ -59,8 +59,6 @@ enum class KesfetOgesi(
     val ad: String, val emoji: String, val renk: Color, val aciklama: String,
     val ikon: androidx.compose.ui.graphics.vector.ImageVector, val logoAd: String? = null,
 ) {
-    Kripto("Kripto", "🪙", Sari, "Canlı fiyatlar ve grafikler", Icons.Rounded.CurrencyBitcoin),
-    Doviz("Döviz", "💵", Yesil, "Dolar, euro, altın", Icons.Rounded.CurrencyExchange),
     Hava("Hava", "🌤️", Mavi, "5 günlük tahmin", Icons.Rounded.WbSunny),
     Deprem("Deprem", "🌍", Kirmizi, "Son depremler", Icons.Rounded.Public),
     Haber("Haber", "📰", Color(0xFFB4B4BE), "Gündem", Icons.Rounded.Newspaper),
@@ -91,8 +89,6 @@ fun KesfetEkrani(detay: KesfetOgesi?, sec: (KesfetOgesi?) -> Unit) {
                 KesfetIkon(d, 32.dp)
             }
             when (d) {
-                KesfetOgesi.Kripto -> KriptoEkrani()
-                KesfetOgesi.Doviz -> DovizEkrani()
                 KesfetOgesi.Hava -> HavaEkrani()
                 KesfetOgesi.Deprem -> DepremEkrani()
                 KesfetOgesi.Haber -> HaberEkrani()
@@ -153,192 +149,7 @@ private fun Satir(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, 
     )
 }
 
-// ================================= KRİPTO ================================= //
-private val KRIPTO_KATEGORILER = listOf(
-    "" to "Tümü", "meme" to "Meme", "ai" to "Yapay zeka", "defi" to "DeFi",
-    "layer1" to "Layer 1", "solana" to "Solana", "oyun" to "Oyun", "stabil" to "Stabil",
-)
-
-/** Seçilen coin: CoinGecko kimliği (varsa) + sembol. Kimlik, aynı sembollü coinleri karıştırmaz. */
-private data class SeciliCoin(val id: String, val sembol: String)
-
-@Composable
-fun KriptoEkrani() {
-    var secili by remember { mutableStateOf<SeciliCoin?>(null) }
-    var arama by remember { mutableStateOf("") }
-    var kategori by remember { mutableStateOf("") }
-    GeriTusu(secili != null) { secili = null }
-    AnimatedContent(secili, label = "kripto") { s ->
-        if (s != null) KriptoDetay(s.sembol, s.id)
-        else Column {
-            OutlinedTextField(
-                arama, { arama = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                placeholder = { Text("Coin ara: ltc, pepe, bonk, wif…") }, singleLine = true, shape = CircleShape, colors = alanRenkleri(),
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                trailingIcon = { if (arama.isNotEmpty()) IconButton({ arama = "" }) { Icon(Icons.Rounded.Close, "Temizle") } },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            )
-            val sec: (JSONObject) -> Unit = { c -> secili = SeciliCoin(c.str("id"), c.str("symbol").lowercase()) }
-            if (arama.trim().length >= 2) KriptoArama(arama.trim(), sec)
-            else {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(KRIPTO_KATEGORILER) { (k, ad) -> Hap(kategori == k, ad) { kategori = k } }
-                }
-                KriptoListe(kategori, sec)
-            }
-        }
-    }
-}
-
-@Composable
-private fun CoinSatiri(c: JSONObject, onClick: () -> Unit) {
-    Satir(onClick = onClick) {
-        Text(c.optInt("rank").takeIf { it > 0 }?.toString() ?: "–", color = Soluk2, fontSize = 12.sp, maxLines = 1, style = Rakam, modifier = Modifier.width(30.dp))
-        ResimVeyaEmoji(c.str("image"), "🪙", Modifier.size(34.dp).clip(CircleShape))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(c.str("name"), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(c.str("symbol").uppercase(), color = Soluk, fontSize = 12.sp, maxLines = 1)
-        }
-        Column(horizontalAlignment = Alignment.End) {
-            Text(c.dbl("usd")?.let { para(it) } ?: "—", fontWeight = FontWeight.Medium, style = Rakam)
-            c.dbl("ch")?.let { DegisimHapi(it) }
-        }
-    }
-}
-
-/** Yüzde değişim: renkli zemin üzerinde küçük bir hap. */
-@Composable
-fun DegisimHapi(x: Double?) {
-    val r = yuzdeRenk(x)
-    Text(yuzde(x), Modifier.padding(top = 3.dp).clip(RoundedCornerShape(6.dp)).background(r.copy(alpha = .12f)).padding(horizontal = 6.dp, vertical = 1.dp),
-        color = r, fontSize = 12.sp, fontWeight = FontWeight.Medium, style = Rakam)
-}
-
-/** Piyasa değerine göre tüm coinler; aşağı kaydırdıkça 50'şer yüklenir. */
-@Composable
-private fun KriptoListe(kategori: String, sec: (JSONObject) -> Unit) {
-    val coinler = remember(kategori) { mutableStateListOf<JSONObject>() }
-    var sayfa by remember(kategori) { mutableIntStateOf(0) }
-    var devam by remember(kategori) { mutableStateOf(true) }
-    var yukleniyor by remember(kategori) { mutableStateOf(false) }
-    var hata by remember(kategori) { mutableStateOf<String?>(null) }
-    val kapsam = rememberCoroutineScope()
-    fun dahaFazla() {
-        if (yukleniyor || !devam) return
-        yukleniyor = true; hata = null
-        kapsam.launch {
-            try {
-                val d = Api.get("/api/kripto/top?adet=50&sayfa=${sayfa + 1}" + if (kategori.isNotEmpty()) "&kategori=$kategori" else "")
-                val yeni = d.getJSONArray("coinler").harita { it }
-                val gorulen = coinler.map { it.str("id") + it.str("symbol") }.toSet()
-                coinler.addAll(yeni.filter { (it.str("id") + it.str("symbol")) !in gorulen })
-                sayfa++
-                devam = d.optBoolean("devam") && yeni.isNotEmpty()
-            } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                hata = e.message ?: "Yüklenemedi"
-            } finally { yukleniyor = false }
-        }
-    }
-    LaunchedEffect(kategori) { dahaFazla() }
-    if (coinler.isEmpty()) {
-        if (hata != null) HataKutusu(hata!!) { dahaFazla() } else YukleniyorListe()
-        return
-    }
-    LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        itemsIndexed(coinler, key = { i, c -> "$i-${c.str("id")}" }) { i, c ->
-            if (i >= coinler.size - 8) LaunchedEffect(coinler.size) { dahaFazla() }
-            Box(Modifier.belir(i % 50)) { CoinSatiri(c) { sec(c) } }
-        }
-        item {
-            Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                when {
-                    yukleniyor -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Soluk)
-                    hata != null -> TextButton({ dahaFazla() }) { Text("$hata • Tekrar dene") }
-                    devam -> TextButton({ dahaFazla() }) { Text("Daha fazla yükle") }
-                    else -> Text("Hepsi bu kadar • ${coinler.size} coin", color = Soluk, fontSize = 12.sp)
-                }
-            }
-        }
-    }
-}
-
-/** Yazarken arar (meme coinler dahil CoinGecko'daki tüm coinler). */
-@Composable
-private fun KriptoArama(sorgu: String, sec: (JSONObject) -> Unit) {
-    var gecikmeli by remember { mutableStateOf(sorgu) }
-    LaunchedEffect(sorgu) { delay(450); gecikmeli = sorgu }
-    val (d, tekrar) = rememberYukleyici(gecikmeli) { Api.get("/api/kripto/ara?q=${Api.q(gecikmeli)}").getJSONArray("coinler").harita { it } }
-    DurumGoster(d, tekrar) { liste ->
-        if (liste.isEmpty()) BosDurum(Icons.Rounded.SearchOff, "Sonuç yok", "\"$gecikmeli\" diye bir coin bulunamadı.")
-        else LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(liste) { i, c -> Box(Modifier.belir(i)) { CoinSatiri(c) { sec(c) } } }
-        }
-    }
-}
-
-
-@Composable
-private fun KriptoDetay(sorgu: String, id: String = "") {
-    val idParam = if (id.isNotBlank()) "&id=${Api.q(id)}" else ""
-    val (d, tekrar) = rememberYukleyici(sorgu, id) { Api.get("/api/kripto?q=${Api.q(sorgu)}$idParam") }
-    DurumGoster(d, tekrar) { c ->
-        var aralik by remember { mutableStateOf("7G") }
-        LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (c.str("image").isNotBlank()) AsyncImage(c.str("image"), null, Modifier.size(44.dp).clip(CircleShape))
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(c.str("name"), fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-                        Text(c.str("symbol").uppercase() + (c.dbl("rank")?.let { " · #${it.toInt()}" } ?: ""), color = Soluk, fontSize = 13.sp)
-                    }
-                }
-            }
-            item {
-                Kart(Modifier.fillMaxWidth()) {
-                    KayanMetin(para(c.dbl("usd")), style = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(para(c.dbl("try_"), "₺"), color = Soluk, style = Rakam, fontSize = 14.sp)
-                        Spacer(Modifier.width(8.dp)); DegisimHapi(c.dbl("ch24h"))
-                        Text(" 24s", color = Soluk2, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("24S", "7G", "30G", "1Y").forEach { a ->
-                            Hap(aralik == a, a) { aralik = a }
-                        }
-                    }
-                    val (g, gt) = rememberYukleyici(sorgu, aralik) {
-                        val arr = Api.get("/api/kripto/grafik?q=${Api.q(sorgu)}&aralik=$aralik$idParam").getJSONArray("noktalar")
-                        (0 until arr.length()).map { arr.getJSONArray(it).getDouble(1).toFloat() }
-                    }
-                    DurumGoster(g, gt, iskelet = { Parilti(Modifier.fillMaxWidth().height(200.dp)) }) { Grafik(it, Modifier.fillMaxWidth().height(210.dp)) }
-                }
-            }
-            item {
-                Kart(Modifier.fillMaxWidth()) {
-                    listOf(
-                        "1 saat" to yuzde(c.dbl("ch1h")), "7 gün" to yuzde(c.dbl("ch7d")), "30 gün" to yuzde(c.dbl("ch30d")),
-                        "Piyasa değeri" to "$" + kisa(c.dbl("mcap")), "24s hacim" to "$" + kisa(c.dbl("vol")),
-                        "24s en yüksek" to para(c.dbl("high24")), "24s en düşük" to para(c.dbl("low24")),
-                        "Arz" to kisa(c.dbl("supply")), "Maks. arz" to kisa(c.dbl("max_supply")),
-                        "Zirve (ATH)" to para(c.dbl("ath")),
-                    ).forEachIndexed { i, (k, v) ->
-                        if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Cizgi))
-                        Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(k, color = Soluk, fontSize = 14.sp, modifier = Modifier.weight(1f)); Text(v, fontWeight = FontWeight.Medium, fontSize = 14.sp, style = Rakam)
-                        }
-                    }
-                }
-            }
-            if (c.str("desc").isNotBlank()) item { Kart(Modifier.fillMaxWidth()) { Text(c.str("desc"), color = Soluk, fontSize = 13.sp) } }
-        }
-    }
-}
-
-/** Kendini çizerek beliren fiyat grafiği. */
+// ================================= GRAFİK ================================= //
 @Composable
 fun Grafik(veri: List<Float>, modifier: Modifier, bicim: (Float) -> String = { para(it.toDouble()) }) {
     if (veri.size < 2) { Text("Grafik verisi yok", color = Soluk); return }
@@ -396,35 +207,6 @@ fun Grafik(veri: List<Float>, modifier: Modifier, bicim: (Float) -> String = { p
             } else {
                 val p = Offset((n - 1) * dx, y(veri[n - 1]))
                 drawCircle(renk.copy(alpha = .25f), 7.dp.toPx(), p); drawCircle(renk, 3.5.dp.toPx(), p)
-            }
-        }
-    }
-}
-
-// ================================= DÖVİZ ================================= //
-@Composable
-fun DovizEkrani() {
-    val (d, tekrar) = rememberYukleyici { Api.get("/api/doviz") }
-    DurumGoster(d, tekrar) { r ->
-        LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            r.optJSONObject("altin")?.let { a ->
-                item {
-                    Kart(Modifier.fillMaxWidth(), renk = Sari.copy(alpha = .18f)) {
-                        Text("🥇 Altın", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-                        Spacer(Modifier.height(8.dp))
-                        Row { Text("Gram", color = Soluk, modifier = Modifier.weight(1f)); Text(para(a.dbl("gram_tl"), "₺"), fontWeight = FontWeight.SemiBold) }
-                        Row { Text("Çeyrek (yaklaşık)", color = Soluk, modifier = Modifier.weight(1f)); Text(para(a.dbl("ceyrek_tl"), "₺"), fontWeight = FontWeight.SemiBold) }
-                        Row { Text("Ons", color = Soluk, modifier = Modifier.weight(1f)); Text(para(a.dbl("ons_usd")), fontWeight = FontWeight.SemiBold) }
-                    }
-                }
-            }
-            items(r.getJSONArray("kurlar").harita { it }) { k ->
-                Satir {
-                    ResimVeyaEmoji(k.str("bayrak_url"), k.str("bayrak"), Modifier.width(42.dp).height(30.dp).clip(RoundedCornerShape(6.dp)), 26, ContentScale.Crop)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) { Text(k.str("kod"), fontWeight = FontWeight.SemiBold); Text(k.str("ad"), color = Soluk, fontSize = 12.sp) }
-                    Text(para(k.dbl("tl"), "₺"), fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                }
             }
         }
     }
