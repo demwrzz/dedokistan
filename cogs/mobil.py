@@ -657,7 +657,7 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         """Deneme odası Roblox place ID'si: önce .robloxyer ile kaydedilen, yoksa ROBLOX_DENEME_YERI."""
         r = self.db.bir("SELECT deger FROM ayarlar WHERE anahtar='roblox_yer'")
         deger = (r["deger"] if r else "") or os.getenv("ROBLOX_DENEME_YERI", "")
-        return int(deger) if deger.isdigit() and 0 < int(deger) < 10**13 else None
+        return int(deger) if deger.isdigit() and 0 < int(deger) < 10**17 else None
 
     @commands.command(name="robloxyer", brief="Uygulamadaki Roblox deneme odasının place ID'sini ayarla (admin)", hidden=True)
     @commands.has_permissions(administrator=True)
@@ -669,7 +669,7 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         if yer in ("sil", "kapat"):
             self.db.yaz("DELETE FROM ayarlar WHERE anahtar='roblox_yer'")
             return await ctx.send("🗑️ Deneme odası kapatıldı.")
-        if not yer.isdigit() or not 0 < int(yer) < 10**13:
+        if not yer.isdigit() or not 0 < int(yer) < 10**17:
             simdi = self.deneme_yeri()
             return await ctx.send(
                 f"🎮 **Roblox Deneme Odası** · şu an: {f'https://www.roblox.com/games/{simdi}' if simdi else '`ayarlı değil`'}\n"

@@ -73,10 +73,10 @@ local function idCoz(x: unknown): number?
 	local n: number?
 	if typeof(x) == "number" then
 		n = x
-	elseif typeof(x) == "string" and #x <= 15 and string.match(x, "^%d+$") then
+	elseif typeof(x) == "string" and #x <= 16 and string.match(x, "^%d+$") then
 		n = tonumber(x)
 	end
-	if n == nil or n ~= n or n ~= math.floor(n) or n < 1 or n > 1e13 then
+	if n == nil or n ~= n or n ~= math.floor(n) or n < 1 or n > 9e15 then
 		return nil
 	end
 	return n
