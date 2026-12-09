@@ -1,4 +1,4 @@
-<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><External>null</External><External>nil</External><Item class="Workspace" referent="RBX00000005"><Properties><string name="Name">Workspace</string><bool name="FilteringEnabled">true</bool></Properties></Item><Item class="Lighting" referent="RBX00000006"><Properties><string name="Name">Lighting</string></Properties></Item><Item class="ReplicatedStorage" referent="RBX00000007"><Properties><string name="Name">ReplicatedStorage</string></Properties></Item><Item class="ServerScriptService" referent="RBX0000000A"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX00000008"><Properties><string name="Name">Dunya</string><ProtectedString name="Source"><![CDATA[--!strict
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><External>null</External><External>nil</External><Item class="Workspace" referent="RBX00000005"><Properties><string name="Name">Workspace</string><bool name="FilteringEnabled">true</bool></Properties></Item><Item class="Lighting" referent="RBX00000006"><Properties><string name="Name">Lighting</string></Properties></Item><Item class="ReplicatedStorage" referent="RBX00000007"><Properties><string name="Name">ReplicatedStorage</string></Properties></Item><Item class="ServerScriptService" referent="RBX0000000A"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX00000008"><Properties><string name="Name">Dunya</string><ProtectedString name="Source">--!strict
 -- DEDOKİSTAN · Deneme Odası dünyası: podyum, defile pisti, ışıklar ve küçük bir parkur.
 -- Her şey kodla kurulur, böylece yer dosyası tek bir .rbxlx olarak kalır.
 
@@ -131,7 +131,7 @@ parca("TabelaAyak", Vector3.new(2, 10, 2), CFrame.new(24, 5, 40), Color3.fromRGB
 for i = 0, 5 do
 	local a = math.rad(i * 60 + 30)
 	local konum = Vector3.new(math.cos(a) * 40, 0, math.sin(a) * 40)
-	if konum.Z < -10 and math.abs(konum.X) < 20 then
+	if konum.Z &lt; -10 and math.abs(konum.X) &lt; 20 then
 		continue -- pistin önünü boş bırak
 	end
 	local renk = ({ MOR, CAMGOBEGI, PEMBE })[i % 3 + 1]
@@ -189,10 +189,10 @@ local renkDuz = Instance.new("ColorCorrectionEffect")
 renkDuz.Contrast = 0.08
 renkDuz.Saturation = 0.12
 renkDuz.Parent = Lighting
-]]></ProtectedString></Properties></Item><Item class="Script" referent="RBX00000009"><Properties><string name="Name">DenemeOdasi</string><ProtectedString name="Source"><![CDATA[--!strict
+</ProtectedString></Properties></Item><Item class="Script" referent="RBX00000009"><Properties><string name="Name">DenemeOdasi</string><ProtectedString name="Source">--!strict
 -- DEDOKİSTAN · Deneme Odası (sunucu)
 -- Uygulamadan gelen limitedları oyuncunun GERÇEK avatarına giydirir.
--- Uygulama şu linki açar: https://www.roblox.com/games/start?placeId=<yer>&launchData=<id,id,...>
+-- Uygulama şu linki açar: https://www.roblox.com/games/start?placeId=&lt;yer&gt;&amp;launchData=&lt;id,id,...&gt;
 -- Tüm kararlar sunucuda: istemciden gelen her şey doğrulanır, eşyalar Roblox kataloğundan kontrol edilir.
 
 local Players = game:GetService("Players")
@@ -201,7 +201,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local EN_FAZLA = 12
 
--- Roblox AssetTypeId -> HumanoidDescription alanı
+-- Roblox AssetTypeId -&gt; HumanoidDescription alanı
 local AKSESUAR: { [number]: string } = {
 	[8] = "HatAccessory",
 	[41] = "HairAccessory",
@@ -253,7 +253,7 @@ local function izin(oyuncu: Player): boolean
 	end
 	k.jeton = math.min(5, k.jeton + (simdi - k.son) * 1.5)
 	k.son = simdi
-	if k.jeton < 1 then
+	if k.jeton &lt; 1 then
 		return false
 	end
 	k.jeton -= 1
@@ -264,10 +264,10 @@ local function idCoz(x: unknown): number?
 	local n: number?
 	if typeof(x) == "number" then
 		n = x
-	elseif typeof(x) == "string" and #x <= 15 and string.match(x, "^%d+$") then
+	elseif typeof(x) == "string" and #x &lt;= 15 and string.match(x, "^%d+$") then
 		n = tonumber(x)
 	end
-	if n == nil or n ~= n or n ~= math.floor(n) or n < 1 or n > 1e13 then
+	if n == nil or n ~= n or n ~= math.floor(n) or n &lt; 1 or n &gt; 1e13 then
 		return nil
 	end
 	return n
@@ -348,7 +348,7 @@ local function giydir(oyuncu: Player)
 		local karakter = oyuncu.Character
 		local hum = karakter and karakter:FindFirstChildOfClass("Humanoid")
 		local temel = temelAciklama(oyuncu, d)
-		if hum and temel and hum.Health > 0 then
+		if hum and temel and hum.Health &gt; 0 then
 			local yeni = temel:Clone()
 			for _, e in d.esyalar do
 				local alan = AKSESUAR[e.tur]
@@ -393,7 +393,7 @@ local function ekle(oyuncu: Player, id: number): string?
 			return "Bu eşya zaten üstünde."
 		end
 	end
-	if #d.esyalar >= EN_FAZLA then
+	if #d.esyalar &gt;= EN_FAZLA then
 		return "En fazla " .. EN_FAZLA .. " eşya deneyebilirsin."
 	end
 	local e = urun(id)
@@ -425,11 +425,11 @@ local function kur(oyuncu: Player)
 		return oyuncu:GetJoinData()
 	end)
 	local veri = if ok and typeof(katilim) == "table" then (katilim :: any).LaunchData else nil
-	if typeof(veri) == "string" and #veri <= 400 then
+	if typeof(veri) == "string" and #veri &lt;= 400 then
 		local sayi = 0
 		for parca in string.gmatch(veri, "[^,%s]+") do
 			sayi += 1
-			if sayi > EN_FAZLA * 2 then
+			if sayi &gt; EN_FAZLA * 2 then
 				break
 			end
 			local id = idCoz(parca)
@@ -438,7 +438,7 @@ local function kur(oyuncu: Player)
 			end
 		end
 	end
-	gonder(oyuncu, if #d.esyalar > 0 then "Limitedların üstünde, iyi gezmeler!" else nil)
+	gonder(oyuncu, if #d.esyalar &gt; 0 then "Limitedların üstünde, iyi gezmeler!" else nil)
 	if oyuncu:HasAppearanceLoaded() then
 		giydir(oyuncu)
 	end
@@ -505,7 +505,7 @@ for _, oyuncu in Players:GetPlayers() do
 		task.spawn(kur, oyuncu)
 	end
 end
-]]></ProtectedString></Properties></Item></Item><Item class="ServerStorage" referent="RBX0000000B"><Properties><string name="Name">ServerStorage</string></Properties></Item><Item class="StarterGui" referent="RBX0000000C"><Properties><string name="Name">StarterGui</string></Properties></Item><Item class="StarterPlayer" referent="RBX00000001"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX00000003"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX00000002"><Properties><string name="Name">Dolap</string><ProtectedString name="Source"><![CDATA[--!strict
+</ProtectedString></Properties></Item></Item><Item class="ServerStorage" referent="RBX0000000B"><Properties><string name="Name">ServerStorage</string></Properties></Item><Item class="StarterGui" referent="RBX0000000C"><Properties><string name="Name">StarterGui</string></Properties></Item><Item class="StarterPlayer" referent="RBX00000001"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX00000003"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX00000002"><Properties><string name="Name">Dolap</string><ProtectedString name="Source">--!strict
 -- DEDOKİSTAN · Deneme Odası arayüzü (istemci)
 -- Yalnızca gösterir ve istek yollar; neyin giyileceğine sunucu karar verir.
 
@@ -696,7 +696,7 @@ local function satir(e: { id: number, ad: string, tur: number }, sira: number)
 	resim.Size = UDim2.fromOffset(46, 46)
 	resim.Position = UDim2.fromOffset(4, 4)
 	resim.BackgroundColor3 = Color3.fromRGB(240, 240, 248)
-	resim.Image = string.format("rbxthumb://type=Asset&id=%d&w=150&h=150", e.id)
+	resim.Image = string.format("rbxthumb://type=Asset&amp;id=%d&amp;w=150&amp;h=150", e.id)
 	resim.Parent = s
 	kose(resim, 8)
 	local ad = etiket(e.ad, 13, Color3.new(1, 1, 1), true)
@@ -734,7 +734,7 @@ durum.OnClientEvent:Connect(function(esyalar: unknown, mesaj: unknown)
 		if n == 0 then
 			bos.Parent = liste
 		end
-		alt.Text = if n > 0 then n .. " eşya üstünde · W A S D ile gez" else "Kendi avatarın"
+		alt.Text = if n &gt; 0 then n .. " eşya üstünde · W A S D ile gez" else "Kendi avatarın"
 	end
 	if typeof(mesaj) == "string" and mesaj ~= "" then
 		goster(mesaj)
@@ -761,4 +761,4 @@ end)
 bos.Parent = liste
 ekran.Parent = oyuncu:WaitForChild("PlayerGui")
 istek:FireServer("hazir")
-]]></ProtectedString></Properties></Item></Item><Item class="StarterCharacterScripts" referent="RBX00000004"><Properties><string name="Name">StarterCharacterScripts</string></Properties></Item></Item><Item class="Players" referent="RBX0000000D"><Properties><string name="Name">Players</string></Properties></Item><Item class="SoundService" referent="RBX0000000E"><Properties><string name="Name">SoundService</string></Properties></Item><Item class="Chat" referent="RBX0000000F"><Properties><string name="Name">Chat</string></Properties></Item><Item class="TextChatService" referent="RBX00000010"><Properties><string name="Name">TextChatService</string></Properties></Item></roblox>
+</ProtectedString></Properties></Item></Item><Item class="StarterCharacterScripts" referent="RBX00000004"><Properties><string name="Name">StarterCharacterScripts</string></Properties></Item></Item><Item class="Players" referent="RBX0000000D"><Properties><string name="Name">Players</string></Properties></Item><Item class="SoundService" referent="RBX0000000E"><Properties><string name="Name">SoundService</string></Properties></Item><Item class="Chat" referent="RBX0000000F"><Properties><string name="Name">Chat</string></Properties></Item><Item class="TextChatService" referent="RBX00000010"><Properties><string name="Name">TextChatService</string></Properties></Item></roblox>

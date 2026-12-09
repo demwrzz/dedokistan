@@ -26,9 +26,10 @@ def ref() -> str:
 def betik(sinif: str, ad: str, dosya: str) -> str:
     with open(os.path.join(SRC, dosya), encoding="utf-8") as f:
         kod = f.read()
+    # Not: dosya </roblox> ile bitmeli (sonda satır sonu olursa Open Cloud yayınlama 500 veriyor).
     return (f'<Item class="{sinif}" referent="{ref()}"><Properties>'
             f'<string name="Name">{escape(ad)}</string>'
-            f'<ProtectedString name="Source"><![CDATA[{kod}]]></ProtectedString>'
+            f'<ProtectedString name="Source">{escape(kod)}</ProtectedString>'
             f'</Properties></Item>')
 
 
@@ -59,7 +60,7 @@ def main() -> None:
     xml = ('<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" '
            'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
            'xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">'
-           '<External>null</External><External>nil</External>' + govde + '</roblox>\n')
+           '<External>null</External><External>nil</External>' + govde + '</roblox>')
     with open(CIKTI, "w", encoding="utf-8") as f:
         f.write(xml)
     print(CIKTI, len(xml), "bayt")
