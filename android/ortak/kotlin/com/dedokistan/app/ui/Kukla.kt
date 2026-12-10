@@ -38,16 +38,19 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dedokistan.app.Api
+import com.dedokistan.app.Platform
 import kotlin.math.*
 import kotlin.random.Random
 
 // ============================================================================
-//  Stres Kuklası: Verlet fizikli, anatomik organları olan bir ragdoll.
-//  Tut-fırlat, bıçak, testere, balyoz, tabanca, bomba, alev, şok.
-//  Yüz ifadesi duruma göre değişir. +18 uyarısı ve kansız mod var.
+//  Stres Kuklası: sabit adımlı Verlet fizikli, anatomik organları olan bir ragdoll.
+//  Düşünce gerçekten yığılır, sakinleşince kendisi kalkar. Karın kesiği animasyonla
+//  açılır, organlar ve bağırsaklar damarlarıyla dışarı çekilebilir. Kukla konuşur.
+//  Erkek/kadın seçilebilir. +18 uyarısı ve kansız mod var.
 // ============================================================================
 
 private class Nokta(var x: Float, var y: Float, val r: Float) {
@@ -55,30 +58,40 @@ private class Nokta(var x: Float, var y: Float, val r: Float) {
     var tutulu = false
 }
 
-private class Cubuk(var a: Nokta, var b: Nokta, val boy: Float, val sert: Float = 1f, val grup: String? = null) { var kopuk = false; var ayrik = false }
-private class Kas(val a: Nokta, val b: Nokta, val boy: Float, val sert: Float, val bag: List<Cubuk>)
-private class Kemik(val c: Cubuk, val w: Float, val ad: String, val deri: Boolean) { var yanik = 0f; var testere = 0f; var vurus = 0; var kok: Nokta? = null }
+private class Cubuk(var a: Nokta, var b: Nokta, val boy: Float, val sert: Float = 1f, val grup: String? = null) { var kopuk = false; var ayrik = false; var capa = false }
+private class Kas(val a: Nokta, val b: Nokta, val boy: Float, val sert: Float, val enAz: Boolean, val kafaya: Boolean, val bag: List<Cubuk>)
+private class UzuvYara(val t: Float, val m: Float) { var ac = 0f; var l = 0f }
+private class Kemik(val c: Cubuk, val w: Float, val ad: String, val deri: Boolean) {
+    var yanik = 0f; var testere = 0f; var vurus = 0; var kesik = 0; var kok: Nokta? = null
+    val yara = mutableListOf<UzuvYara>()
+}
 
 // tür: 0 kan, 1 duman, 2 kıvılcım, 3 ateş, 4 kovan, 5 parıltı (kansız)
 private class Parca(var x: Float, var y: Float, var vx: Float, var vy: Float, var omur: Float, val boy: Float, val tur: Int) { val omur0 = omur }
 // tür: 0 zemin gölü, 1 duvar lekesi, 2 is
-private class Leke(val x: Float, val y: Float, var r: Float, var hedef: Float, val tur: Int)
-// tür: 0 kurşun, 1 morluk, 2 kesik
-private class Iz(val u: Float, val v: Float, val tur: Int, val aci: Float, val boy: Float)
+private class Leke(val x: Float, val y: Float, var r: Float, var hedef: Float, val tur: Int, val kansiz: Boolean = false)
+// tür: 0 kurşun, 1 morluk, 2 kesik, 3 bıçak deliği
+private class Iz(val u: Float, val v: Float, val tur: Int, val aci: Float, val boy: Float, val m: Float = 0f) { var l = 0f }
+private class Akinti(val u: Float, val v: Float, val m: Float, val hz: Float) { var l = 0f }
+private class Yara(val testere: Boolean) { val pts = ArrayList<Offset>(); var ac = 0f; val ak = ArrayList<Akinti>() }
+private class Kesi(var x: Float, var y: Float, var a: Float, var L: Float)
+private class Bag(val u: Float, val v: Float, val boy: Float) { var ger = 0f; var ax = 0f; var ay = 0f }
+private class Capa(val p: Nokta, val u: Float, val v: Float)
+private class Soz(val m: String, val sure: Float, val onc: Int) { var t = 0f }
 
 private enum class OT { Beyin, Goz, Tiroid, Kalp, Akciger, Karaciger, Mide, Pankreas, Bobrek, Mesane, Kemik, Dis, Ince, Kalin }
 
-private class Organ(val tur: OT, val pts: List<Nokta>, val zincir: List<Cubuk>, val boy: Float, val aci: Float, val ayna: Boolean) { var atis = 0f }
+private class Organ(val tur: OT, val pts: List<Nokta>, val zincir: List<Cubuk>, val boy: Float, var aci: Float, val ayna: Boolean) { var atis = 0f; var bag: Bag? = null }
 private class IcOrgan(val tur: OT, val u: Float, val v: Float, val ayna: Boolean = false)
 private class Bomba(val x: Float, var y: Float, var sure: Float) { var vy = 0f }
-// tür: 0 kesik izi, 1 balyoz, 2 mermi izi, 3 şok halkası, 4 yazı, 5 namlu alevi
+// tür: 0 kesik izi, 1 balyoz, 2 mermi izi, 3 şok halkası, 4 yazı, 5 namlu alevi, 6 saplanan bıçak
 private class Efekt(val tur: Int, val x: Float, val y: Float, val x2: Float, val y2: Float, val omur0: Float, val metin: String = "", val renk: Color = Color.White) { var omur = omur0 }
 
 private enum class Ifade { Normal, Korku, Aci, Sersem, Ofke, Sok, Olu, Bitkin }
 
 enum class Alet(val emoji: String, val ad: String, val ipucu: String) {
-    El("✋", "Tut", "Sürükle ve fırlat, dokun: tokat"),
-    Bicak("🔪", "Bıçak", "Kaydır: kes"),
+    El("✋", "Tut", "Sürükle, fırlat. Açık karından organ çek"),
+    Bicak("🔪", "Bıçak", "Kaydır: kes, dokun: sapla"),
     Testere("🪚", "Testere", "Basılı tut ve gezdir: biç"),
     Balyoz("🔨", "Balyoz", "Dokun: ez, kır"),
     Tabanca("🔫", "Tabanca", "Dokun: ateş et"),
@@ -91,8 +104,41 @@ private val ORGAN_ADI = mapOf(
     OT.Beyin to "BEYİN", OT.Goz to "GÖZ", OT.Tiroid to "TİROİD", OT.Kalp to "KALP", OT.Akciger to "AKCİĞER", OT.Karaciger to "KARACİĞER",
     OT.Mide to "MİDE", OT.Pankreas to "PANKREAS", OT.Bobrek to "BÖBREK", OT.Mesane to "MESANE", OT.Ince to "İNCE BAĞIRSAK", OT.Kalin to "KALIN BAĞIRSAK",
 )
+private val IYELIK = mapOf(
+    OT.Kalp to "kalbim", OT.Akciger to "akciğerim", OT.Karaciger to "karaciğerim", OT.Mide to "midem", OT.Pankreas to "pankreasım",
+    OT.Bobrek to "böbreğim", OT.Mesane to "mesanem", OT.Ince to "bağırsaklarım", OT.Kalin to "bağırsaklarım",
+)
+private val SOZ = mapOf(
+    "selam" to listOf("Merhaba! Ben senin stres kuklanım.", "Hadi, içini dök bakalım.", "Bugün kime sinirlendin?"),
+    "tokat" to listOf("Ay!", "Bu da neydi?!", "Tamam, anladım!", "Yüzüme değil!", "Hey! Ayıp oluyor!"),
+    "ofke" to listOf("YETER ARTIK!", "Bir daha vurursan görürsün!", "Sinirlendim ama!"),
+    "tut" to listOf("Bırak beni!", "İndir beni yere!", "Nereye götürüyorsun?!", "Başım dönüyor!"),
+    "firlat" to listOf("Aaaaaaa!", "Uçuyorum!", "Yerçekimi beni seviyor..."),
+    "bicak" to listOf("Ahh! O keskin!", "Kesme beni!", "Bu iz kalır ama!", "Sargı bezi lazım!", "Ay ay ay!"),
+    "sapla" to listOf("Ahhh!", "Bıçağı çıkar!", "Bu çok acıttı!"),
+    "karin" to listOf("Bu... benim içim mi?!", "Lütfen kapat şunu!", "Organlarım üşüyor!", "Orası açık kalmamalı!"),
+    "organ" to listOf("{O}! Bırak onu!", "Hey, o benim {o}!", "{O} lazım bana!", "Geri koy onu!"),
+    "organKop" to listOf("{O} gitti!", "{O}... geri dikebilir misin?", "Şimdi {o} olmadan ne yapacağım?!"),
+    "bagirsak" to listOf("Bağırsaklarım dışarıda!", "Onlar içeride kalmalıydı!", "Toplayın şunları!"),
+    "kolKop" to listOf("Kolum! KOLUM!", "Kolum nereye gitti?!", "Bir şey eksik gibi..."),
+    "bacakKop" to listOf("Bacağım! Nasıl yürüyeceğim?!", "Bacağım gitti!", "Ayağa kalkamıyorum!"),
+    "balyoz" to listOf("Of kafam...", "Yıldızlar görüyorum...", "Kulaklarım çınlıyor."),
+    "ates" to listOf("Vuruldum!", "Bu çok acıttı!", "Çelik yelek giymeliydim!"),
+    "bomba" to listOf("O ne? Bomba mı?!", "Hayır hayır hayır!", "Kaçmam lazım!"),
+    "alev" to listOf("Yanıyorum!", "Sıcak! Sıcak!", "Su! Su getirin!"),
+    "sok" to listOf("Bzzzzzt!", "Elektriiiik!", "Saçlarım diken diken!"),
+    "testere" to listOf("Testere mi?! Ciddi misin?!", "Dur! Konuşalım!", "O sesi hiç sevmedim!"),
+    "bitkin" to listOf("Başım dönüyor...", "Çok kan kaybettim...", "Gözlerim kararıyor..."),
+    "bos" to listOf("Sıkıldım...", "Hadi, bir şey yap.", "Stresin geçti mi?", "Bugün nasıl geçti?", "Beni unuttun mu?", "Burada öylece duruyorum..."),
+    "kalk" to listOf("Hâlâ ayaktayım!", "Bu kadar mı?", "Pes etmem!", "Daha güçlü vur!"),
+    "dus" to listOf("Ahh, yere düştüm!", "Of, belim...", "Kalkmama yardım et!"),
+    "olum" to listOf("Ahh... son sözüm...", "Veda vakti...", "Işığı görüyorum..."),
+)
+private const val ADIM = 1f / 120f
 
-private class KuklaOyun(val g: Float, val h: Float) {
+private fun yumusak(t: Float) = t * t * (3 - 2 * t)
+
+private class KuklaOyun(val g: Float, val h: Float, val kadin: Boolean) {
     val s = min(g / 380f, h / 590f)
     val zemin = h - 24 * s
     val noktalar = mutableListOf<Nokta>()
@@ -100,46 +146,62 @@ private class KuklaOyun(val g: Float, val h: Float) {
     val kemikler = mutableListOf<Kemik>()
     val kaslar = mutableListOf<Kas>()
     val parcalar = ArrayList<Parca>()
-    val lekeler = ArrayList<Leke>()
+    var lekeler = ArrayList<Leke>()
     val organlar = mutableListOf<Organ>()
     val icOrganlar = mutableListOf<IcOrgan>()
     val bombalar = mutableListOf<Bomba>()
     val govdeIz = mutableListOf<Iz>()
     val kafaIz = mutableListOf<Iz>()
+    val yaralar = mutableListOf<Yara>()
     val efektler = mutableListOf<Efekt>()
+    val capalar = mutableListOf<Capa>()
     val kanayan = HashMap<Nokta, Float>()
     val segirme = HashMap<Nokta, Float>()
     var kansiz = false
+    var sesli: ((String, Boolean) -> Unit)? = null
     var govdeHasar = 0f; var kafaHasar = 0f
     var govdeYanik = 0f; var kafaYanik = 0f
     var kanKaybi = 0f
-    var kafaYok = false; var bagirsakCikti = false; var olu = false
-    var aciSure = 0f; var sersem = 0f; var sersemGoster = 0f; var ofke = 0f
+    var kafaYok = false; var olu = false
+    var aciSure = 0f; var sersemGoster = 0f; var ofke = 0f
     var tokatlar = 0; var tokatSure = 0f
     var sarsinti = 0f; var flas = 0f; var flasX = 0f; var flasY = 0f
     var yavas = 0f
     var puan = 0; var kombo = 0; var komboSure = 0f
-    var zaman = 0f
+    var zaman = 0f; private var birikim = 0f
     var sokToplam = 0f
     var isaretX = g / 2; var isaretY = h / 2
-    var testereP: Offset? = null; var testereAci = 0f; var testereIz = 0f
+    var testereP: Offset? = null; var testereAci = 0f
     var alevP: Offset? = null
     var sokP: Offset? = null; var sokHedef: Nokta? = null
+    // 0 ayakta, 1 yerde, 2 kalkıyor
+    var durum = 0; private var yerdeSure = 0f; private var kalkSure = 0f; private var kalkX = 0f; var denge = 1f
+    var tut: Nokta? = null; private var tutHedef: Offset? = null; private var tutSure = 0f
+    private var aktifYara: Yara? = null; private val bicakKemik = HashSet<Kemik>()
+    var kesi: Kesi? = null; var acik = 0f; private var acikHedef = 0f
+    private var karinDedi = false; private var bitkinDedi = false; private var nefesYok = 0f
+    var soz: Soz? = null; private val sozSon = HashMap<String, Float>(); private var bosSure = -6f; private var selamVerdi = false
     private val rnd = Random(System.nanoTime())
 
     lateinit var kafa: Nokta; lateinit var boyun: Nokta; lateinit var orta: Nokta; lateinit var kalca: Nokta
     lateinit var solOmuz: Nokta; lateinit var sagOmuz: Nokta; lateinit var solKalca: Nokta; lateinit var sagKalca: Nokta
     lateinit var solAyak: Nokta; lateinit var sagAyak: Nokta
+    private var govdeN = listOf<Nokta>(); private var govdeR = listOf<Offset>()
+    private var kolHedef = listOf<Triple<Nokta, Offset, String>>()
     val kafaR = 30 * s
 
     init { kur() }
 
     fun kur() {
         noktalar.clear(); cubuklar.clear(); kemikler.clear(); kaslar.clear(); organlar.clear(); bombalar.clear(); efektler.clear()
-        govdeIz.clear(); kafaIz.clear(); kanayan.clear(); segirme.clear(); parcalar.clear()
+        govdeIz.clear(); kafaIz.clear(); yaralar.clear(); kanayan.clear(); segirme.clear(); parcalar.clear(); capalar.clear()
         govdeHasar = 0f; kafaHasar = 0f; govdeYanik = 0f; kafaYanik = 0f; kanKaybi = 0f
-        kafaYok = false; bagirsakCikti = false; olu = false; sokToplam = 0f
-        aciSure = 0f; sersem = 0f; sersemGoster = 0f; ofke = 0f; kombo = 0
+        kafaYok = false; olu = false; sokToplam = 0f
+        aciSure = 0f; sersemGoster = 0f; ofke = 0f; kombo = 0; zaman = 0f; birikim = 0f
+        durum = 0; yerdeSure = 0f; kalkSure = 0f; denge = 1f; tut = null; tutHedef = null; aktifYara = null
+        kesi = null; acik = 0f; acikHedef = 0f; karinDedi = false; bitkinDedi = false; nefesYok = 0f
+        soz = null; sozSon.clear(); bosSure = -6f; selamVerdi = false
+        testereP = null; alevP = null; sokP = null; sokHedef = null
         icOrganlar.clear()
         icOrganlar += listOf(
             IcOrgan(OT.Akciger, -18f, 30f, true), IcOrgan(OT.Akciger, 18f, 30f), IcOrgan(OT.Kalp, 5f, 22f),
@@ -148,14 +210,15 @@ private class KuklaOyun(val g: Float, val h: Float) {
             IcOrgan(OT.Ince, 0f, -30f), IcOrgan(OT.Kalin, 0f, -27f),
         )
         val cx = g / 2
+        val om = if (kadin) 33f else 38f; val kx = if (kadin) 23f else 20f; val ki = if (kadin) .88f else 1f
         fun n(x: Float, y: Float, r: Float = 9f) = Nokta(cx + x * s, zemin + y * s, r * s).also { noktalar += it }
         fun c(a: Nokta, b: Nokta, sert: Float = 1f, grup: String? = null) = Cubuk(a, b, hypot(a.x - b.x, a.y - b.y), sert, grup).also { cubuklar += it }
         kafa = n(0f, -330f, 30f); boyun = n(0f, -293f)
-        solOmuz = n(-38f, -284f); sagOmuz = n(38f, -284f)
+        solOmuz = n(-om, -284f); sagOmuz = n(om, -284f)
         orta = n(0f, -232f, 14f); kalca = n(0f, -176f, 12f)
-        solKalca = n(-20f, -170f); sagKalca = n(20f, -170f)
-        val solDirsek = n(-50f, -222f); val solEl = n(-54f, -162f, 8f)
-        val sagDirsek = n(50f, -222f); val sagEl = n(54f, -162f, 8f)
+        solKalca = n(-kx, -170f); sagKalca = n(kx, -170f)
+        val solDirsek = n(-om - 12, -222f); val solEl = n(-om - 16, -162f, 8f)
+        val sagDirsek = n(om + 12, -222f); val sagEl = n(om + 16, -162f, 8f)
         val solDiz = n(-24f, -94f); solAyak = n(-26f, -10f, 10f)
         val sagDiz = n(24f, -94f); sagAyak = n(26f, -10f, 10f)
         val boyunC = c(kafa, boyun, 1f, "boyun")
@@ -164,20 +227,33 @@ private class KuklaOyun(val g: Float, val h: Float) {
         c(boyun, orta); c(orta, kalca); c(kalca, solKalca); c(kalca, sagKalca); c(solKalca, sagKalca)
         c(solKalca, orta); c(sagKalca, orta); c(solOmuz, kalca, .6f); c(sagOmuz, kalca, .6f)
         c(solOmuz, sagKalca, .5f); c(sagOmuz, solKalca, .5f)
-        kemikler += Kemik(boyunC, 20 * s, "boyun", true)
-        kemikler += Kemik(c(solOmuz, solDirsek, 1f, "solOmuz"), 18 * s, "solUstKol", true)
-        kemikler += Kemik(c(solDirsek, solEl, 1f, "solDirsek"), 14 * s, "solOnKol", true)
-        kemikler += Kemik(c(sagOmuz, sagDirsek, 1f, "sagOmuz"), 18 * s, "sagUstKol", true)
-        kemikler += Kemik(c(sagDirsek, sagEl, 1f, "sagDirsek"), 14 * s, "sagOnKol", true)
-        kemikler += Kemik(c(solKalca, solDiz, 1f, "solKalca"), 24 * s, "solUyluk", false)
-        kemikler += Kemik(c(solDiz, solAyak, 1f, "solDiz"), 19 * s, "solBaldir", false)
-        kemikler += Kemik(c(sagKalca, sagDiz, 1f, "sagKalca"), 24 * s, "sagUyluk", false)
-        kemikler += Kemik(c(sagDiz, sagAyak, 1f, "sagDiz"), 19 * s, "sagBaldir", false)
+        kemikler += Kemik(boyunC, 20 * s * ki, "boyun", true)
+        kemikler += Kemik(c(solOmuz, solDirsek, 1f, "solOmuz"), 18 * s * ki, "solUstKol", true)
+        kemikler += Kemik(c(solDirsek, solEl, 1f, "solDirsek"), 14 * s * ki, "solOnKol", true)
+        kemikler += Kemik(c(sagOmuz, sagDirsek, 1f, "sagOmuz"), 18 * s * ki, "sagUstKol", true)
+        kemikler += Kemik(c(sagDirsek, sagEl, 1f, "sagDirsek"), 14 * s * ki, "sagOnKol", true)
+        kemikler += Kemik(c(solKalca, solDiz, 1f, "solKalca"), 24 * s * ki, "solUyluk", false)
+        kemikler += Kemik(c(solDiz, solAyak, 1f, "solDiz"), 19 * s * ki, "solBaldir", false)
+        kemikler += Kemik(c(sagKalca, sagDiz, 1f, "sagKalca"), 24 * s * ki, "sagUyluk", false)
+        kemikler += Kemik(c(sagDiz, sagAyak, 1f, "sagDiz"), 19 * s * ki, "sagBaldir", false)
         fun kc(ad: String) = kemikler.first { it.ad == ad }.c
-        fun kas(a: Nokta, b: Nokta, sert: Float, vararg bag: String) = kaslar.add(Kas(a, b, hypot(a.x - b.x, a.y - b.y), sert, bag.map { kc(it) }))
-        kas(solKalca, solAyak, .06f, "solUyluk", "solBaldir"); kas(sagKalca, sagAyak, .06f, "sagUyluk", "sagBaldir")
-        kas(orta, solDiz, .03f, "solUyluk"); kas(orta, sagDiz, .03f, "sagUyluk"); kas(solDiz, sagDiz, .02f, "solUyluk", "sagUyluk")
-        kas(solOmuz, solEl, .03f, "solUstKol", "solOnKol"); kas(sagOmuz, sagEl, .03f, "sagUstKol", "sagOnKol"); kas(kafa, orta, .05f, "boyun")
+        fun kas(a: Nokta, b: Nokta, sert: Float, oran: Float, vararg bag: String) =
+            kaslar.add(Kas(a, b, hypot(a.x - b.x, a.y - b.y) * (if (oran > 0) oran else 1f), sert, oran > 0, a === kafa || b === kafa, bag.map { kc(it) }))
+        kas(solKalca, solAyak, .06f, 0f, "solUyluk", "solBaldir"); kas(sagKalca, sagAyak, .06f, 0f, "sagUyluk", "sagBaldir")
+        kas(orta, solDiz, .03f, 0f, "solUyluk"); kas(orta, sagDiz, .03f, 0f, "sagUyluk"); kas(solDiz, sagDiz, .02f, 0f, "solUyluk", "sagUyluk")
+        kas(solOmuz, solEl, .03f, 0f, "solUstKol", "solOnKol"); kas(sagOmuz, sagEl, .03f, 0f, "sagUstKol", "sagOnKol"); kas(kafa, orta, .05f, 0f, "boyun")
+        // eklem sınırları: uzuv kendi üstüne katlanmaz, kafa gövdeye gömülmez
+        kas(solOmuz, solEl, .5f, .52f, "solUstKol", "solOnKol"); kas(sagOmuz, sagEl, .5f, .52f, "sagUstKol", "sagOnKol")
+        kas(solKalca, solAyak, .5f, .62f, "solUyluk", "solBaldir"); kas(sagKalca, sagAyak, .5f, .62f, "sagUyluk", "sagBaldir")
+        kas(kafa, orta, .6f, .88f, "boyun"); kas(kafa, solOmuz, .5f, .85f, "boyun"); kas(kafa, sagOmuz, .5f, .85f, "boyun")
+        kas(solDiz, sagDiz, .3f, .35f, "solUyluk", "sagUyluk"); kas(solAyak, sagAyak, .3f, .25f, "solBaldir", "sagBaldir")
+        // gövde katı bir şekil gibi davranır, ters dönmez
+        govdeN = listOf(boyun, solOmuz, sagOmuz, orta, kalca, solKalca, sagKalca)
+        val mx0 = govdeN.sumOf { it.x.toDouble() }.toFloat() / 7; val my0 = govdeN.sumOf { it.y.toDouble() }.toFloat() / 7
+        govdeR = govdeN.map { Offset(it.x - mx0, it.y - my0) }
+        val my = (boyun.y + kalca.y) / 2
+        kolHedef = listOf(solDirsek to "solOmuz", solEl to "solDirsek", sagDirsek to "sagOmuz", sagEl to "sagDirsek")
+            .map { (p, gr) -> Triple(p, Offset((p.x - cx) / s, -(p.y - my) / s), gr) }
     }
 
     fun kemik(ad: String) = kemikler.first { it.ad == ad }
@@ -189,19 +265,53 @@ private class KuklaOyun(val g: Float, val h: Float) {
     }
     fun gD(u: Float, v: Float): Offset { val e = eksen(); return Offset(e[4] + e[2] * u * s + e[0] * v * s, e[5] + e[3] * u * s + e[1] * v * s) }
     fun gY(x: Float, y: Float): Offset { val e = eksen(); val dx = x - e[4]; val dy = y - e[5]; return Offset((dx * e[2] + dy * e[3]) / s, (dx * e[0] + dy * e[1]) / s) }
-    fun govdeIc(x: Float, y: Float): Boolean { val l = gY(x, y); return abs(l.x) < 42 && abs(l.y) < 62 }
+    fun govdeIc(x: Float, y: Float): Boolean { val l = gY(x, y); return abs(l.x) < 40 && abs(l.y) < 60 }
     fun kafaIc(x: Float, y: Float) = !kafaYok && hypot(x - kafa.x, y - kafa.y) < kafaR * 1.15f
-    fun acik() = ((govdeHasar - 60f) / 90f).coerceIn(0f, 1f)
     fun nabiz() = if (olu) 0f else max(0f, sin(zaman * 7.5f)).pow(3)
-
+    private fun bacakVar() = cubuklar.none { (it.kopuk || it.ayrik) && it.grup in BACAK }
     private fun tum(): List<Nokta> { val l = ArrayList<Nokta>(noktalar); for (o in organlar) l.addAll(o.pts); return l }
+
+    /** Açık karın deliğinin içinde mi (gövde yerel çizim koordinatı: x = u, y = -v). */
+    fun delikte(x: Float, y: Float, pay: Float = 1.25f): Boolean {
+        val k = kesi ?: return false
+        if (acik < .05f) return false
+        val l = gY(x, y); val dx = l.x - k.x; val dy = -l.y - k.y; val ca = cos(k.a); val sa = sin(k.a)
+        val p = dx * ca + dy * sa; val q = -dx * sa + dy * ca; val wd = max(5f, 30 * acik)
+        return (p / (k.L / 2)).pow(2) + (q / wd).pow(2) < pay
+    }
+
+    // ------------------------------------------------------------------ konuşma
+    fun konus(kat: String, onc: Int = 0, organ: OT? = null) {
+        if (kafaYok || (olu && kat != "olum")) return
+        val z = soz
+        if (z != null && z.t < z.sure && z.onc > onc) return
+        if (zaman - (sozSon[kat] ?: -99f) < (if (onc >= 2) .5f else 2.5f)) return
+        val liste = SOZ[kat] ?: return
+        var m = liste[rnd.nextInt(liste.size)]
+        if (organ != null) {
+            val iy = IYELIK[organ] ?: "organım"
+            m = m.replace("{o}", iy).replace("{O}", iy.replaceFirstChar { it.uppercase() })
+        }
+        sozSon[kat] = zaman; soz = Soz(m, 1.4f + m.length * .06f, onc); bosSure = 0f
+        sesli?.invoke(m, kadin)
+    }
+
+    fun oldur(metin: String? = null) {
+        if (olu) return
+        konus("olum", 3); olu = true; durum = 1
+        if (metin != null) { val p = if (kafaYok) boyun else kafa; yazi(p.x, p.y - 40 * s, metin, Color(0xFFFF4D4D)) }
+    }
+
+    fun dus() { durum = 1; yerdeSure = 0f }
 
     // ------------------------------------------------------------------ güncelleme
     fun guncelle(dt1: Float) {
         val dt0 = if (yavas > 0) dt1 * .3f else dt1
         yavas = max(0f, yavas - dt1)
         zaman += dt0
-        repeat(3) { fizik(dt0 / 3) }
+        durumGuncelle(dt0)
+        birikim = min(birikim + dt0, ADIM * 5)
+        while (birikim >= ADIM) { adim(); birikim -= ADIM }
         surekli(dt0)
         val it = parcalar.iterator()
         while (it.hasNext()) {
@@ -229,44 +339,85 @@ private class KuklaOyun(val g: Float, val h: Float) {
                 val dx = p.x - orta.x; val dy = p.y - orta.y; val l = max(hypot(dx, dy), 1f)
                 val hiz = (80 + 380 * kv * fiskir) * s
                 kan(p.x, p.y, dx / l * hiz, dy / l * hiz - 120 * s * fiskir, 1, 1.6f)
-                kanKaybi = min(1f, kanKaybi + .0012f)
-                if (kanKaybi >= 1f && !olu) { olu = true; yazi(kafa.x, kafa.y - 40 * s, "KAN KAYBI", Color(0xFFFF4D4D)) }
+                kanKaybi = min(1f, kanKaybi + .0011f)
             }
         }
-        // kurşun deliklerinden ve kesiklerden damla
-        if (!kansiz) {
-            val kanayanIz = govdeIz.filter { it.tur != 1 }
-            if (kanayanIz.isNotEmpty() && rnd.nextFloat() < .08f * min(6, kanayanIz.size)) {
-                val iz = kanayanIz[rnd.nextInt(kanayanIz.size)]; val w = gD(iz.u, iz.v); kan(w.x, w.y, 0f, 20 * s, 1, .9f)
-            }
+        if (kanKaybi >= 1f) oldur("KAN KAYBI")
+        // yaralar yavaşça açılır, kan sızar ve aşağı akar
+        for (y in yaralar) { y.ac += (1 - y.ac) * min(1f, dt0 * 2.2f); for (d in y.ak) d.l = min(d.m, d.l + d.hz * dt0) }
+        for (iz in govdeIz) if (iz.m > 0) iz.l = min(iz.m, iz.l + 9 * dt0)
+        for (k in kemikler) for (w in k.yara) { w.ac += (1 - w.ac) * min(1f, dt0 * 2.2f); w.l = min(w.m, w.l + 10 * dt0) }
+        if (!kansiz && !olu && yaralar.isNotEmpty() && rnd.nextFloat() < .05f * min(5, yaralar.size)) {
+            val y = yaralar[rnd.nextInt(yaralar.size)]
+            if (y.pts.isNotEmpty()) { val p = y.pts[rnd.nextInt(y.pts.size)]; val w = gD(p.x, p.y); kan(w.x, w.y, 0f, 30 * s, 1, .9f); kanKaybi = min(1f, kanKaybi + .0004f) }
         }
-        // kopan uzuvlar ve dışarıdaki organlar seğirir
+        // karın kesiği animasyonla açılır
+        val onceki = acik
+        acik += (acikHedef - acik) * min(1f, dt0 * .9f)
+        if (acik > .3f && onceki <= .3f && !karinDedi) { karinDedi = true; konus("karin", 2) }
+        val k = kesi
+        if (k != null && acik > .05f && acik < acikHedef - .02f && !kansiz && rnd.nextFloat() < .5f) {
+            val t = rnd.nextFloat() * 6.28f; val px = cos(t) * k.L / 2; val py = sin(t) * 30 * acik
+            val lx = k.x + px * cos(k.a) - py * sin(k.a); val ly = k.y + px * sin(k.a) + py * cos(k.a)
+            val w = gD(lx, -ly); kan(w.x, w.y, 0f, 20 * s, 1, 1.2f)
+        }
         val sit = segirme.entries.iterator()
         while (sit.hasNext()) {
             val e = sit.next(); e.setValue(e.value - dt0)
             if (e.value <= 0) { sit.remove(); continue }
-            if (rnd.nextFloat() < .12f) { val p = e.key; p.ox = p.x - (rnd.nextFloat() - .5f) * 6 * s; p.oy = p.y + rnd.nextFloat() * 5 * s }
+            val p = e.key
+            if (!p.tutulu && rnd.nextFloat() < .1f) { p.ox = p.x - (rnd.nextFloat() - .5f) * 4 * s; p.oy = p.y + rnd.nextFloat() * 3 * s }
         }
-        for (o in organlar) if (o.atis > 0) {
-            o.atis -= dt0
-            if (o.tur == OT.Kalp && sin(zaman * 7.5f) > .97f && rnd.nextFloat() < .5f) { val p = o.pts[0]; p.oy = p.y + 3 * s }
+        for (o in organlar) {
+            val p = o.pts[0]; val yerde = p.y >= zemin - p.r - 1
+            o.aci += (p.x - p.ox) / max(o.boy * .8f, 1f) * 57f * (if (yerde) 1f else .25f)
+            if (o.atis > 0) { o.atis -= dt0; if (o.tur == OT.Kalp && !p.tutulu && sin(zaman * 7.5f) > .97f && rnd.nextFloat() < .3f) p.oy = p.y + 2 * s }
         }
         val bit = bombalar.iterator()
+        val patlayan = mutableListOf<Bomba>()
         while (bit.hasNext()) {
             val b = bit.next()
             b.vy += 1400 * s * dt0; b.y += b.vy * dt0
             if (b.y > zemin - 14 * s) { b.y = zemin - 14 * s; b.vy = -b.vy * .3f }
             b.sure -= dt0
             if (rnd.nextFloat() < .5f && parcalar.size < 1000) parcalar += Parca(b.x + 12 * s, b.y - 21 * s, (rnd.nextFloat() - .5f) * 80 * s, -rnd.nextFloat() * 120 * s, .3f, 1.6f * s, 2)
-            if (b.sure <= 0) { bit.remove(); patlat(b.x, b.y) }
+            if (b.sure <= 0) { bit.remove(); patlayan += b }
         }
+        for (b in patlayan) patlat(b.x, b.y)
         val eit = efektler.iterator()
         while (eit.hasNext()) { val e = eit.next(); e.omur -= dt1; if (e.omur <= 0) eit.remove() }
-        aciSure = max(0f, aciSure - dt0); sersem = max(0f, sersem - dt0); sersemGoster = max(0f, sersemGoster - dt0)
+        soz?.let { it.t += dt1; if (it.t > it.sure) soz = null }
+        aciSure = max(0f, aciSure - dt0); sersemGoster = max(0f, sersemGoster - dt0)
         ofke = max(0f, ofke - dt0); tokatSure = max(0f, tokatSure - dt0); if (tokatSure <= 0) tokatlar = 0
         komboSure = max(0f, komboSure - dt0); if (komboSure <= 0) kombo = 0
         sarsinti = max(0f, sarsinti - dt1 * 3); flas = max(0f, flas - dt1 * 3)
         if (sokP == null) sokToplam = max(0f, sokToplam - dt0 * .05f)
+        if (!olu && icOrganlar.none { it.tur == OT.Akciger } && organlar.none { it.tur == OT.Akciger && it.bag != null }) { nefesYok += dt0; if (nefesYok > 2.5f) oldur("NEFESSİZ KALDI") }
+        val tp = tut
+        if (tp != null && tp in noktalar) { tutSure += dt1; if (tutSure > .35f && tutSure - dt1 <= .35f) konus("tut", 1) }
+        if (!selamVerdi && zaman > .8f) { selamVerdi = true; konus("selam") }
+        if (!bitkinDedi && kanKaybi > .45f) { bitkinDedi = true; konus("bitkin", 1) }
+        bosSure += dt0
+        if (bosSure > 11 && durum == 0 && !olu) { konus("bos"); bosSure = -rnd.nextFloat() * 6 }
+    }
+
+    // ayakta (0), yerde (1), kalkıyor (2). Düşünce gerçekten yığılır, sakinleşince yavaşça kalkar.
+    private fun durumGuncelle(dt: Float) {
+        val dik = -eksen()[1]
+        val engel = olu || kafaYok || !bacakVar() || noktalar.any { it.tutulu } || (sokP != null && sokHedef != null) || kanKaybi > .62f
+        if (durum != 1 && (engel || (durum == 0 && dik < .7f))) {
+            if (durum == 0 && !engel) konus("dus")
+            durum = 1; yerdeSure = 0f
+        } else if (durum == 1) {
+            var ke = 0f; for (p in noktalar) ke += hypot(p.x - p.ox, p.y - p.oy); ke /= noktalar.size
+            if (!engel && ke < .5f * s) yerdeSure += dt else yerdeSure = max(0f, yerdeSure - dt)
+            if (yerdeSure > 2f) { durum = 2; kalkSure = 0f; kalkX = kalca.x.coerceIn(60 * s, g - 60 * s) }
+        } else if (durum == 2) {
+            kalkSure += dt
+            if (kalkSure > 1.4f && dik > .96f) { durum = 0; konus("kalk") }
+            else if (kalkSure > 4.5f) { durum = 1; yerdeSure = 0f }
+        }
+        denge = when (durum) { 0 -> 1f; 2 -> yumusak(min(1f, kalkSure / 1.4f)); else -> 0f }
     }
 
     private fun lekeEkle(x: Float, y: Float, boy: Float) {
@@ -274,29 +425,52 @@ private class KuklaOyun(val g: Float, val h: Float) {
             val l = lekeler.firstOrNull { it.tur == 0 && abs(it.x - x) < it.hedef * 1.4f }
             if (l != null) { l.hedef = min(l.hedef + boy * .18f, 90 * s); return }
             if (lekeler.size > 300) lekeler.removeAt(0)
-            lekeler += Leke(x, zemin, boy * .5f, boy * (1.4f + rnd.nextFloat()), 0)
+            lekeler += Leke(x, zemin, boy * .5f, boy * (1.4f + rnd.nextFloat()), 0, kansiz)
         } else {
             if (lekeler.size > 300) lekeler.removeAt(0)
-            lekeler += Leke(x, y, boy, boy * (1.2f + rnd.nextFloat() * 1.4f), 1)
+            lekeler += Leke(x, y, boy, boy * (1.2f + rnd.nextFloat() * 1.4f), 1, kansiz)
         }
     }
 
-    private fun fizik(dt: Float) {
-        val hepsi = tum()
-        val yer = 1500 * s
+    // ------------------------------------------------------------------ fizik (sabit adım)
+    private fun adim() {
+        for (cp in capalar) { val w = gD(cp.u, cp.v); cp.p.ox = cp.p.x; cp.p.oy = cp.p.y; cp.p.x = w.x; cp.p.y = w.y }
+        val hepsi = tum(); val yer = 1500 * s; val vm = 26 * s
         for (p in hepsi) {
             if (p.tutulu) continue
-            val vx = (p.x - p.ox) * .995f; val vy = (p.y - p.oy) * .995f
+            var vx = (p.x - p.ox) * .996f; var vy = (p.y - p.oy) * .996f
+            val v = hypot(vx, vy); if (v > vm) { vx *= vm / v; vy *= vm / v }
             p.ox = p.x; p.oy = p.y
-            p.x += vx; p.y += vy + yer * dt * dt
+            p.x += vx; p.y += vy + yer * ADIM * ADIM
         }
-        repeat(8) {
+        val tp = tut; val th = tutHedef
+        if (tp != null && th != null) { tp.ox = tp.x; tp.oy = tp.y; tp.x += (th.x - tp.x) * .3f; tp.y += (th.y - tp.y) * .3f }
+        if (sokP != null && sokHedef != null) noktalar.forEachIndexed { i, q -> if (!q.tutulu) { q.x += sin(zaman * 55 + i * 1.7f) * 1.4f * s; q.y += cos(zaman * 47 + i * 2.3f) * 1.1f * s } }
+        val bagli = organlar.filter { it.bag != null }
+        for (o in bagli) { val b = o.bag!!; val w = gD(b.u, b.v); b.ax = w.x; b.ay = w.y }
+        val gevsek = if (olu) .25f else if (sokP != null) .3f else 1f
+        repeat(6) {
             for (c in cubuklar) if (!c.kopuk) coz(c.a, c.b, c.boy, c.sert)
-            denge()
-            val gevsek = if (olu) .25f else if (sokP != null) .3f else 1f
-            for (k in kaslar) if (!kafaYok && k.bag.none { it.kopuk || it.ayrik }) coz(k.a, k.b, k.boy, k.sert * gevsek)
+            govdeSekil(.45f)
+            if (denge > 0) dengele(denge)
+            for (k in kaslar) {
+                if ((kafaYok && k.kafaya) || k.bag.any { it.kopuk || it.ayrik }) continue
+                if (k.enAz) { if (hypot(k.a.x - k.b.x, k.a.y - k.b.y) < k.boy) coz(k.a, k.b, k.boy, k.sert) }
+                else coz(k.a, k.b, k.boy, k.sert * gevsek)
+            }
             for (o in organlar) for (c in o.zincir) if (!c.kopuk) coz(c.a, c.b, c.boy, c.sert)
+            for (o in bagli) bagCoz(o)
             for (p in hepsi) sinir(p)
+        }
+        for (o in bagli) {
+            val b = o.bag ?: continue
+            val p = o.pts[0]; val d = hypot(p.x - b.ax, p.y - b.ay)
+            if (d > 60 * s && durum != 1) dus()
+            if (d > 115 * s) b.ger += ADIM * d / (115 * s) else b.ger = max(0f, b.ger - ADIM * .5f)
+            if (b.ger > .7f || d > 230 * s) bagKop(o)
+        }
+        for (o in organlar) for (z in o.zincir) if (z.capa && !z.kopuk && hypot(z.a.x - z.b.x, z.a.y - z.b.y) > z.boy * 9) {
+            z.kopuk = true; kanayan[z.a] = 2f; kan(z.a.x, z.a.y, 0f, -200 * s, 14, 3f); yazi(z.a.x, z.a.y - 24 * s, "KOPTU!", Color(0xFFFF8FA3))
         }
     }
 
@@ -308,30 +482,68 @@ private class KuklaOyun(val g: Float, val h: Float) {
         if (!b.tutulu) { b.x -= dx * f; b.y -= dy * f }
     }
 
-    private fun denge() {
-        if (olu || sersem > 0 || kafaYok || sokP != null || noktalar.any { it.tutulu }) return
-        if (cubuklar.any { (it.kopuk || it.ayrik) && (it.grup == "solKalca" || it.grup == "sagKalca" || it.grup == "solDiz" || it.grup == "sagDiz") }) return
-        val k = .012f
-        val ax0 = (solAyak.x + sagAyak.x) / 2
-        val ax = ax0 + (g / 2 - ax0) * .01f
+    private fun govdeSekil(k: Float) {
+        var cx = 0f; var cy = 0f
+        for (p in govdeN) { cx += p.x; cy += p.y }
+        cx /= govdeN.size; cy /= govdeN.size
+        var A = 0f; var B = 0f
+        govdeN.forEachIndexed { i, p -> val qx = p.x - cx; val qy = p.y - cy; val r = govdeR[i]; A += r.x * qx + r.y * qy; B += r.x * qy - r.y * qx }
+        val l = hypot(A, B).takeIf { it > 0f } ?: 1f; val co = A / l; val si = B / l
+        govdeN.forEachIndexed { i, p ->
+            if (p.tutulu) return@forEachIndexed
+            val r = govdeR[i]
+            p.x += (cx + r.x * co - r.y * si - p.x) * k; p.y += (cy + r.x * si + r.y * co - p.y) * k
+        }
+    }
+
+    private fun dengele(r: Float) {
+        val k = .02f * r
+        val a0 = if (durum == 2) kalkX else (solAyak.x + sagAyak.x) / 2
+        val ax = a0 + (g / 2 - a0) * .003f + sin(zaman * .9f) * .8f * s
         kafa.x += (ax - kafa.x) * k; kafa.y += (zemin - 330 * s - kafa.y) * k
         kalca.x += (ax - kalca.x) * k; kalca.y += (zemin - 176 * s - kalca.y) * k
         solAyak.x += (ax - 24 * s - solAyak.x) * k; sagAyak.x += (ax + 24 * s - sagAyak.x) * k
+        for ((p, hedef, gr) in kolHedef) {
+            if (p.tutulu) continue
+            val omuz = gr.replace("Dirsek", "Omuz")
+            if (cubuklar.any { (it.kopuk || it.ayrik) && (it.grup == gr || it.grup == omuz) }) continue
+            val w = gD(hedef.x, hedef.y)
+            p.x += (w.x - p.x) * k * .3f; p.y += (w.y - p.y) * k * .3f
+        }
+    }
+
+    private fun bagCoz(o: Organ) {
+        val b = o.bag ?: return
+        val p = o.pts[0]; val dx = b.ax - p.x; val dy = b.ay - p.y; val d = hypot(dx, dy)
+        if (d <= b.boy) return
+        val f = (d - b.boy) / d
+        if (!p.tutulu) { p.x += dx * f * .2f; p.y += dy * f * .2f }
+        if (!orta.tutulu) { orta.x -= dx * f * .012f; orta.y -= dy * f * .012f }
+    }
+
+    private fun bagKop(o: Organ) {
+        val b = o.bag ?: return
+        val p = o.pts[0]; o.bag = null
+        kan(b.ax, b.ay, 0f, -300 * s, 24, 3.4f); kan(p.x, p.y, 0f, -150 * s, 10, 2.6f)
+        kanayan[orta] = (kanayan[orta] ?: 0f) + 2.5f; kanayan[p] = 1.5f
+        yazi(p.x, p.y - 26 * s, (ORGAN_ADI[o.tur] ?: "") + " KOPTU!", Color(0xFFFF8FA3)); vurus(80, p.x, p.y); sarsinti = .4f; aci(1f)
+        if (o.tur == OT.Kalp) { konus("organKop", 3, OT.Kalp); oldur("KALBİ SÖKÜLDÜ!") } else konus("organKop", 2, o.tur)
     }
 
     private fun sinir(p: Nokta) {
         if (p.y > zemin - p.r) {
             p.y = zemin - p.r
             val vx = p.x - p.ox
-            p.ox = p.x - vx * .82f
-            if (p.oy < p.y) p.oy = p.y + (p.y - p.oy) * .25f
+            p.ox = p.x - vx * .78f
+            if (abs(vx) < .05f * s) p.ox = p.x
+            if (p.oy < p.y) p.oy = p.y + (p.y - p.oy) * .2f
         }
         if (p.y < p.r) p.y = p.r
         if (p.x < p.r) { p.x = p.r; p.ox = p.x + (p.x - p.ox) * .4f }
         if (p.x > g - p.r) { p.x = g - p.r; p.ox = p.x + (p.x - p.ox) * .4f }
     }
 
-    fun it(p: Nokta, vx: Float, vy: Float) { p.ox = p.x - vx; p.oy = p.y - vy }
+    private fun itme(p: Nokta, vx: Float, vy: Float) { p.ox = p.x - vx; p.oy = p.y - vy }
 
     fun enYakin(x: Float, y: Float, menzil: Float): Nokta? {
         var en: Nokta? = null; var ed = Float.MAX_VALUE
@@ -347,18 +559,14 @@ private class KuklaOyun(val g: Float, val h: Float) {
         }
     }
 
-    private fun kivilcim(x: Float, y: Float, n: Int, hiz: Float = 500f) {
-        if (parcalar.size > 1000) return
-        repeat(n) {
-            val a = rnd.nextFloat() * 6.28f; val v = (.3f + rnd.nextFloat()) * hiz * s
-            parcalar += Parca(x, y, cos(a) * v, sin(a) * v - 120 * s, .25f + rnd.nextFloat() * .3f, (1.2f + rnd.nextFloat()) * s, 2)
-        }
+    private fun parca(x: Float, y: Float, vx: Float, vy: Float, omur: Float, boy: Float, tur: Int) { if (parcalar.size < 1000) parcalar += Parca(x, y, vx, vy, omur, boy, tur) }
+
+    private fun kivilcim(x: Float, y: Float, n: Int, hiz: Float = 500f) = repeat(n) {
+        val a = rnd.nextFloat() * 6.28f; val v = (.3f + rnd.nextFloat()) * hiz * s
+        parca(x, y, cos(a) * v, sin(a) * v - 120 * s, .25f + rnd.nextFloat() * .3f, (1.2f + rnd.nextFloat()) * s, 2)
     }
 
-    private fun duman(x: Float, y: Float, n: Int) {
-        if (parcalar.size > 1000) return
-        repeat(n) { parcalar += Parca(x + (rnd.nextFloat() - .5f) * 10 * s, y, (rnd.nextFloat() - .5f) * 40 * s, -40 * s, 1.2f + rnd.nextFloat(), (6 + rnd.nextFloat() * 8) * s, 1) }
-    }
+    private fun duman(x: Float, y: Float, n: Int) = repeat(n) { parca(x + (rnd.nextFloat() - .5f) * 10 * s, y, (rnd.nextFloat() - .5f) * 40 * s, -40 * s, 1.2f + rnd.nextFloat(), (6 + rnd.nextFloat() * 8) * s, 1) }
 
     fun yazi(x: Float, y: Float, m: String, r: Color = Color.White) { if (efektler.count { it.tur == 4 } < 8) efektler += Efekt(4, x, y, 0f, 0f, 1.1f, m, r) }
 
@@ -369,7 +577,7 @@ private class KuklaOyun(val g: Float, val h: Float) {
         if (p >= 15) yazi(x, y - 20 * s, "+${p * carpan}", Color(0xFFFFD34D))
     }
 
-    private fun aci(sure: Float = .6f) { aciSure = max(aciSure, sure); sersem = max(sersem, sure * 2f) }
+    private fun aci(sure: Float = .6f) { aciSure = max(aciSure, sure) }
 
     // ------------------------------------------------------------------ hasar
     // Uzuv eklem yerinden ayrılır: gövde tarafındaki nokta kopyalanır, kemik kopyaya bağlanır ve bütün olarak düşer.
@@ -381,26 +589,36 @@ private class KuklaOyun(val g: Float, val h: Float) {
         val yeni = Nokta(kok.x, kok.y, kok.r).also { it.ox = kok.ox; it.oy = kok.oy }
         noktalar += yeni
         if (boyunMu) k.c.b = yeni else k.c.a = yeni
-        k.c.ayrik = true; k.kok = kok
+        k.c.ayrik = true; k.kok = kok; k.yara.clear()
         kanayan[kok] = 2.8f; kanayan[yeni] = 2.2f
         val uc = if (boyunMu) k.c.a else k.c.b
         segirme[yeni] = 3f; segirme[uc] = 3f
         for (km in kemikler) if (km.c.a === uc) segirme[km.c.b] = 3f
-        // ayrılan parçaya biraz savrulma
-        it(yeni, (kok.x - orta.x) * .05f, -6 * s); it(uc, (uc.x - orta.x) * .04f, -4 * s)
-        vurus(50, kok.x, kok.y); aci(1f); sarsinti = .6f
+        itme(yeni, (kok.x - orta.x) * .03f, -3 * s); itme(uc, (uc.x - orta.x) * .02f, -2 * s)
+        vurus(50, kok.x, kok.y); aci(1f); sarsinti = .5f
         kan(kok.x, kok.y, (kok.x - orta.x) * 4, -300 * s, 26, 3f)
         yazi(kok.x, kok.y - 30 * s, "KOPTU!", Color(0xFFFF6B6B))
-        if (boyunMu) { olu = true; yavas = .6f; tiroidCikar() }
+        when {
+            boyunMu -> { yavas = .6f; tiroidCikar(); oldur() }
+            grup in BACAK -> { konus("bacakKop", 3); dus() }
+            else -> konus("kolKop", 3)
+        }
     }
 
     private fun tiroidCikar() { if (!kansiz) organEkle(OT.Tiroid, boyun.x, boyun.y, (rnd.nextFloat() - .5f) * 300 * s, -400 * s) }
 
-    private fun hasarGovde(m: Float, x: Float, y: Float) {
-        govdeHasar += m; vurus(m.roundToInt(), x, y)
-        if (govdeHasar >= 150 && !bagirsakCikti) bagirsakDok()
-        if (govdeHasar >= 110) { val l = gY(x, y); organFirlat(l.x, l.y) }
-        if (govdeHasar >= 260) olu = true
+    private fun esik() {
+        if (govdeHasar >= 60) {
+            if (kesi == null) kesi = Kesi(0f, -4f, PI.toFloat() / 2, 100f)
+            acikHedef = max(acikHedef, min(1f, (govdeHasar - 60f) / 90f))
+        }
+        if (govdeHasar >= 150 && icOrganlar.any { it.tur == OT.Ince || it.tur == OT.Kalin }) bagirsakDok()
+        if (govdeHasar >= 260) oldur()
+    }
+
+    private fun hasarGovde(m: Float, x: Float, y: Float, firlat: Boolean = true) {
+        govdeHasar += m; vurus(m.roundToInt(), x, y); esik()
+        if (firlat && govdeHasar >= 110 && delikte(x, y, 1.6f)) { val l = gY(x, y); organFirlat(l.x, l.y) }
     }
 
     private fun hasarKafa(m: Float) {
@@ -411,8 +629,7 @@ private class KuklaOyun(val g: Float, val h: Float) {
 
     private fun kafaPatlat() {
         val x = kafa.x; val y = kafa.y
-        kafaYok = true; olu = true; yavas = .8f; vurus(200, x, y)
-        yazi(x, y - 30 * s, "KAFA GİTTİ!", Color(0xFFFF4D4D))
+        soz = null; kafaYok = true; yavas = .8f; vurus(200, x, y); oldur("KAFA GİTTİ!")
         for (c in cubuklar) if (c.grup == "boyun") c.kopuk = true
         kanayan[boyun] = 4f; sarsinti = 1f
         kan(x, y, 0f, -400 * s, 130, 4f)
@@ -426,25 +643,35 @@ private class KuklaOyun(val g: Float, val h: Float) {
         kafa.x = boyun.x; kafa.y = boyun.y; kafa.ox = kafa.x; kafa.oy = kafa.y
     }
 
+    // bağırsak zinciri: bir ucu gövdedeki bir noktaya bağlı, diğer ucu serbest ya da elde
+    private fun zincirYap(tur: OT, hx: Float, hy: Float): Organ {
+        icOrganlar.removeAll { it.tur == tur }
+        val ince = tur == OT.Ince
+        val n = if (ince) 24 else 14; val ara = (if (ince) 7f else 9f) * s; val r = (if (ince) 4.2f else 6.2f) * s
+        val u = if (ince) -4f else 10f; val v = if (ince) -26f else -22f
+        val a = gD(u, v)
+        val cp = Capa(Nokta(a.x, a.y, 2 * s).also { it.tutulu = true }, u, v); capalar += cp
+        val dx = hx - a.x; val dy = hy - a.y; val L = max(hypot(dx, dy), 1f); val ux = dx / L; val uy = dy / L
+        val ad = min(L / (n - 1), ara * .85f); val yn = sqrt(max(0f, ara * ara - ad * ad)) * .5f
+        val pts = (0 until n).map { i -> val d = ad * (n - 1 - i); val sg = if (i % 2 == 1) yn else -yn; Nokta(a.x + ux * d - uy * sg, a.y + uy * d + ux * sg, r) }
+        val z = pts.zipWithNext { p, q -> Cubuk(p, q, ara, .9f) }.toMutableList()
+        z += Cubuk(pts.last(), cp.p, ara, .9f).also { it.capa = true }
+        val o = Organ(tur, pts, z, r * 2, 0f, false).also { it.atis = 4f }
+        organlar += o
+        pts.forEach { segirme[it] = 1.5f }
+        kan(a.x, a.y, 0f, -200 * s, 20, 3f); kanayan[orta] = (kanayan[orta] ?: 0f) + 1.5f
+        return o
+    }
+
     private fun bagirsakDok() {
-        bagirsakCikti = true; sarsinti = .8f; yavas = .4f
-        kanayan[orta] = 4f
-        val m = gD(0f, -20f)
-        kan(m.x, m.y, 0f, -300 * s, 90, 4f)
-        yazi(m.x, m.y - 30 * s, "BAĞIRSAKLAR!", Color(0xFFFF8FA3)); vurus(150, m.x, m.y)
         if (kansiz) return
-        icOrganlar.removeAll { it.tur == OT.Ince || it.tur == OT.Kalin }
-        fun zincir(tur: OT, n: Int, ara: Float, r: Float, bag: Nokta, u: Float) {
-            val bas = gD(u, -28f)
-            val pts = (0 until n).map { Nokta(bas.x + (rnd.nextFloat() - .5f) * 14 * s, bas.y + it * ara * .7f * s, r * s) }
-            pts.forEach { it.ox = it.x + (rnd.nextFloat() - .5f) * 3 * s; it.oy = it.y - 5 * s }
-            val z = pts.zipWithNext { a, b -> Cubuk(a, b, ara * s, .9f) }.toMutableList()
-            z += Cubuk(bag, pts[0], 16 * s, .8f)
-            organlar += Organ(tur, pts, z, r * 2 * s, 0f, false).also { it.atis = 4f }
-            pts.forEach { segirme[it] = 2.5f }
+        sarsinti = .6f; yavas = .4f
+        val m = gD(0f, -20f)
+        yazi(m.x, m.y - 30 * s, "BAĞIRSAKLAR!", Color(0xFFFF8FA3)); vurus(150, m.x, m.y); konus("bagirsak", 2)
+        for (tur in listOf(OT.Ince, OT.Kalin)) if (icOrganlar.any { it.tur == tur }) {
+            val o = zincirYap(tur, m.x + (rnd.nextFloat() - .5f) * 30 * s, m.y + 70 * s)
+            o.pts.forEach { itme(it, (rnd.nextFloat() - .5f) * 4 * s, -2 * s) }
         }
-        zincir(OT.Ince, 24, 7f, 4.2f, orta, -6f)
-        zincir(OT.Kalin, 14, 9f, 6.2f, kalca, 8f)
     }
 
     private fun organFirlat(u: Float, v: Float, hepsi: Boolean = false) {
@@ -457,41 +684,81 @@ private class KuklaOyun(val g: Float, val h: Float) {
             organEkle(io.tur, w.x, w.y, (w.x - orta.x) * 8 + (rnd.nextFloat() - .5f) * 300 * s, -320 * s - rnd.nextFloat() * 380 * s, io.ayna)
             if (!hepsi) yazi(w.x, w.y - 26 * s, ORGAN_ADI[io.tur] ?: "", Color(0xFFFF8FA3))
             kan(w.x, w.y, 0f, -250 * s, 16, 3f)
+            if (io.tur == OT.Kalp) oldur("KALBİ PATLADI!")
         }
     }
 
-    fun organEkle(t: OT, x: Float, y: Float, vx: Float, vy: Float, ayna: Boolean = false) {
+    fun organEkle(t: OT, x: Float, y: Float, vx: Float, vy: Float, ayna: Boolean = false): Organ {
         val boy = when (t) {
             OT.Kalp -> 13f; OT.Akciger -> 16f; OT.Karaciger -> 17f; OT.Mide -> 13f; OT.Pankreas -> 12f; OT.Bobrek -> 9f
             OT.Mesane -> 8f; OT.Beyin -> 22f; OT.Goz -> 7f; OT.Tiroid -> 8f; OT.Kemik -> 6f; OT.Dis -> 3f; else -> 6f
         } * s
         val p = Nokta(x, y, boy * .8f)
-        it(p, vx / 120, vy / 120)
+        itme(p, vx / 120, vy / 120)
         val o = Organ(t, listOf(p), emptyList(), boy, rnd.nextFloat() * 360, ayna)
-        if (t == OT.Kalp && !olu) o.atis = 7f else if (t != OT.Kemik && t != OT.Dis) o.atis = 2f
+        if (t == OT.Kalp && !olu) o.atis = 8f else if (t != OT.Kemik && t != OT.Dis) o.atis = 2f
         organlar += o
-        segirme[p] = if (t == OT.Kalp) 6f else 1.5f
+        segirme[p] = if (t == OT.Kalp) 2f else 1f
         if (organlar.size > 80) organlar.removeAt(0)
+        return o
     }
 
-    private fun uzuvVur(x: Float, y: Float, gereken: Int) {
-        val k = kemikler.filter { !it.c.kopuk && !it.c.ayrik }.minByOrNull { segMesafe(x, y, it.c.a.x, it.c.a.y, it.c.b.x, it.c.b.y) } ?: return
-        if (segMesafe(x, y, k.c.a.x, k.c.a.y, k.c.b.x, k.c.b.y) > 30 * s) return
+    private fun uzuvVur(x: Float, y: Float, gereken: Int): Kemik? {
+        val k = kemikler.filter { !it.c.kopuk && !it.c.ayrik }.minByOrNull { segMesafe(x, y, it.c.a.x, it.c.a.y, it.c.b.x, it.c.b.y) } ?: return null
+        if (segMesafe(x, y, k.c.a.x, k.c.a.y, k.c.b.x, k.c.b.y) > 30 * s) return null
         k.vurus++
         if (k.vurus >= gereken) k.c.grup?.let { kopar(it) }
+        return k
     }
 
+    private fun uzuvYara(k: Kemik, t: Float) { if (k.yara.size < 6) k.yara += UzuvYara(t, if (kansiz) 0f else 6 + rnd.nextFloat() * 12) }
+
     // ------------------------------------------------------------------ aletler
+    fun tutBasla(x: Float, y: Float) {
+        tutHedef = Offset(x, y)
+        if (!kansiz && delikte(x, y, 1.8f)) {
+            val l = gY(x, y)
+            val en = icOrganlar.filter { it.tur != OT.Ince && it.tur != OT.Kalin }.minByOrNull { hypot(it.u - l.x, it.v - l.y) }?.takeIf { hypot(it.u - l.x, it.v - l.y) < 22 }
+            if (en != null) {
+                icOrganlar.remove(en)
+                val w = gD(en.u, en.v); val o = organEkle(en.tur, w.x, w.y, 0f, 0f, en.ayna)
+                o.aci = 0f; o.bag = Bag(en.u, en.v, 9 * s); segirme.remove(o.pts[0])
+                tut = o.pts[0].also { it.tutulu = true }
+                yazi(w.x, w.y - 26 * s, ORGAN_ADI[en.tur] ?: "", Color(0xFFFF8FA3)); kan(w.x, w.y, 0f, -120 * s, 8, 2.4f); aci(1f); vurus(30, w.x, w.y)
+                konus("organ", 2, en.tur)
+                return
+            }
+            val bg = if (l.y < 2) icOrganlar.firstOrNull { it.tur == OT.Ince } ?: icOrganlar.firstOrNull { it.tur == OT.Kalin } else null
+            if (bg != null) {
+                val o = zincirYap(bg.tur, x, y); tut = o.pts[0].also { it.tutulu = true }; aci(1f); vurus(60, x, y)
+                yazi(x, y - 26 * s, ORGAN_ADI[bg.tur] ?: "", Color(0xFFFF8FA3)); konus("bagirsak", 2)
+                return
+            }
+        }
+        val p = enYakin(x, y, 40 * s) ?: return
+        tut = p; p.tutulu = true; tutSure = 0f
+    }
+    fun tutTasi(x: Float, y: Float) { tutHedef = Offset(x, y) }
+    fun tutBirak() {
+        val p = tut ?: return
+        p.tutulu = false
+        val v = hypot(p.x - p.ox, p.y - p.oy)
+        p.ox = p.x - (p.x - p.ox) * 1.2f; p.oy = p.y - (p.y - p.oy) * 1.2f
+        if (v > 5 * s && p in noktalar) konus("firlat", 1)
+        tut = null; tutHedef = null
+    }
+
     fun tokat(x: Float, y: Float) {
         val p = enYakin(x, y, 50 * s) ?: return
         val dx = p.x - x; val dy = p.y - y; val l = max(hypot(dx, dy), 1f)
-        val k = 26 * s
-        it(p, dx / l * k + (rnd.nextFloat() - .5f) * 10 * s, dy / l * k - 14 * s)
-        vurus(5, x, y); aci(); sarsinti = .2f
-        tokatlar++; tokatSure = 2f; if (tokatlar >= 4) ofke = 3f
+        val k = 22 * s
+        itme(p, dx / l * k, dy / l * k - 10 * s)
+        vurus(5, x, y); aci(); sarsinti = .15f
+        tokatlar++; tokatSure = 2f
+        if (tokatlar >= 4) { ofke = 3f; konus("ofke", 2) } else konus("tokat", 1)
         efektler += Efekt(3, x, y, 0f, 0f, .25f)
         if (p in noktalar) {
-            if (p == kafa) hasarKafa(6f) else if (govdeIc(x, y)) hasarGovde(5f, x, y)
+            if (p == kafa) hasarKafa(6f) else if (govdeIc(x, y)) hasarGovde(4f, x, y, false)
             kan(p.x, p.y, dx / l * 200 * s, -200 * s, 3)
         }
     }
@@ -499,85 +766,149 @@ private class KuklaOyun(val g: Float, val h: Float) {
     fun balyoz(x: Float, y: Float) {
         efektler += Efekt(1, x, y, 0f, 0f, .32f)
         val p = enYakin(x, y, 60 * s) ?: return
-        val k = 60 * s
-        it(p, (rnd.nextFloat() - .5f) * 30 * s, k)
-        for (q in noktalar) if (q !== p && hypot(q.x - p.x, q.y - p.y) < 50 * s) it(q, 0f, k * .5f)
-        vurus(20, x, y); aci(1f); sarsinti = 1f
-        flas = .4f; flasX = x; flasY = y
+        val k = 55 * s
+        itme(p, (rnd.nextFloat() - .5f) * 20 * s, k)
+        for (q in noktalar) if (q !== p && hypot(q.x - p.x, q.y - p.y) < 50 * s) itme(q, 0f, k * .45f)
+        vurus(20, x, y); aci(1f); sarsinti = .8f
+        flas = .35f; flasX = x; flasY = y
         efektler += Efekt(3, x, y, 0f, 0f, .4f)
-        kan(p.x, p.y, 0f, -450 * s, 30, 3.5f)
+        kan(p.x, p.y, 0f, -450 * s, 30, 3.5f); dus()
         when {
             p == kafa -> {
                 hasarKafa(45f); sersemGoster = 2.6f
                 kafaIz += Iz((x - kafa.x) / s, (y - kafa.y) / s, 1, 0f, 1f)
                 if (!kansiz && rnd.nextFloat() < .6f) organEkle(OT.Dis, kafa.x, kafa.y + 10 * s, (rnd.nextFloat() - .5f) * 400 * s, -300 * s)
+                konus("balyoz", 1)
             }
-            govdeIc(x, y) -> { val l = gY(x, y); govdeIz += Iz(l.x, l.y, 1, 0f, 1.2f); hasarGovde(40f, x, y) }
+            govdeIc(x, y) -> { val l = gY(x, y); govdeIz += Iz(l.x, l.y, 1, 0f, 1.2f); hasarGovde(40f, x, y); konus("balyoz", 1) }
             else -> uzuvVur(x, y, 2)
         }
     }
 
     fun ates(x: Float, y: Float) {
-        flas = .25f; flasX = x; flasY = y; sarsinti = .3f
+        flas = .25f; flasX = x; flasY = y; sarsinti = .25f
         efektler += Efekt(2, g + 10, y - 60 * s, x, y, .12f)
         efektler += Efekt(5, g - 6 * s, y - 60 * s, 0f, 0f, .08f)
-        if (parcalar.size < 1000) parcalar += Parca(g - 20 * s, y - 60 * s, -150 * s, -300 * s, 3f, 2.5f * s, 4)
+        parca(g - 20 * s, y - 60 * s, -150 * s, -300 * s, 3f, 2.5f * s, 4)
         val p = enYakin(x, y, 22 * s) ?: return
-        it(p, (p.x - x) * .3f - 6 * s, -8 * s)
+        itme(p, (p.x - x) * .25f - 5 * s, -6 * s)
         aci()
         kan(x, y, -200 * s + (rnd.nextFloat() - .5f) * 200 * s, -250 * s, 22, 3f)
         when {
-            kafaIc(x, y) -> { kafaIz += Iz((x - kafa.x) / s, (y - kafa.y) / s, 0, 0f, 1f); hasarKafa(40f); kanayan[kafa] = 1.2f; sersemGoster = 1.5f }
-            govdeIc(x, y) -> { val l = gY(x, y); govdeIz += Iz(l.x, l.y, 0, 0f, 1f); hasarGovde(30f, x, y); kanayan[orta] = (kanayan[orta] ?: 0f) + .8f }
-            else -> { vurus(15, x, y); uzuvVur(x, y, 3) }
+            kafaIc(x, y) -> { kafaIz += Iz((x - kafa.x) / s, (y - kafa.y) / s, 0, 0f, 1f); hasarKafa(40f); kanayan[kafa] = 1.2f; sersemGoster = 1.5f; dus(); konus("ates", 1) }
+            govdeIc(x, y) -> {
+                val l = gY(x, y); govdeIz += Iz(l.x, l.y, 0, 0f, 1f, if (kansiz) 0f else 10 + rnd.nextFloat() * 14)
+                hasarGovde(30f, x, y); kanayan[orta] = (kanayan[orta] ?: 0f) + .8f; konus("ates", 1)
+            }
+            else -> {
+                vurus(15, x, y)
+                val k = uzuvVur(x, y, 3)
+                if (k != null && !k.c.ayrik) uzuvYara(k, segT(x, y, k.c.a.x, k.c.a.y, k.c.b.x, k.c.b.y))
+                konus("ates", 1)
+            }
         }
     }
 
-    fun kes(x1: Float, y1: Float, x2: Float, y2: Float, testere: Boolean = false) {
+    // bıçak: her darbe tek bir kesik çizgisi bırakır, yara yavaşça açılır
+    fun bicakBasla() { aktifYara = null; bicakKemik.clear() }
+
+    /** Kesik işlendiyse true; çok kısa hareket biriktirilsin diye false döner. */
+    fun kes(x1: Float, y1: Float, x2: Float, y2: Float): Boolean {
         val L = hypot(x2 - x1, y2 - y1)
-        if (L < 3 * s) return
-        if (!testere && L > 10 * s) efektler += Efekt(0, x1, y1, x2, y2, .3f)
-        for (k in kemikler) if (!k.c.kopuk && !k.c.ayrik && kesisir(x1, y1, x2, y2, k.c.a.x, k.c.a.y, k.c.b.x, k.c.b.y)) k.c.grup?.let { kopar(it) }
+        if (L < 2 * s) return false
+        if (L > 6 * s) efektler += Efekt(0, x1, y1, x2, y2, .3f)
+        for (k in kemikler.toList()) {
+            if (k.c.kopuk || k.c.ayrik || k.c.grup == null || k in bicakKemik) continue
+            if (!kesisir(x1, y1, x2, y2, k.c.a.x, k.c.a.y, k.c.b.x, k.c.b.y)) continue
+            bicakKemik += k; k.kesik++
+            val t = segT((x1 + x2) / 2, (y1 + y2) / 2, k.c.a.x, k.c.a.y, k.c.b.x, k.c.b.y)
+            val px = k.c.a.x + (k.c.b.x - k.c.a.x) * t; val py = k.c.a.y + (k.c.b.y - k.c.a.y) * t
+            kan(px, py, (x2 - x1) * 4, -160 * s, 10, 2.6f); aci(.6f); vurus(10, px, py)
+            if (k.kesik >= 2 || L > 55 * s) kopar(k.c.grup) else { uzuvYara(k, t); konus("bicak", 1) }
+        }
         for (o in organlar) for (c in o.zincir) if (!c.kopuk && kesisir(x1, y1, x2, y2, c.a.x, c.a.y, c.b.x, c.b.y)) {
             c.kopuk = true; kanayan[c.a] = 1f; kan(c.a.x, c.a.y, 0f, -100 * s, 6)
         }
         val mx = (x1 + x2) / 2; val my = (y1 + y2) / 2
-        val aciD = Math.toDegrees(atan2((y2 - y1).toDouble(), (x2 - x1).toDouble())).toFloat()
-        if (govdeIc(mx, my) && L > 8 * s) {
-            val l = gY(mx, my)
-            govdeIz += Iz(l.x, l.y, 2, aciD, min(2.2f, L / (18 * s))); if (govdeIz.size > 60) govdeIz.removeAt(0)
-            hasarGovde(12f, mx, my); aci()
-            kan(mx, my, (x2 - x1) * 3, -150 * s, 10)
+        if (govdeIc(mx, my)) {
+            val l1 = gY(x1, y1); val l2 = gY(x2, y2)
+            val y = aktifYara ?: Yara(false).also { it.pts += l1; aktifYara = it; yaralar += it; if (yaralar.size > 30) yaralar.removeAt(0) }
+            if (y.pts.size < 60) y.pts += l2
+            if (!kansiz && rnd.nextFloat() < .35f && y.ak.size < 8) y.ak += Akinti(l2.x, l2.y, 6 + rnd.nextFloat() * 18, 5 + rnd.nextFloat() * 8)
+            govdeHasar += L / s * .1f; puan += 1; aci(.5f); esik()
+            kan(mx, my, (x2 - x1) * 2, -120 * s, 2, 2f)
         }
-        if (kafaIc(mx, my)) {
-            kafaIz += Iz((mx - kafa.x) / s, (my - kafa.y) / s, 2, aciD, 1f); if (kafaIz.size > 30) kafaIz.removeAt(0)
-            hasarKafa(10f); kan(mx, my, 0f, -150 * s, 8); aci()
+        if (kafaIc(mx, my) && L > 5 * s && kafaIz.size < 30) {
+            val aciD = Math.toDegrees(atan2((y2 - y1).toDouble(), (x2 - x1).toDouble())).toFloat()
+            kafaIz += Iz((mx - kafa.x) / s, (my - kafa.y) / s, 2, aciD, .8f)
+            hasarKafa(6f); kan(mx, my, 0f, -150 * s, 6); aci(); konus("bicak", 1)
+        }
+        return true
+    }
+
+    fun bicakBitir() {
+        val y = aktifYara; aktifYara = null
+        if (y == null || y.pts.size < 2) return
+        val a = y.pts.first(); val b = y.pts.last(); val kor = hypot(a.x - b.x, a.y - b.y)
+        val w = gD(b.x, b.y); vurus((10 + kor * .3f).roundToInt(), w.x, w.y)
+        if (kor >= 34 && !kansiz) karinAc(a, b, kor) else konus("bicak", 1)
+    }
+
+    private fun karinAc(a: Offset, b: Offset, kor: Float) {
+        val x0 = a.x; val y0 = -a.y; val x1 = b.x; val y1 = -b.y
+        val ang = atan2(y1 - y0, x1 - x0)
+        val k0 = kesi
+        val k = if (k0 == null || acik < .05f) Kesi((x0 + x1) / 2, (y0 + y1) / 2, ang, min(110f, kor * 1.15f)).also { kesi = it; acikHedef = max(acikHedef, .62f) }
+        else k0.also { it.L = min(110f, max(it.L, kor * 1.15f)); acikHedef = min(1f, acikHedef + .3f) }
+        val wm = 30f; val ca = abs(cos(k.a)); val sa = abs(sin(k.a))
+        repeat(20) { if (ca * k.L / 2 + sa * wm > 38 || sa * k.L / 2 + ca * wm > 58) k.L *= .9f }
+        val hx = ca * k.L / 2 + sa * wm; val hy = sa * k.L / 2 + ca * wm
+        k.x = k.x.coerceIn(min(0f, -38 + hx), max(0f, 38 - hx)); k.y = k.y.coerceIn(min(0f, -58 + hy), max(0f, 58 - hy))
+        kanayan[orta] = (kanayan[orta] ?: 0f) + 1.5f
+        val w = gD(k.x, -k.y); vurus(40, w.x, w.y); aci(1f)
+    }
+
+    fun sapla(x: Float, y: Float) {
+        efektler += Efekt(6, x, y, 0f, 0f, .4f)
+        val p = enYakin(x, y, 26 * s) ?: return
+        itme(p, (p.x - x) * .05f, 3 * s); aci(.9f); sarsinti = .2f
+        kan(x, y, (rnd.nextFloat() - .5f) * 200 * s, -260 * s, 14, 2.8f)
+        when {
+            kafaIc(x, y) -> { kafaIz += Iz((x - kafa.x) / s, (y - kafa.y) / s, 3, -60f, 1f); hasarKafa(20f); konus("sapla", 1) }
+            govdeIc(x, y) -> {
+                val l = gY(x, y); govdeIz += Iz(l.x, l.y, 3, -60f + (rnd.nextFloat() - .5f) * 30, 1f, if (kansiz) 0f else 12 + rnd.nextFloat() * 14)
+                hasarGovde(18f, x, y); kanayan[orta] = (kanayan[orta] ?: 0f) + .5f; konus("sapla", 1)
+            }
+            else -> {
+                val k = kemikler.filter { !it.c.kopuk && !it.c.ayrik }.minByOrNull { segMesafe(x, y, it.c.a.x, it.c.a.y, it.c.b.x, it.c.b.y) }
+                if (k != null && segMesafe(x, y, k.c.a.x, k.c.a.y, k.c.b.x, k.c.b.y) < 22 * s) {
+                    uzuvYara(k, segT(x, y, k.c.a.x, k.c.a.y, k.c.b.x, k.c.b.y)); vurus(12, x, y); konus("sapla", 1)
+                }
+            }
         }
     }
 
-    fun bombaKoy(x: Float, y: Float) { if (bombalar.size < 6) bombalar += Bomba(x, y, 1.6f) }
+    fun bombaKoy(x: Float, y: Float) { if (bombalar.size < 6) { bombalar += Bomba(x, y, 1.6f); konus("bomba", 1) } }
 
     private fun patlat(x: Float, y: Float) {
         val R = 170 * s
-        flas = 1f; flasX = x; flasY = y; sarsinti = 1.4f; aci(1.5f); vurus(100, x, y); yavas = .5f; sersemGoster = 3f
+        flas = 1f; flasX = x; flasY = y; sarsinti = 1.2f; aci(1.5f); vurus(100, x, y); yavas = .5f; sersemGoster = 3f; dus()
         efektler += Efekt(3, x, y, 0f, 0f, .5f, "büyük")
         for (p in tum()) {
             val dx = p.x - x; val dy = p.y - y; val d = max(hypot(dx, dy), 1f)
-            if (d < R) { val k = (1 - d / R) * 90 * s; it(p, dx / d * k, dy / d * k - k * .5f) }
+            if (d < R) { val k = (1 - d / R) * 70 * s; itme(p, dx / d * k, dy / d * k - k * .5f) }
         }
-        for (k in kemikler) {
+        for (k in kemikler.toList()) {
             val mx = (k.c.a.x + k.c.b.x) / 2; val my = (k.c.a.y + k.c.b.y) / 2
             val d = hypot(mx - x, my - y)
             if (d < R) k.yanik = min(1f, k.yanik + (1 - d / R) * .6f)
             if (!k.c.kopuk && !k.c.ayrik && d < R * .55f && rnd.nextFloat() < .75f) k.c.grup?.let { kopar(it) }
         }
         if (hypot(orta.x - x, orta.y - y) < R) govdeYanik = min(1f, govdeYanik + .4f)
-        if (hypot(orta.x - x, orta.y - y) < R * .7f) { hasarGovde(160f, orta.x, orta.y); organFirlat(0f, 0f, true) }
+        if (hypot(orta.x - x, orta.y - y) < R * .7f) { hasarGovde(160f, orta.x, orta.y, false); organFirlat(0f, 0f, true) }
         if (hypot(kafa.x - x, kafa.y - y) < R * .6f) hasarKafa(130f)
-        if (parcalar.size < 900) {
-            repeat(30) { parcalar += Parca(x, y, (rnd.nextFloat() - .5f) * 700 * s, -rnd.nextFloat() * 600 * s, .9f + rnd.nextFloat(), (8 + rnd.nextFloat() * 14) * s, 1) }
-            repeat(24) { parcalar += Parca(x, y, (rnd.nextFloat() - .5f) * 500 * s, -rnd.nextFloat() * 500 * s, .5f, (6 + rnd.nextFloat() * 8) * s, 3) }
-        }
+        repeat(30) { parca(x, y, (rnd.nextFloat() - .5f) * 700 * s, -rnd.nextFloat() * 600 * s, .9f + rnd.nextFloat(), (8 + rnd.nextFloat() * 14) * s, 1) }
+        repeat(24) { parca(x, y, (rnd.nextFloat() - .5f) * 500 * s, -rnd.nextFloat() * 500 * s, .5f, (6 + rnd.nextFloat() * 8) * s, 3) }
         kivilcim(x, y, 30, 700f)
         lekeler += Leke(x, zemin, 30 * s, 46 * s, 2)
     }
@@ -585,66 +916,74 @@ private class KuklaOyun(val g: Float, val h: Float) {
     // basılı tutulan aletler
     fun basla(a: Alet, x: Float, y: Float) {
         when (a) {
-            Alet.Testere -> testereP = Offset(x, y)
-            Alet.Alev -> alevP = Offset(x, y)
-            Alet.Sok -> { sokP = Offset(x, y); sokHedef = enYakin(x, y, 60 * s)?.takeIf { it in noktalar } }
+            Alet.Testere -> { testereP = Offset(x, y); aktifYara = null; konus("testere", 1) }
+            Alet.Alev -> { alevP = Offset(x, y); konus("alev", 1) }
+            Alet.Sok -> { sokP = Offset(x, y); sokHedef = enYakin(x, y, 60 * s)?.takeIf { it in noktalar }; if (sokHedef != null) konus("sok", 1) }
             else -> {}
         }
     }
     fun tasi(a: Alet, x1: Float, y1: Float, x2: Float, y2: Float) {
         when (a) {
-            Alet.Testere -> { testereP = Offset(x2, y2); kes(x1, y1, x2, y2, true) }
+            Alet.Testere -> {
+                testereP = Offset(x2, y2)
+                for (o in organlar) for (c in o.zincir) if (!c.kopuk && kesisir(x1, y1, x2, y2, c.a.x, c.a.y, c.b.x, c.b.y)) { c.kopuk = true; kanayan[c.a] = 1f }
+            }
             Alet.Alev -> alevP = Offset(x2, y2)
-            Alet.Sok -> { sokP = Offset(x2, y2); enYakin(x2, y2, 60 * s)?.takeIf { it in noktalar }?.let { sokHedef = it } }
+            Alet.Sok -> { sokP = Offset(x2, y2); enYakin(x2, y2, 60 * s)?.takeIf { it in noktalar }?.let { if (sokHedef == null) konus("sok", 1); sokHedef = it } }
             else -> {}
         }
     }
-    fun bitir() { testereP = null; alevP = null; sokP = null; sokHedef = null }
+    fun bitir() {
+        if (testereP != null) bicakBitir()
+        testereP = null; alevP = null; sokP = null; sokHedef = null
+    }
 
     private fun surekli(dt: Float) {
         testereP?.let { t ->
             testereAci += dt * 1400
             var degdi = false
-            for (k in kemikler) {
+            for (k in kemikler.toList()) {
                 if (k.c.kopuk || k.c.ayrik) continue
                 if (segMesafe(t.x, t.y, k.c.a.x, k.c.a.y, k.c.b.x, k.c.b.y) < k.w * .5f + 10 * s) {
-                    degdi = true; k.testere += dt
+                    degdi = true
+                    if (k.testere == 0f) uzuvYara(k, segT(t.x, t.y, k.c.a.x, k.c.a.y, k.c.b.x, k.c.b.y))
+                    k.testere += dt
                     kan(t.x, t.y, (rnd.nextFloat() - .5f) * 600 * s, -300 * s * rnd.nextFloat(), 2)
-                    if (k.testere > .28f) k.c.grup?.let { kopar(it) }
+                    if (k.testere > .3f) k.c.grup?.let { kopar(it) }
                 }
             }
             if (govdeIc(t.x, t.y)) {
-                degdi = true; govdeHasar += 70 * dt; puan += 1; aci(.3f)
-                testereIz += dt
-                if (testereIz > .12f) { testereIz = 0f; val l = gY(t.x, t.y); govdeIz += Iz(l.x, l.y, 2, rnd.nextFloat() * 180, 1.2f); if (govdeIz.size > 60) govdeIz.removeAt(0) }
-                if (govdeHasar >= 150 && !bagirsakCikti) bagirsakDok()
-                if (govdeHasar >= 110 && rnd.nextFloat() < dt * 2) { val l = gY(t.x, t.y); organFirlat(l.x, l.y) }
-                if (govdeHasar >= 260) olu = true
+                degdi = true; govdeHasar += 55 * dt; puan += 1; aci(.3f)
+                val l = gY(t.x, t.y)
+                val y = aktifYara ?: Yara(true).also { it.pts += l; aktifYara = it; yaralar += it; if (yaralar.size > 30) yaralar.removeAt(0) }
+                val son = y.pts.last()
+                if (hypot(son.x - l.x, son.y - l.y) > 3 && y.pts.size < 80) {
+                    y.pts += Offset(l.x + (rnd.nextFloat() - .5f) * 2, l.y + (rnd.nextFloat() - .5f) * 2)
+                    if (!kansiz && rnd.nextFloat() < .3f && y.ak.size < 10) y.ak += Akinti(l.x, l.y, 8 + rnd.nextFloat() * 16, 6 + rnd.nextFloat() * 8)
+                }
+                esik()
+                if (govdeHasar >= 110 && rnd.nextFloat() < dt * 1.5f && delikte(t.x, t.y, 1.6f)) organFirlat(l.x, l.y)
                 kan(t.x, t.y, (rnd.nextFloat() - .5f) * 700 * s, -400 * s * rnd.nextFloat(), 3)
             }
             if (kafaIc(t.x, t.y)) { degdi = true; kafaHasar += 80 * dt; aci(.3f); if (kafaHasar >= 120) kafaPatlat(); kan(t.x, t.y, (rnd.nextFloat() - .5f) * 600 * s, -400 * s, 3) }
             for (o in organlar) for (c in o.zincir) if (!c.kopuk && hypot(c.a.x - t.x, c.a.y - t.y) < 12 * s) { c.kopuk = true; degdi = true }
-            if (degdi) { sarsinti = max(sarsinti, .25f); kivilcim(t.x, t.y, 1, 300f) }
+            if (degdi) { sarsinti = max(sarsinti, .12f); kivilcim(t.x, t.y, 1, 300f) }
         }
         alevP?.let { a ->
-            if (parcalar.size < 1000) repeat(3) {
-                parcalar += Parca(a.x + (rnd.nextFloat() - .5f) * 16 * s, a.y, (rnd.nextFloat() - .5f) * 120 * s, (-80 - rnd.nextFloat() * 120) * s, .45f + rnd.nextFloat() * .35f, (7 + rnd.nextFloat() * 8) * s, 3)
-            }
+            repeat(3) { parca(a.x + (rnd.nextFloat() - .5f) * 16 * s, a.y, (rnd.nextFloat() - .5f) * 120 * s, (-80 - rnd.nextFloat() * 120) * s, .45f + rnd.nextFloat() * .35f, (7 + rnd.nextFloat() * 8) * s, 3) }
             val R = 48 * s
             var yandi = false
             for (k in kemikler) if (!k.c.kopuk && segMesafe(a.x, a.y, k.c.a.x, k.c.a.y, k.c.b.x, k.c.b.y) < R) { k.yanik = min(1f, k.yanik + dt * .55f); yandi = true }
             if (hypot(a.x - orta.x, a.y - orta.y) < R * 1.6f) { govdeYanik = min(1f, govdeYanik + dt * .45f); yandi = true }
             if (!kafaYok && hypot(a.x - kafa.x, a.y - kafa.y) < R * 1.2f) { kafaYanik = min(1f, kafaYanik + dt * .5f); kafaHasar += dt * 12; yandi = true; if (kafaHasar >= 120) kafaPatlat() }
-            if (yandi) { aci(.4f); puan += 1; if (rnd.nextFloat() < .3f) duman(a.x, a.y - 20 * s, 1); govdeHasar += dt * 6; if (govdeHasar > 260) olu = true }
+            if (yandi) { aci(.4f); puan += 1; if (rnd.nextFloat() < .3f) duman(a.x, a.y - 20 * s, 1); govdeHasar += dt * 6; if (govdeHasar > 260) oldur() }
         }
         sokP?.let { p ->
-            val h = sokHedef
-            if (h != null) {
-                sokToplam += dt
-                for (q in noktalar) { q.x += (rnd.nextFloat() - .5f) * 5 * s; q.y += (rnd.nextFloat() - .5f) * 5 * s }
-                puan += 1; aci(.3f)
-                if (rnd.nextFloat() < .4f) kivilcim(h.x, h.y, 2, 400f)
-                if (sokToplam > 4f && !olu) { olu = true; yazi(kafa.x, kafa.y - 40 * s, "KIZARDI!", Color(0xFF7FD3FF)); kafaYanik = max(kafaYanik, .5f) }
+            val hd = sokHedef
+            if (hd != null) {
+                sokToplam += dt; puan += 1; aci(.3f)
+                if (rnd.nextFloat() < .4f) kivilcim(hd.x, hd.y, 2, 400f)
+                if (sokToplam > 4f && !olu) { kafaYanik = max(kafaYanik, .5f); oldur("KIZARDI!") }
                 if (olu && rnd.nextFloat() < .2f) duman(kafa.x, kafa.y - kafaR, 1)
             }
             if (rnd.nextFloat() < .3f) kivilcim(p.x, p.y, 1, 200f)
@@ -660,17 +999,23 @@ private class KuklaOyun(val g: Float, val h: Float) {
         sokP != null && sokHedef != null -> Ifade.Sok
         sersemGoster > 0 -> Ifade.Sersem
         aciSure > 0 -> Ifade.Aci
-        noktalar.any { it.tutulu } || bombalar.isNotEmpty() || alevP != null || testereP != null -> Ifade.Korku
+        tut != null && tut !in noktalar -> Ifade.Aci
+        noktalar.any { it.tutulu } || organlar.any { it.bag != null } || bombalar.isNotEmpty() || alevP != null || testereP != null -> Ifade.Korku
         ofke > 0 -> Ifade.Ofke
-        kanKaybi > .45f -> Ifade.Bitkin
+        kanKaybi > .45f || acik > .3f -> Ifade.Bitkin
         else -> Ifade.Normal
     }
 
     companion object {
+        val BACAK = setOf("solKalca", "sagKalca", "solDiz", "sagDiz")
         fun segMesafe(px: Float, py: Float, ax: Float, ay: Float, bx: Float, by: Float): Float {
             val dx = bx - ax; val dy = by - ay
             val t = (((px - ax) * dx + (py - ay) * dy) / max(dx * dx + dy * dy, .001f)).coerceIn(0f, 1f)
             return hypot(px - (ax + dx * t), py - (ay + dy * t))
+        }
+        fun segT(px: Float, py: Float, ax: Float, ay: Float, bx: Float, by: Float): Float {
+            val dx = bx - ax; val dy = by - ay
+            return (((px - ax) * dx + (py - ay) * dy) / max(dx * dx + dy * dy, .001f)).coerceIn(0f, 1f)
         }
         fun kesisir(ax: Float, ay: Float, bx: Float, by: Float, cx: Float, cy: Float, dx: Float, dy: Float): Boolean {
             fun yon(px: Float, py: Float, qx: Float, qy: Float, rx: Float, ry: Float) = (qx - px) * (ry - py) - (qy - py) * (rx - px)
@@ -679,7 +1024,6 @@ private class KuklaOyun(val g: Float, val h: Float) {
     }
 }
 
-// ============================================================================
 //  Çizim yardımcıları
 // ============================================================================
 private val KAN = Color(0xFF8E0A0A)
@@ -816,23 +1160,34 @@ private fun DrawScope.organSekil(t: OT, b: Float, zaman: Float, atiyor: Boolean)
     }
 }
 
+private val TAYT = Color(0xFF3B3552)
+private val SAC_K = Color(0xFF5A3420)
+
+
 private fun DrawScope.zincirCiz(o: Organ) {
     val ince = o.tur == OT.Ince
-    var p = Path(); var bos = true
-    val yollar = mutableListOf<Path>()
+    val gruplar = mutableListOf<MutableList<Nokta>>(); var cur = mutableListOf<Nokta>()
     o.pts.forEachIndexed { i, n ->
-        if (bos) { p.moveTo(n.x, n.y); bos = false } else p.lineTo(n.x, n.y)
-        val sonraki = o.zincir.getOrNull(i)
-        if (i < o.pts.size - 1 && sonraki != null && sonraki.kopuk) { yollar += p; p = Path(); bos = true }
+        cur += n
+        val z = o.zincir.getOrNull(i)
+        if (i < o.pts.size - 1 && z != null && z.kopuk) { gruplar += cur; cur = mutableListOf() }
     }
-    if (!bos) yollar += p
-    for (yp in yollar) {
+    if (cur.isNotEmpty()) gruplar += cur
+    val son = o.zincir.lastOrNull()
+    if (son != null && son.capa && !son.kopuk && gruplar.isNotEmpty()) gruplar.last() += son.b
+    for (ps in gruplar) {
+        val yp = Path().apply {
+            moveTo(ps[0].x, ps[0].y)
+            for (i in 1 until ps.size - 1) quadraticTo(ps[i].x, ps[i].y, (ps[i].x + ps[i + 1].x) / 2, (ps[i].y + ps[i + 1].y) / 2)
+            if (ps.size > 1) lineTo(ps.last().x, ps.last().y)
+        }
         if (ince) { yol(yp, o.boy * 1.05f, Color(0xFFA45460)); yol(yp, o.boy * .82f, Color(0xFFEBA9AE)); yol(yp, o.boy * .2f, Color(0x55FFFFFF)) }
         else { yol(yp, o.boy * 1.05f, Color(0xFF8A4A42)); yol(yp, o.boy * .85f, Color(0xFFD49A8C)) }
     }
     if (!ince) for ((i, n) in o.pts.withIndex()) if (i % 2 == 0) drawCircle(Color(0xFF9E5E55), o.boy * .42f, Offset(n.x, n.y), style = Stroke(o.boy * .08f))
     for (c in o.zincir) if (c.kopuk) daire(c.a.x, c.a.y, o.boy * .45f, KAN_KOYU)
 }
+
 
 // ---------------------------------------------------------------- gövde içi (gövde yerel çerçevesinde, x = u*s, y = -v*s)
 private fun DrawScope.govdeIci(o: KuklaOyun, t: Float) {
@@ -871,15 +1226,17 @@ private fun DrawScope.govdeIci(o: KuklaOyun, t: Float) {
     cizgi(0f, -50 * s, 0f, -14 * s, 5 * s, Color(0xAAD9CDB8)); cizgi(0f, -50 * s, 0f, -14 * s, 3 * s, KEMIK.copy(alpha = .85f))
 }
 
+
 // ---------------------------------------------------------------- yüz (kafa yerel çerçevesinde)
 private fun DrawScope.yuz(o: KuklaOyun, r: Float, t: Float, bakX: Float, bakY: Float) {
-    val s = o.s
+    val s = o.s; val K = o.kadin
     val ifade = o.ifade()
     val gy = r * .02f
-    val titre = if (ifade == Ifade.Sok || ifade == Ifade.Korku) (Random.nextFloat() - .5f) * r * .04f else 0f
-    val kirpma = (t % 3.7f) < .12f && ifade == Ifade.Normal
-    val kasRenk = Color(0xFF3A2618)
-    fun kas(sx: Float, ic: Float, dis: Float) = cizgi(sx * r * .14f, gy - r * ic, sx * r * .52f, gy - r * dis, 3.2f * s, kasRenk)
+    val titre = if (ifade == Ifade.Sok || ifade == Ifade.Korku) sin(t * 38) * r * .012f else 0f
+    val kirpma = (t % 3.7f) < .12f && (ifade == Ifade.Normal || ifade == Ifade.Bitkin)
+    val z = o.soz
+    val konusuyor = z != null && z.t < z.m.length / 34f + .1f
+    val kasRenk = if (K) SAC_K else Color(0xFF3A2618)
     val (kIc, kDis) = when (ifade) {
         Ifade.Korku, Ifade.Sok -> .42f to .34f
         Ifade.Aci -> .36f to .22f
@@ -887,7 +1244,7 @@ private fun DrawScope.yuz(o: KuklaOyun, r: Float, t: Float, bakX: Float, bakY: F
         Ifade.Bitkin, Ifade.Olu -> .24f to .2f
         else -> .27f to .28f
     }
-    for (sx in listOf(-1f, 1f)) kas(sx, kIc, kDis)
+    for (sx in listOf(-1f, 1f)) cizgi(sx * r * .14f, gy - r * kIc, sx * r * .52f, gy - r * kDis, (if (K) 2.4f else 3.2f) * s, kasRenk)
     for (sx in listOf(-1f, 1f)) {
         val ex = sx * r * .33f + titre; val ey = gy
         when (ifade) {
@@ -913,11 +1270,18 @@ private fun DrawScope.yuz(o: KuklaOyun, r: Float, t: Float, bakX: Float, bakY: F
                 oval(ex, ey, rx, ry, Color(0xFFFAF7F2))
                 val ir = r * (if (buyuk) .065f else .09f)
                 val ix = ex + bakX * r * .07f; val iy = ey + bakY * r * .05f
-                daire(ix, iy, ir, rg(Offset(ix, iy), ir, Color(0xFF7FB4E0), Color(0xFF3B6EA5), Color(0xFF1F3F66)))
+                daire(ix, iy, ir, if (K) rg(Offset(ix, iy), ir, Color(0xFF8FC79A), Color(0xFF3E8A55), Color(0xFF1F4A2E)) else rg(Offset(ix, iy), ir, Color(0xFF7FB4E0), Color(0xFF3B6EA5), Color(0xFF1F3F66)))
                 daire(ix, iy, ir * .5f, Color.Black); daire(ix - ir * .35f, iy - ir * .35f, ir * .3f, Color.White)
                 val kapak = when (ifade) { Ifade.Ofke -> .55f; Ifade.Bitkin -> .6f; else -> 0f }
-                if (kapak > 0) drawArc(lerp(TEN, SOLGUN, o.kanKaybi * .7f), 180f, 180f, true, Offset(ex - rx - s, ey - ry - s), Size(rx * 2 + 2 * s, ry * 4 * kapak + 2 * s))
-                drawArc(Color(0xFF4A2E20), 200f, 140f, false, Offset(ex - rx, ey - ry), Size(rx * 2, ry * 2), style = Stroke(2f * s))
+                if (kapak > 0) {
+                    val ov = Path().apply { addOval(Rect(ex - rx - s, ey - ry - s, ex + rx + s, ey + ry + s)) }
+                    clipPath(ov) { drawRect(lerp(TEN, SOLGUN, o.kanKaybi * .7f), Offset(ex - rx - s, ey - ry - s), Size(rx * 2 + 2 * s, (ry * 2 + 2 * s) * kapak)) }
+                }
+                drawArc(Color(0xFF4A2E20), 200f, 140f, false, Offset(ex - rx, ey - ry), Size(rx * 2, ry * 2), style = Stroke((if (K) 2.6f else 2f) * s))
+                if (K) for (i in 0..2) {
+                    val a = Math.toRadians(205.0 + i * 22).toFloat(); val x0 = ex + cos(a) * rx; val y0 = ey + sin(a) * ry
+                    cizgi(x0, y0, x0 + cos(a) * r * .07f + sx * r * .03f, y0 + sin(a) * r * .07f, 1.4f * s, Color(0xFF2A1810))
+                }
             }
         }
     }
@@ -925,8 +1289,14 @@ private fun DrawScope.yuz(o: KuklaOyun, r: Float, t: Float, bakX: Float, bakY: F
     daire(-r * .08f, gy + r * .3f, r * .035f, Color(0x66603020)); daire(r * .06f, gy + r * .3f, r * .035f, Color(0x66603020))
     if (o.kafaHasar > 25 && !o.kansiz) cizgi(-r * .05f, gy + r * .33f, -r * .03f, gy + r * .55f, 2.6f * s, KAN)
     val my = gy + r * .52f
-    when (ifade) {
-        Ifade.Normal -> drawArc(Color(0xFF7A3A30), 20f, 140f, false, Offset(-r * .26f, my - r * .16f), Size(r * .52f, r * .2f), style = Stroke(2.6f * s, cap = StrokeCap.Round))
+    val dudak = if (K) Color(0xFFB8475E) else Color(0xFF7A3A30)
+    if (konusuyor && z != null && (ifade == Ifade.Normal || ifade == Ifade.Bitkin || ifade == Ifade.Korku || ifade == Ifade.Ofke)) {
+        val ac = .3f + .7f * abs(sin(z.t * 17))
+        oval(0f, my, r * .17f, r * .03f + r * .12f * ac, Color(0xFF3A0E0C))
+        if (ac > .5f) cizgi(-r * .09f, my - r * .08f * ac, r * .09f, my - r * .08f * ac, 2 * s, Color.White)
+        drawOval(dudak, Offset(-r * .18f, my - r * .04f - r * .13f * ac), Size(r * .36f, (r * .04f + r * .13f * ac) * 2), style = Stroke((if (K) 2.6f else 2f) * s))
+    } else when (ifade) {
+        Ifade.Normal -> drawArc(dudak, 20f, 140f, false, Offset(-r * .26f, my - r * .16f), Size(r * .52f, r * .2f), style = Stroke((if (K) 3.2f else 2.6f) * s, cap = StrokeCap.Round))
         Ifade.Korku -> { oval(0f, my, r * .13f, r * .17f, Color(0xFF3A0E0C)); cizgi(-r * .08f, my - r * .12f, r * .08f, my - r * .12f, 2.5f * s, Color.White) }
         Ifade.Aci -> {
             val w = r * (.24f + sin(t * 30) * .02f)
@@ -936,21 +1306,23 @@ private fun DrawScope.yuz(o: KuklaOyun, r: Float, t: Float, bakX: Float, bakY: F
         }
         Ifade.Sersem -> {
             val p = Path().apply { moveTo(-r * .22f, my); for (i in 1..6) lineTo(-r * .22f + i * r * .073f, my + (if (i % 2 == 0) 0f else r * .05f)) }
-            yol(p, 2.4f * s, Color(0xFF7A3A30)); oval(r * .12f, my + r * .1f, r * .06f, r * .09f, Color(0xFFD06070))
+            yol(p, 2.4f * s, dudak); oval(r * .12f, my + r * .1f, r * .06f, r * .09f, Color(0xFFD06070))
         }
         Ifade.Ofke, Ifade.Sok -> {
             val w = r * .24f
-            drawRect(Color(0xFF7A3A30), Offset(-w - s, my - r * .09f - s), Size(w * 2 + 2 * s, r * .18f + 2 * s))
+            drawRect(dudak, Offset(-w - s, my - r * .09f - s), Size(w * 2 + 2 * s, r * .18f + 2 * s))
             drawRect(Color(0xFFF7F2E6), Offset(-w, my - r * .09f), Size(w * 2, r * .18f))
             cizgi(-w, my, w, my, 1.2f * s, Color(0xFF9A8A78))
             for (i in 1..4) cizgi(-w + i * w * .4f, my - r * .09f, -w + i * w * .4f, my + r * .09f, 1.2f * s, Color(0xFF9A8A78))
         }
         Ifade.Olu -> { oval(0f, my, r * .14f, r * .1f, Color(0xFF3A0E0C)); oval(r * .06f, my + r * .12f, r * .07f, r * .11f, Color(0xFFD06070)) }
-        Ifade.Bitkin -> drawArc(Color(0xFF7A3A30), 200f, 140f, false, Offset(-r * .2f, my - r * .02f), Size(r * .4f, r * .16f), style = Stroke(2.4f * s, cap = StrokeCap.Round))
+        Ifade.Bitkin -> drawArc(dudak, 200f, 140f, false, Offset(-r * .2f, my - r * .02f), Size(r * .4f, r * .16f), style = Stroke(2.4f * s, cap = StrokeCap.Round))
     }
+    if (K && ifade != Ifade.Olu) { oval(-r * .5f, gy + r * .3f, r * .12f, r * .06f, Color(0x38E65A6E)); oval(r * .5f, gy + r * .3f, r * .12f, r * .06f, Color(0x38E65A6E)) }
     if (ifade == Ifade.Ofke) { oval(-r * .5f, gy + r * .3f, r * .13f, r * .07f, Color(0x55FF3030)); oval(r * .5f, gy + r * .3f, r * .13f, r * .07f, Color(0x55FF3030)) }
     if (ifade == Ifade.Korku) { val d = (t * .9f) % 1f; oval(r * .72f, -r * .3f + d * r * .5f, r * .06f, r * .1f, Color(0xBB9FD3FF)) }
 }
+
 
 private fun DrawScope.yildiz(x: Float, y: Float, r: Float, c: Color) {
     val p = Path()
@@ -979,36 +1351,39 @@ private fun DrawScope.izCiz(x: Float, y: Float, iz: Iz, s: Float, kansiz: Boolea
         0 -> {
             daire(x, y, 7.5f * s, Color(0x22000000))
             daire(x, y, 6f * s, if (kansiz) Color(0xFF55555F) else KAN_KOYU); daire(x, y, 3.2f * s, Color.Black)
-            if (!kansiz) cizgi(x, y, x + 1, y + 16 * s, 3 * s, KAN)
+            if (!kansiz) { val l = (if (iz.m > 0) iz.l else 8f) * s; cizgi(x, y, x + 1, y + l, 2.6f * s, KAN); daire(x + 1, y + l, 1.8f * s, KAN) }
         }
         1 -> { daire(x, y, 15 * s * iz.boy, Color(0x405B2A4A)); daire(x, y, 9 * s * iz.boy, Color(0x405B2A6A)) }
+        3 -> {
+            yer(x, y, iz.aci) {
+                cizgi(-6 * s, 0f, 6 * s, 0f, 4.5f * s, if (kansiz) Color(0xFF55555F) else KAN_KOYU)
+                cizgi(-5 * s, 0f, 5 * s, 0f, 2 * s, if (kansiz) Color(0xFF8A8A95) else Color(0xFF2A0000))
+            }
+            if (!kansiz) { val l = (if (iz.m > 0) iz.l else 8f) * s; cizgi(x, y, x, y + l, 2.4f * s, KAN); daire(x, y + l, 1.7f * s, KAN) }
+        }
         else -> yer(x, y, iz.aci) {
-            val l = 18 * s * iz.boy
-            cizgi(-l, 0f, l, 0f, 6 * s, if (kansiz) Color(0xFF55555F) else KAN_KOYU)
-            cizgi(-l * .85f, 0f, l * .85f, 0f, 3.4f * s, if (kansiz) Color(0xFFBDBDC8) else YAG)
-            cizgi(-l * .7f, 0f, l * .7f, 0f, 1.8f * s, if (kansiz) Color(0xFF8A8A95) else KAN_ACIK)
+            val l = 14 * s * iz.boy
+            cizgi(-l, 0f, l, 0f, 5 * s, if (kansiz) Color(0xFF55555F) else KAN_KOYU)
+            cizgi(-l * .85f, 0f, l * .85f, 0f, 2.6f * s, if (kansiz) Color(0xFFBDBDC8) else KASR)
+            cizgi(-l * .7f, 0f, l * .7f, 0f, 1f * s, if (kansiz) Color(0xFF8A8A95) else Color(0xFF2A0000))
         }
     }
 }
 
+private fun derece(y: Float, x: Float) = Math.toDegrees(atan2(y.toDouble(), x.toDouble())).toFloat()
+
 // ---------------------------------------------------------------- kukla
 private fun DrawScope.kuklaCiz(o: KuklaOyun, t: Float) {
-    val s = o.s
+    val s = o.s; val K = o.kadin
     val kansiz = o.kansiz
 
     for (l in o.lekeler) when (l.tur) {
         2 -> oval(l.x, l.y, l.r * 1.4f, l.r * .25f, Color.Black.copy(alpha = .5f))
-        0 -> { oval(l.x, l.y, l.r * 1.6f, l.r * .32f, if (kansiz) Color(0x557FB2FF) else Color(0xE6700808)); if (!kansiz) oval(l.x - l.r * .3f, l.y - l.r * .05f, l.r * .5f, l.r * .08f, Color(0x33FFFFFF)) }
-        else -> daire(l.x, l.y, l.r, if (kansiz) Color(0x557FB2FF) else Color(0xD98E0A0A))
+        0 -> { oval(l.x, l.y, l.r * 1.6f, l.r * .32f, if (l.kansiz) Color(0x557FB2FF) else Color(0xE6700808)); if (!l.kansiz) oval(l.x - l.r * .3f, l.y - l.r * .05f, l.r * .5f, l.r * .08f, Color(0x33FFFFFF)) }
+        else -> daire(l.x, l.y, l.r, if (l.kansiz) Color(0x557FB2FF) else Color(0xD98E0A0A))
     }
 
-    for (org in o.organlar) if (org.tur == OT.Ince || org.tur == OT.Kalin) zincirCiz(org)
-    for (org in o.organlar) if (org.tur != OT.Ince && org.tur != OT.Kalin) {
-        val p = org.pts[0]
-        yer(p.x, p.y, org.aci + (p.x - p.ox) * 2, org.ayna) { organSekil(org.tur, org.boy, t, org.atis > 0) }
-    }
-
-    fun kemikRenk(k: Kemik) = if (k.deri) tenRengi(o, k.yanik) else lerp(KOT, KOMUR, k.yanik * .8f)
+    fun kemikRenk(k: Kemik) = if (k.deri) tenRengi(o, k.yanik) else lerp(if (K) TAYT else KOT, KOMUR, k.yanik * .8f)
     fun kemikCiz(k: Kemik) {
         if (k.c.kopuk) return
         val a = k.c.a; val b = k.c.b; val w = k.w; val rnk = kemikRenk(k)
@@ -1019,103 +1394,164 @@ private fun DrawScope.kuklaCiz(o: KuklaOyun, t: Float) {
         cizgi(a.x + nx, a.y + ny, b.x + nx, b.y + ny, w * .25f, Color.White.copy(alpha = .16f))
         cizgi(a.x - nx * 1.4f, a.y - ny * 1.4f, b.x - nx * 1.4f, b.y - ny * 1.4f, w * .2f, Color.Black.copy(alpha = .12f))
         if (!k.deri) cizgi(a.x + nx * .3f, a.y + ny * .3f, b.x + nx * .3f, b.y + ny * .3f, .8f * s, Color(0x55D4B04A))
-        if (k.yanik > .5f) for (i in 1..3) daire(a.x + dx * i / 4f, a.y + dy * i / 4f, w * .12f, Color(0xFFFF6A00).copy(alpha = (k.yanik - .5f) * abs(sin(t * 6 + i))))
+        if (k.yanik > .5f) for (i in 1..3) daire(a.x + dx * i / 4f, a.y + dy * i / 4f, w * .12f, Color(0xFFFF6A00).copy(alpha = ((k.yanik - .5f) * abs(sin(t * 6 + i))).coerceIn(0f, 1f)))
+        // uzuv yaraları: kemiğe dik açılan kesik ve aşağı akan kan
+        for (yr in k.yara) {
+            val px = a.x + dx * yr.t; val py = a.y + dy * yr.t; val ux = -dy / l; val uy = dx / l; val L = w * .42f; val ac = yr.ac
+            cizgi(px - ux * L, py - uy * L, px + ux * L, py + uy * L, (2.6f + 3 * ac) * s, lerp(rnk, Color.Black, .5f))
+            cizgi(px - ux * L * .9f, py - uy * L * .9f, px + ux * L * .9f, py + uy * L * .9f, (1.4f + 2.4f * ac) * s, if (kansiz) Color(0xFF8A8A95) else if (k.deri) Color(0xFFB0303A) else Color(0xFF5A1018))
+            cizgi(px - ux * L * .7f, py - uy * L * .7f, px + ux * L * .7f, py + uy * L * .7f, (.5f + ac) * s, if (kansiz) Color(0xFF55555F) else Color(0xFF2A0000))
+            if (yr.l > .5f) { cizgi(px, py, px, py + yr.l * s, 2 * s, KAN); daire(px, py + yr.l * s, 1.5f * s, KAN) }
+        }
     }
     fun el(k: Kemik) {
         if (k.c.kopuk) return
         val a = k.c.a; val b = k.c.b; val dx = b.x - a.x; val dy = b.y - a.y; val l = max(hypot(dx, dy), 1f)
-        val ux = dx / l; val uy = dy / l; val rnk = kemikRenk(k)
+        val ux = dx / l; val uy = dy / l; val rnk = kemikRenk(k); val ks = if (K) .88f else 1f
         val px = b.x + ux * 3 * s; val py = b.y + uy * 3 * s
         for (i in 0..3) {
             val ang = (i - 1.5f) * .2f; val cx = ux * cos(ang) - uy * sin(ang); val cy = ux * sin(ang) + uy * cos(ang)
-            val bx = px + (-uy) * (i - 1.5f) * 2.6f * s; val by = py + ux * (i - 1.5f) * 2.6f * s
-            val boyP = (if (i == 1 || i == 2) 11f else 9f) * s
-            cizgi(bx, by, bx + cx * boyP, by + cy * boyP, 3.6f * s, lerp(rnk, Color.Black, .4f)); cizgi(bx, by, bx + cx * boyP, by + cy * boyP, 2.6f * s, rnk)
+            val bx = px + (-uy) * (i - 1.5f) * 2.6f * s * ks; val by = py + ux * (i - 1.5f) * 2.6f * s * ks
+            val boyP = (if (i == 1 || i == 2) 11f else 9f) * s * ks
+            cizgi(bx, by, bx + cx * boyP, by + cy * boyP, 3.6f * s * ks, lerp(rnk, Color.Black, .4f)); cizgi(bx, by, bx + cx * boyP, by + cy * boyP, 2.6f * s * ks, rnk)
+            if (K) daire(bx + cx * boyP, by + cy * boyP, 1.1f * s, Color(0xFFC8506A))
         }
-        cizgi(px, py, px + (ux * .5f - uy * .9f) * 8 * s, py + (uy * .5f + ux * .9f) * 8 * s, 3.4f * s, rnk)
-        daire(px, py, 7.5f * s, lerp(rnk, Color.Black, .35f)); daire(px, py, 6.6f * s, rnk)
+        cizgi(px, py, px + (ux * .5f - uy * .9f) * 8 * s, py + (uy * .5f + ux * .9f) * 8 * s, 3.4f * s * ks, rnk)
+        daire(px, py, 7.5f * s * ks, lerp(rnk, Color.Black, .35f)); daire(px, py, 6.6f * s * ks, rnk)
     }
     fun ayak(k: Kemik) {
         if (k.c.kopuk) return
         val b = k.c.b
+        if (K) {
+            oval(b.x + 3 * s, b.y + 3 * s, 12 * s, 6 * s, Color(0xFF7A1E3A)); oval(b.x + s, b.y + s, 10 * s, 4 * s, Color(0xFFB03050))
+            cizgi(b.x - 7 * s, b.y + 6 * s, b.x + 14 * s, b.y + 6 * s, 1.6f * s, Color(0xFFEEEEEE)); return
+        }
         oval(b.x + 3 * s, b.y + 3 * s, 14 * s, 7 * s, Color(0xFF141418)); oval(b.x + 1 * s, b.y + 1 * s, 12 * s, 5 * s, Color(0xFF26262E))
         cizgi(b.x - 9 * s, b.y + 7 * s, b.x + 16 * s, b.y + 7 * s, 2 * s, Color(0xFFD8D8D8))
     }
     kemikCiz(o.kemik("solUyluk")); kemikCiz(o.kemik("solBaldir")); ayak(o.kemik("solBaldir"))
     kemikCiz(o.kemik("solUstKol")); kemikCiz(o.kemik("solOnKol")); el(o.kemik("solOnKol"))
-    if (!o.kemik("solUstKol").c.ayrik) daire(o.solOmuz.x, o.solOmuz.y, 10 * s, tenRengi(o, o.govdeYanik))
-
-    // gövde (çıplak gövde, kot pantolon)
-    val e = o.eksen()
     val ten = tenRengi(o, o.govdeYanik)
+    if (!o.kemik("solUstKol").c.ayrik) daire(o.solOmuz.x, o.solOmuz.y, 10 * s * (if (K) .9f else 1f), ten)
+
+    // gövde
+    val e = o.eksen()
     val oS = o.solOmuz; val oG = o.sagOmuz; val kS = o.solKalca; val kG = o.sagKalca
-    val b1 = o.gD(-33f, -40f); val b2 = o.gD(33f, -40f); val u70 = o.gD(0f, 66f); val r42 = o.gD(40f, 4f); val l42 = o.gD(-40f, 4f)
-    val kw = (kG.x - kS.x) * .35f
+    val bel = if (K) 34f else 33f; val yan = if (K) 32f else 40f
+    val b1 = o.gD(-bel, -40f); val b2 = o.gD(bel, -40f); val u70 = o.gD(0f, 66f); val r42 = o.gD(yan, 4f); val l42 = o.gD(-yan, 4f)
+    val kw = (kG.x - kS.x) * (if (K) .6f else .35f)
     val pant = Path().apply { moveTo(b1.x, b1.y); lineTo(b2.x, b2.y); lineTo(kG.x + kw, kG.y); lineTo(kS.x - kw, kS.y); close() }
-    drawPath(pant, KOT); drawPath(pant, Color(0xFF1A2E50), style = Stroke(3f))
+    drawPath(pant, if (K) TAYT else KOT); drawPath(pant, if (K) Color(0xFF221E33) else Color(0xFF1A2E50), style = Stroke(3f))
     val govde = Path().apply {
         moveTo(oS.x, oS.y); quadraticTo(u70.x, u70.y, oG.x, oG.y); quadraticTo(r42.x, r42.y, b2.x, b2.y); lineTo(b1.x, b1.y); quadraticTo(l42.x, l42.y, oS.x, oS.y); close()
     }
     drawPath(govde, rg(o.gD(-8f, 14f), 62 * s, lerp(ten, Color.White, .12f), ten, lerp(ten, Color.Black, .25f)))
     drawPath(govde, lerp(ten, Color.Black, .45f), style = Stroke(2.4f * s))
-    val ang = Math.toDegrees(atan2(e[3].toDouble(), e[2].toDouble())).toFloat()
     val mrk = o.gD(0f, 0f)
-    yer(mrk.x, mrk.y, ang) {
-        val gl = lerp(ten, Color.Black, .3f).copy(alpha = .5f)
-        for (sx in listOf(-1f, 1f)) {
-            yol(Path().apply { moveTo(sx * 5 * s, -52 * s); quadraticTo(sx * 18 * s, -48 * s, sx * 32 * s, -51 * s) }, 1.6f * s, gl)
-            drawArc(gl, 20f, 140f, false, Offset(sx * 15 * s - 15 * s, -44 * s), Size(30 * s, 22 * s), style = Stroke(1.8f * s))
-        }
+    yer(mrk.x, mrk.y, derece(e[3], e[2])) {
+        val gl = lerp(ten, Color.Black, .3f).copy(alpha = if (K) .3f else .5f)
+        for (sx in listOf(-1f, 1f)) yol(Path().apply { moveTo(sx * 5 * s, -52 * s); quadraticTo(sx * 18 * s, -48 * s, sx * 30 * s, -51 * s) }, 1.6f * s, gl)
+        if (!K) for (sx in listOf(-1f, 1f)) drawArc(gl, 20f, 140f, false, Offset(sx * 15 * s - 15 * s, -44 * s), Size(30 * s, 22 * s), style = Stroke(1.8f * s))
         cizgi(0f, -30 * s, 0f, 26 * s, 1.4f * s, gl)
-        for (yy in listOf(-12f, 0f, 12f)) for (sx in listOf(-1f, 1f)) cizgi(sx * 3 * s, yy * s, sx * 12 * s, yy * s + 1.5f * s, 1.3f * s, gl)
+        if (!K) for (yy in listOf(-12f, 0f, 12f)) for (sx in listOf(-1f, 1f)) cizgi(sx * 3 * s, yy * s, sx * 12 * s, yy * s + 1.5f * s, 1.3f * s, gl)
         oval(0f, 24 * s, 2 * s, 2.6f * s, lerp(ten, Color.Black, .5f))
-        if (o.govdeYanik > .4f) for (i in 0..7) daire(((i * 37) % 50 - 25) * s, ((i * 53) % 80 - 40) * s, 3 * s, Color(0xFFFF7A2A).copy(alpha = (o.govdeYanik - .4f) * (.4f + .6f * abs(sin(t * 5 + i)))))
-        val ac = o.acik()
-        if (o.govdeHasar >= 60) {
-            val w = 35 * s * (.45f + .55f * ac); val hh = 56 * s * (.45f + .55f * ac); val cy = 2 * s
-            oval(0f, cy, w + 3.5f * s, hh + 3.5f * s, lerp(ten, KAN_KOYU, .5f))
-            oval(0f, cy, w + 2 * s, hh + 2 * s, if (kansiz) Color(0xFF9A9AA8) else YAG)
-            oval(0f, cy, w, hh, if (kansiz) Color(0xFF6A6A75) else KASR)
-            val delik = Path().apply { addOval(Rect(-w + 2.5f * s, cy - hh + 2.5f * s, w - 2.5f * s, cy + hh - 2.5f * s)) }
+        if (K) {
+            // spor üstü
+            val ustRenk = lerp(Color(0xFFC2365A), KOMUR, o.govdeYanik * .8f)
+            cizgi(-25 * s, -46 * s, -20 * s, -57 * s, 4 * s, ustRenk); cizgi(25 * s, -46 * s, 20 * s, -57 * s, 4 * s, ustRenk)
+            val ust = Path().apply {
+                moveTo(-28 * s, -47 * s); quadraticTo(-14 * s, -30 * s, 0f, -33 * s); quadraticTo(14 * s, -30 * s, 28 * s, -47 * s)
+                lineTo(33 * s, -22 * s); quadraticTo(33 * s, -10 * s, 31 * s, -4 * s); lineTo(-31 * s, -4 * s); quadraticTo(-33 * s, -10 * s, -33 * s, -22 * s); close()
+            }
+            drawPath(ust, ustRenk); drawPath(ust, Color(0xFF7E1C38), style = Stroke(1.6f * s))
+            cizgi(-29 * s, -8 * s, 29 * s, -8 * s, 3 * s, Color(0x2EFFFFFF))
+            yol(Path().apply { moveTo(-20 * s, -36 * s); quadraticTo(-8 * s, -24 * s, 0f, -27 * s) }, 1.6f * s, Color(0x38FFFFFF))
+        }
+        if (o.govdeYanik > .4f) for (i in 0..7) daire(((i * 37) % 50 - 25) * s, ((i * 53) % 80 - 40) * s, 3 * s, Color(0xFFFF7A2A).copy(alpha = ((o.govdeYanik - .4f) * (.4f + .6f * abs(sin(t * 5 + i)))).coerceIn(0f, 1f)))
+        // bıçak ve testere kesikleri
+        for (y in o.yaralar) {
+            if (y.pts.size < 2) continue
+            val a = y.ac
+            val p = Path().apply { y.pts.forEachIndexed { i, q -> if (i == 0) moveTo(q.x * s, -q.y * s) else lineTo(q.x * s, -q.y * s) } }
+            yol(p, (2.4f + (if (y.testere) 6f else 3.6f) * a) * s, lerp(ten, Color.Black, .55f))
+            yol(p, (1.4f + (if (y.testere) 4.5f else 2.6f) * a) * s, if (kansiz) Color(0xFF8A8A95) else Color(0xFFB0303A))
+            yol(p, (.5f + (if (y.testere) 2f else 1.1f) * a) * s, if (kansiz) Color(0xFF55555F) else Color(0xFF2A0000))
+            if (!kansiz) for (d in y.ak) if (d.l > .5f) {
+                cizgi(d.u * s, -d.v * s, d.u * s, -d.v * s + d.l * s, (1.8f - d.l / d.m * .6f) * s, KAN); daire(d.u * s, -d.v * s + d.l * s, 1.4f * s, KAN)
+            }
+        }
+        // açılan karın: kesik yönünde, deri kanatları geriye kıvrılır
+        val k = o.kesi
+        if (k != null && o.acik > .02f) {
+            val a = o.acik; val cx = k.x * s; val cy = k.y * s; val ca = cos(k.a); val sa = sin(k.a); val lh = k.L / 2 * s; val wd = max(.8f * s, 30 * a * s)
+            fun elips(ek: Float) = Path().apply {
+                for (i in 0..44) {
+                    val q = i / 44f * PI.toFloat() * 2; val px = cos(q) * (lh + ek * .35f); val py = sin(q) * (wd + ek)
+                    val X = cx + px * ca - py * sa; val Y = cy + px * sa + py * ca
+                    if (i == 0) moveTo(X, Y) else lineTo(X, Y)
+                }
+                close()
+            }
+            drawPath(elips(15 * a * s), Color(0x4D000000))
+            val kanat = elips(12.5f * a * s)
+            drawPath(kanat, if (kansiz) Color(0xFFA8A8B4) else Color(0xFFD9A07E)); drawPath(kanat, lerp(ten, Color.Black, .35f), style = Stroke(2.2f * s))
+            drawPath(elips(6.5f * a * s + 1.2f * s), if (kansiz) Color(0xFF9A9AA8) else YAG)
+            drawPath(elips(3 * a * s + .6f * s), if (kansiz) Color(0xFF6A6A75) else KASR)
+            val delik = elips(0f)
             clipPath(delik) {
                 drawRect(if (kansiz) Color(0xFF3A3A44) else Color(0xFF3A0606), Offset(-60 * s, -70 * s), Size(120 * s, 140 * s))
                 if (!kansiz) govdeIci(o, t)
                 else for (i in 0..6) cizgi(-30 * s, -48 * s + i * 7.5f * s, 30 * s, -46 * s + i * 7.5f * s, 3 * s, Color(0xFFBDBDC8))
-                drawOval(Brush.radialGradient(listOf(Color.Transparent, Color(0x99000000)), Offset(0f, cy), max(w, hh)), Offset(-w, cy - hh), Size(w * 2, hh * 2))
+                drawRect(Brush.radialGradient(0f to Color.Transparent, .7f to Color(0x40000000), 1f to (if (kansiz) Color(0x99000000) else Color(0xCC3C0000)), center = Offset(cx, cy), radius = max(max(lh, wd), 1f)), Offset(-60 * s, -70 * s), Size(120 * s, 140 * s))
             }
+            drawPath(delik, if (kansiz) Color(0xFF55555F) else Color(0xE65A0000), style = Stroke(1.2f * s))
         }
     }
     for (iz in o.govdeIz) { val w = o.gD(iz.u, iz.v); izCiz(w.x, w.y, iz, s, kansiz) }
-    cizgi(b1.x, b1.y, b2.x, b2.y, 7 * s, Color(0xFF3B2A1E))
-    drawRect(Color(0xFFD4B04A), Offset((b1.x + b2.x) / 2 - 5 * s, (b1.y + b2.y) / 2 - 4 * s), Size(10 * s, 8 * s), style = Stroke(2 * s))
+    cizgi(b1.x, b1.y, b2.x, b2.y, 7 * s, if (K) Color(0xFF2A2438) else Color(0xFF3B2A1E))
+    if (!K) drawRect(Color(0xFFD4B04A), Offset((b1.x + b2.x) / 2 - 5 * s, (b1.y + b2.y) / 2 - 4 * s), Size(10 * s, 8 * s), style = Stroke(2 * s))
 
     // boyun ve kafa
     kemikCiz(o.kemik("boyun"))
     if (!o.kafaYok) {
         val k = o.kafa; val r = o.kafaR
         val bn = o.kemik("boyun").c.b
-        val aciK = Math.toDegrees(atan2((k.y - bn.y).toDouble(), (k.x - bn.x).toDouble())).toFloat() + 90f
+        val aciK = derece(k.y - bn.y, k.x - bn.x) + 90f
         val tk = tenRengi(o, o.kafaYanik)
         val ifade = o.ifade()
         val dx = o.isaretX - k.x; val dy = o.isaretY - k.y; val dl = max(hypot(dx, dy), 1f)
         val rad = Math.toRadians(-aciK.toDouble()).toFloat()
         val bx = (dx * cos(rad) - dy * sin(rad)) / dl; val by = (dx * sin(rad) + dy * cos(rad)) / dl
+        val sac = if (K) SAC_K else SAC
         yer(k.x, k.y, aciK) {
+            if (K && o.kafaYanik < .7f) {
+                drawPath(Path().apply {
+                    moveTo(-r * .95f, -r * .2f); quadraticTo(-r * 1.25f, r * .9f, -r * .85f, r * 1.55f); quadraticTo(0f, r * .3f, r * .85f, r * 1.55f)
+                    quadraticTo(r * 1.25f, r * .9f, r * .95f, -r * .2f); quadraticTo(0f, -r * 1.4f, -r * .95f, -r * .2f); close()
+                }, SAC_K)
+                for (i in 0..4) yol(Path().apply { moveTo(-r * .8f + i * r * .4f, r * .2f); quadraticTo(-r * .9f + i * r * .4f, r * .9f, -r * .75f + i * r * .4f, r * 1.45f) }, 1.2f * s, Color(0x38000000))
+            }
             for (sx in listOf(-1f, 1f)) { daire(sx * r * .9f, r * .05f, r * .2f, lerp(tk, Color.Black, .3f)); daire(sx * r * .9f, r * .05f, r * .11f, lerp(tk, Color.Black, .45f)) }
             oval(0f, 0f, r * .9f + 2f * s, r + 2f * s, lerp(tk, Color.Black, .45f))
             oval(0f, 0f, r * .9f, r, rg(Offset(-r * .3f, -r * .3f), r * 1.4f, lerp(tk, Color.White, .15f), tk, lerp(tk, Color.Black, .2f)))
-            drawArc(Color(0x22301A10), 20f, 140f, false, Offset(-r * .75f, r * .1f), Size(r * 1.5f, r * .85f), style = Stroke(r * .14f))
+            if (!K) drawArc(Color(0x22301A10), 20f, 140f, false, Offset(-r * .75f, r * .1f), Size(r * 1.5f, r * .85f), style = Stroke(r * .14f))
             if (ifade == Ifade.Sok) for (i in 0..10) {
-                val a = (200 + i * 14) * PI.toFloat() / 180; val l = r * (1.45f + Random.nextFloat() * .25f)
-                cizgi(cos(a) * r * .8f, sin(a) * r * .8f, cos(a) * l, sin(a) * l, 3.5f * s, SAC)
+                val a = (200 + i * 14) * PI.toFloat() / 180; val l = r * (1.5f + sin(t * 40 + i) * .12f)
+                cizgi(cos(a) * r * .8f, sin(a) * r * .8f, cos(a) * l, sin(a) * l, 3.5f * s, sac)
             }
             if (o.kafaYanik < .7f) {
-                drawArc(SAC, 180f, 180f, true, Offset(-r * .95f, -r * 1.08f), Size(r * 1.9f, r * 1.25f))
-                for (i in 0..5) daire(-r * .7f + i * r * .28f, -r * .48f, r * .15f, SAC)
+                drawArc(sac, 180f, 180f, true, Offset(-r * .95f, -r * 1.08f), Size(r * 1.9f, r * 1.25f))
+                if (K) {
+                    drawPath(Path().apply {
+                        moveTo(-r * .9f, -r * .45f); quadraticTo(-r * .3f, -r * .1f, r * .2f, -r * .55f); quadraticTo(r * .5f, -r * .25f, r * .9f, -r * .4f)
+                        lineTo(r * .9f, -r * .7f); lineTo(-r * .9f, -r * .7f); close()
+                    }, sac)
+                    for (sx in listOf(-1f, 1f)) cizgi(sx * r * .86f, -r * .3f, sx * r * .92f, r * .55f, r * .2f, sac)
+                } else for (i in 0..5) daire(-r * .7f + i * r * .28f, -r * .48f, r * .15f, sac)
                 for (i in 0..4) yol(Path().apply { moveTo(-r * .5f + i * r * .25f, -r * 1.0f); quadraticTo(-r * .4f + i * r * .25f, -r * .8f, -r * .55f + i * r * .25f, -r * .55f) }, 1.2f * s, Color(0x55FFFFFF))
             } else for (i in 0..6) daire(-r * .6f + i * r * .2f, -r * .75f, r * .08f, Color(0xFF1A1008))
             yuz(o, r, t, bx, by)
-            if (o.kafaYanik > .3f) oval(0f, 0f, r * .9f, r, KOMUR.copy(alpha = (o.kafaYanik - .3f) * .6f))
+            if (o.kafaYanik > .3f) oval(0f, 0f, r * .9f, r, KOMUR.copy(alpha = ((o.kafaYanik - .3f) * .6f).coerceIn(0f, 1f)))
             if (o.kafaHasar >= 60 && !kansiz) yol(Path().apply { moveTo(-r * .1f, -r); lineTo(r * .1f, -r * .6f); lineTo(-r * .05f, -r * .3f); lineTo(r * .15f, -r * .05f) }, 3f * s, KAN_KOYU)
             if (ifade == Ifade.Sersem) for (i in 0..2) { val a = t * 4 + i * 2.09f; yildiz(cos(a) * r * .9f, -r * 1.25f + sin(a) * r * .2f, r * .14f, Color(0xFFFFD34D)) }
         }
@@ -1123,18 +1559,30 @@ private fun DrawScope.kuklaCiz(o: KuklaOyun, t: Float) {
     }
 
     kemikCiz(o.kemik("sagUyluk")); kemikCiz(o.kemik("sagBaldir")); ayak(o.kemik("sagBaldir"))
-    if (!o.kemik("sagUstKol").c.ayrik) daire(o.sagOmuz.x, o.sagOmuz.y, 10 * s, tenRengi(o, o.govdeYanik))
+    if (!o.kemik("sagUstKol").c.ayrik) daire(o.sagOmuz.x, o.sagOmuz.y, 10 * s * (if (K) .9f else 1f), ten)
     kemikCiz(o.kemik("sagUstKol")); kemikCiz(o.kemik("sagOnKol")); el(o.kemik("sagOnKol"))
     for (k in o.kemikler) if (k.c.ayrik && !k.c.kopuk) {
         val boyunMu = k.ad == "boyun"
         val uc = if (boyunMu) k.c.b else k.c.a; val diger = if (boyunMu) k.c.a else k.c.b
-        val d = Math.toDegrees(atan2((uc.y - diger.y).toDouble(), (uc.x - diger.x).toDouble())).toFloat()
-        guduk(uc.x, uc.y, k.w, d, kemikRenk(k), kansiz, t)
-        k.kok?.let { kk -> if (!boyunMu) guduk(kk.x, kk.y, k.w, Math.toDegrees(atan2((kk.y - o.orta.y).toDouble(), (kk.x - o.orta.x).toDouble())).toFloat(), kemikRenk(k), kansiz, t) }
+        guduk(uc.x, uc.y, k.w, derece(uc.y - diger.y, uc.x - diger.x), kemikRenk(k), kansiz, t)
+        k.kok?.let { kk -> if (!boyunMu) guduk(kk.x, kk.y, k.w, derece(kk.y - o.orta.y, kk.x - o.orta.x), kemikRenk(k), kansiz, t) }
     }
-    if (o.kafaYok || o.kemik("boyun").c.ayrik) {
-        val e2 = o.eksen()
-        guduk(o.boyun.x, o.boyun.y, 22 * s, Math.toDegrees(atan2(e2[1].toDouble(), e2[0].toDouble())).toFloat() + 180f, ten, kansiz, t)
+    if (o.kafaYok || o.kemik("boyun").c.ayrik) guduk(o.boyun.x, o.boyun.y, 22 * s, derece(e[1], e[0]) + 180f, ten, kansiz, t)
+
+    // dışarıdaki organlar, bağırsaklar ve damar bağları (gövdenin önünde)
+    for (org in o.organlar) {
+        val b = org.bag ?: continue
+        val p = org.pts[0]; val a = o.gD(b.u, b.v); val d = hypot(p.x - a.x, p.y - a.y); val th = max(.3f, 1 - d / (160 * s))
+        val nx = -(p.y - a.y) / max(d, 1f); val ny = (p.x - a.x) / max(d, 1f); val mx = (a.x + p.x) / 2; val my = (a.y + p.y) / 2 + 16 * s * th
+        for ((off, w, col) in listOf(Triple(0f, 5.5f, Color(0xFF4A0A0A)), Triple(-1.6f, 3f, Color(0xFFB02A2A)), Triple(1.8f, 2.6f, Color(0xFF34509A)))) {
+            yol(Path().apply { moveTo(a.x + nx * off * s, a.y + ny * off * s); quadraticTo(mx + nx * off * s, my + ny * off * s, p.x + nx * off * s, p.y + ny * off * s) }, w * s * th, col)
+        }
+        daire(a.x, a.y, 3 * s, KAN_KOYU)
+    }
+    for (org in o.organlar) if (org.tur == OT.Ince || org.tur == OT.Kalin) zincirCiz(org)
+    for (org in o.organlar) if (org.tur != OT.Ince && org.tur != OT.Kalin) {
+        val p = org.pts[0]
+        yer(p.x, p.y, org.aci, org.ayna) { organSekil(org.tur, org.boy, t, org.atis > 0 || (org.bag != null && org.tur == OT.Kalp && !o.olu)) }
     }
 
     for (b in o.bombalar) {
@@ -1148,7 +1596,7 @@ private fun DrawScope.kuklaCiz(o: KuklaOyun, t: Float) {
 private fun DrawScope.efektCiz(o: KuklaOyun, olcer: TextMeasurer) {
     val s = o.s
     for (e in o.efektler) {
-        val f = e.omur / e.omur0
+        val f = (e.omur / e.omur0).coerceIn(0f, 1f)
         when (e.tur) {
             0 -> { cizgi(e.x, e.y, e.x2, e.y2, 7 * s * f, Color.White.copy(alpha = .25f * f)); cizgi(e.x, e.y, e.x2, e.y2, 2.5f * s * f, Color.White.copy(alpha = .9f * f)) }
             1 -> {
@@ -1169,6 +1617,19 @@ private fun DrawScope.efektCiz(o: KuklaOyun, olcer: TextMeasurer) {
                 drawText(m, topLeft = Offset(e.x - m.size.width / 2, y - m.size.height / 2))
             }
             5 -> daire(e.x, e.y, 16 * s * f, Color(0xFFFFE680).copy(alpha = f))
+            6 -> {
+                // saplanan bıçak: içeri girer, çıkar
+                val k = 1 - f; val d = if (k < .35f) k / .35f else 1 - (k - .35f) / .65f; val gir = d * 14 * s; val al = min(1f, f * 3)
+                yer(e.x, e.y, -40f) {
+                    val x0 = -gir
+                    val bicak = Path().apply { moveTo(x0, 0f); lineTo(x0 + 36 * s, -4.5f * s); lineTo(x0 + 36 * s, 3 * s); close() }
+                    drawPath(bicak, Color(0xFFD6DCE4).copy(alpha = al)); drawPath(bicak, Color(0xFF8A929C).copy(alpha = al), style = Stroke(1 * s))
+                    cizgi(x0 + 4 * s, -.5f * s, x0 + 34 * s, -3 * s, 1 * s, Color.White.copy(alpha = .7f * al))
+                    drawRect(Color(0xFF2A2A30).copy(alpha = al), Offset(x0 + 36 * s, -6 * s), Size(4 * s, 12 * s))
+                    drawRect(Color(0xFF4A3020).copy(alpha = al), Offset(x0 + 40 * s, -4 * s), Size(22 * s, 8 * s))
+                    if (!o.kansiz && d > .2f) cizgi(x0, 0f, x0 + gir + 4 * s, 0f, 2.2f * s, KAN.copy(alpha = al))
+                }
+            }
         }
     }
     o.testereP?.let { p ->
@@ -1195,6 +1656,32 @@ private fun DrawScope.efektCiz(o: KuklaOyun, olcer: TextMeasurer) {
         daire(p.x, p.y, 10 * s, Color(0x667FD3FF)); daire(p.x, p.y, 4 * s, Color.White)
     }
 }
+
+// konuşma balonu: yazı daktilo gibi akar
+private fun DrawScope.balonCiz(o: KuklaOyun, olcer: TextMeasurer) {
+    val z = o.soz ?: return
+    if (o.kafaYok) return
+    val hd = o.kafa; val r = o.kafaR
+    val stil = TextStyle(color = Color(0xFF15171D), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    val enFazla = (190.dp.toPx()).toInt()
+    val tam = olcer.measure(z.m, stil, constraints = Constraints(maxWidth = enFazla))
+    val pad = 11.dp.toPx(); val ust = 64.dp.toPx()
+    val bw = tam.size.width + pad * 2; val bh = tam.size.height + pad * 1.4f
+    val bx = (hd.x - bw / 2).coerceIn(6f, max(6f, size.width - bw - 6f)); val by = max(ust, hd.y - r * 1.25f - bh - 14 * o.s)
+    val pop = min(1f, z.t / .16f); val sol = if (z.t > z.sure - .3f) max(0f, (z.sure - z.t) / .3f) else 1f; val sc = .6f + .4f * yumusak(pop)
+    val tx = hd.x.coerceIn(bx + 14, bx + bw - 14)
+    withTransform({ scale(sc, sc, Offset(tx, by + bh)) }) {
+        drawRoundRect(Color.Black.copy(alpha = .35f * sol), Offset(bx + 2, by + 3), Size(bw, bh), CornerRadius(14.dp.toPx()))
+        drawRoundRect(Color.White.copy(alpha = sol), Offset(bx, by), Size(bw, bh), CornerRadius(14.dp.toPx()))
+        drawPath(Path().apply { moveTo(tx - 7, by + bh - 1); lineTo(tx + 7, by + bh - 1); lineTo(hd.x + (tx - hd.x) * .2f, min(by + bh + 12 * o.s, hd.y - r)); close() }, Color.White.copy(alpha = sol))
+        val n = min(z.m.length, (z.t * 34).toInt())
+        if (n > 0) {
+            val yazilan = olcer.measure(z.m.substring(0, n), stil.copy(color = stil.color.copy(alpha = sol)), constraints = Constraints(maxWidth = enFazla))
+            drawText(yazilan, topLeft = Offset(bx + pad, by + pad * .7f))
+        }
+    }
+}
+
 
 // Şok anında röntgen: iskelet görünür
 private fun DrawScope.iskeletCiz(o: KuklaOyun) {
@@ -1290,16 +1777,22 @@ private fun KuklaOyunu(kansiz: Boolean, kansizAyarla: (Boolean) -> Unit) {
     var oyun by remember { mutableStateOf<KuklaOyun?>(null) }
     var kare by remember { mutableIntStateOf(0) }
     var alet by remember { mutableStateOf(Alet.El) }
+    var kadin by remember { mutableStateOf(runCatching { Api.depo.yazi("kukla_cins") == "k" }.getOrDefault(false)) }
+    var ses by remember { mutableStateOf(runCatching { Api.depo.mantik("kukla_ses", true) }.getOrDefault(true)) }
     val titresim = LocalHapticFeedback.current
     val olcer = rememberTextMeasurer()
     oyun?.kansiz = kansiz
+    val sesRef = rememberUpdatedState(ses)
+    val seslendir: (String, Boolean) -> Unit = remember { { m, k -> if (sesRef.value) runCatching { Platform.konus(m, k) } } }
+    oyun?.sesli = seslendir
+    DisposableEffect(Unit) { onDispose { runCatching { Platform.sustur() } } }
 
     LaunchedEffect(Unit) {
         var son = 0L
         while (true) {
             withFrameNanos { t ->
                 val o = oyun
-                if (o != null && son != 0L) o.guncelle(((t - son) / 1e9f).coerceIn(0f, .033f))
+                if (o != null && son != 0L) o.guncelle(((t - son) / 1e9f).coerceIn(0f, .05f))
                 son = t
                 kare++
             }
@@ -1310,46 +1803,54 @@ private fun KuklaOyunu(kansiz: Boolean, kansizAyarla: (Boolean) -> Unit) {
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(22.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFF2A2F3A), Color(0xFF15171D))))
             .border(1.dp, Cizgi, RoundedCornerShape(22.dp))
-            .onSizeChanged { if (it.width > 0 && (oyun == null || oyun!!.g != it.width.toFloat() || oyun!!.h != it.height.toFloat())) oyun = KuklaOyun(it.width.toFloat(), it.height.toFloat()) }
+            .onSizeChanged {
+                val o = oyun
+                if (it.width > 0 && (o == null || abs(o.g - it.width) > 2 || abs(o.h - it.height) > 2 || o.kadin != kadin))
+                    oyun = KuklaOyun(it.width.toFloat(), it.height.toFloat(), kadin).also { y -> y.kansiz = kansiz; y.sesli = seslendir }
+            }
             .pointerInput(alet) {
                 awaitEachGesture {
                     val o = oyun ?: return@awaitEachGesture
                     val ilk = awaitFirstDown()
                     var x = ilk.position.x; var y = ilk.position.y
                     o.isaretX = x; o.isaretY = y
-                    var tutulan: Nokta? = null
                     when (alet) {
-                        Alet.El -> tutulan = o.enYakin(x, y, 40 * o.s)?.also { it.tutulu = true }
+                        Alet.El -> o.tutBasla(x, y)
                         Alet.Balyoz -> { o.balyoz(x, y); titresim.performHapticFeedback(HapticFeedbackType.LongPress) }
                         Alet.Tabanca -> { o.ates(x, y); titresim.performHapticFeedback(HapticFeedbackType.LongPress) }
                         Alet.Bomba -> o.bombaKoy(x, y)
-                        Alet.Bicak -> {}
+                        Alet.Bicak -> o.bicakBasla()
                         else -> o.basla(alet, x, y)
                     }
                     val basla = System.currentTimeMillis()
                     var hareket = 0f
+                    var govdeTutuldu = true
                     try {
                         while (true) {
                             val ev = awaitPointerEvent()
                             val d = ev.changes.firstOrNull() ?: break
                             val nx = d.position.x; val ny = d.position.y
                             hareket += hypot(nx - x, ny - y)
-                            if (alet == Alet.Bicak) o.kes(x, y, nx, ny) else o.tasi(alet, x, y, nx, ny)
-                            tutulan?.let { p -> p.ox = p.x; p.oy = p.y; p.x = nx; p.y = ny }
-                            x = nx; y = ny; o.isaretX = x; o.isaretY = y
+                            val ilerle = when (alet) {
+                                Alet.Bicak -> o.kes(x, y, nx, ny)
+                                Alet.El -> { o.tutTasi(nx, ny); true }
+                                else -> { o.tasi(alet, x, y, nx, ny); true }
+                            }
+                            if (ilerle) { x = nx; y = ny }
+                            o.isaretX = nx; o.isaretY = ny
                             d.consume()
                             if (!d.pressed) break
                         }
                     } finally {
-                        o.bitir()
-                        tutulan?.let { p ->
-                            p.tutulu = false; o.sersem = 1.5f
-                            p.ox = p.x - (p.x - p.ox) * 1.4f; p.oy = p.y - (p.y - p.oy) * 1.4f
+                        when (alet) {
+                            Alet.El -> { govdeTutuldu = o.tut == null || o.tut in o.noktalar; o.tutBirak() }
+                            Alet.Bicak -> o.bicakBitir()
+                            else -> o.bitir()
                         }
                     }
-                    if (alet == Alet.El && hareket < 12 && System.currentTimeMillis() - basla < 250) {
-                        o.tokat(x, y); titresim.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
+                    val kisa = hareket < 10 && System.currentTimeMillis() - basla < 280
+                    if (kisa && alet == Alet.El && govdeTutuldu) { o.tokat(x, y); titresim.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                    if (kisa && alet == Alet.Bicak) { o.sapla(x, y); titresim.performHapticFeedback(HapticFeedbackType.LongPress) }
                 }
             }
         ) {
@@ -1358,8 +1859,8 @@ private fun KuklaOyunu(kansiz: Boolean, kansizAyarla: (Boolean) -> Unit) {
                 @Suppress("UNUSED_EXPRESSION") kare
                 if (o == null) return@Canvas
                 val t = o.zaman
-                val sx = if (o.sarsinti > 0) (Random.nextFloat() - .5f) * 16 * o.sarsinti * o.s else 0f
-                val sy = if (o.sarsinti > 0) (Random.nextFloat() - .5f) * 16 * o.sarsinti * o.s else 0f
+                val sx = if (o.sarsinti > 0) sin(t * 90) * 7 * o.sarsinti * o.s else 0f
+                val sy = if (o.sarsinti > 0) cos(t * 110) * 7 * o.sarsinti * o.s else 0f
                 val rontgen = o.sokP != null && o.sokHedef != null && (t * 16).toInt() % 2 == 0
                 withTransform({ translate(sx, sy) }) {
                     for (i in 1..6) drawLine(Color.White.copy(alpha = .03f), Offset(0f, size.height * i / 7), Offset(size.width, size.height * i / 7), 2f)
@@ -1370,8 +1871,9 @@ private fun KuklaOyunu(kansiz: Boolean, kansizAyarla: (Boolean) -> Unit) {
                     parcaCiz(o)
                     efektCiz(o, olcer)
                 }
-                if (o.flas > 0) drawCircle(Brush.radialGradient(listOf(Color(0xFFFFF2B0).copy(alpha = o.flas), Color.Transparent), Offset(o.flasX, o.flasY), 220 * o.s), 220 * o.s, Offset(o.flasX, o.flasY))
+                if (o.flas > 0) drawCircle(Brush.radialGradient(listOf(Color(0xFFFFF2B0).copy(alpha = o.flas.coerceIn(0f, 1f)), Color.Transparent), Offset(o.flasX, o.flasY), 220 * o.s), 220 * o.s, Offset(o.flasX, o.flasY))
                 if (o.yavas > 0) drawRect(Brush.radialGradient(listOf(Color.Transparent, Color(0x77000000)), Offset(size.width / 2, size.height / 2), size.maxDimension * .7f))
+                balonCiz(o, olcer)
             }
             Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -1387,7 +1889,28 @@ private fun KuklaOyunu(kansiz: Boolean, kansizAyarla: (Boolean) -> Unit) {
                 KuklaDugme("🔄 Yenile") { oyun?.let { it.kur(); it.lekeler.clear(); it.puan = 0 } }
             }
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Yuzey).border(1.dp, Cizgi, RoundedCornerShape(14.dp)).padding(3.dp)) {
+                for ((k, yazi) in listOf(false to "👨 Erkek", true to "👩 Kadın")) {
+                    val secili = kadin == k
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if (secili) Kirmizi else Color.Transparent)
+                        .clickable {
+                            if (kadin != k) {
+                                kadin = k; runCatching { Api.depo.yaziKoy("kukla_cins", if (k) "k" else "e") }
+                                oyun?.let { eski -> oyun = KuklaOyun(eski.g, eski.h, k).also { y -> y.kansiz = kansiz; y.sesli = seslendir; y.lekeler = eski.lekeler } }
+                            }
+                        }.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
+                        Text(yazi, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (secili) Color.White else Soluk)
+                    }
+                }
+            }
+            Box(Modifier.clip(RoundedCornerShape(14.dp)).background(Yuzey).border(1.dp, Cizgi, RoundedCornerShape(14.dp))
+                .clickable { ses = !ses; runCatching { Api.depo.mantikKoy("kukla_ses", ses) }; if (!ses) runCatching { Platform.sustur() } }
+                .padding(horizontal = 14.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
+                Text(if (ses) "🔊 Ses" else "🔇 Ses", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for (satir in Alet.entries.chunked(4)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (a in satir) {
                     val secili = a == alet

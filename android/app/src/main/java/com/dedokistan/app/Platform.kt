@@ -79,5 +79,35 @@ object Platform {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         )
     }
-}
 
+    // ---- Kukla konuşması (Türkçe sesli okuma)
+    private var tts: android.speech.tts.TextToSpeech? = null
+    private var ttsHazir = false
+    private var bekleyen: Pair<String, Boolean>? = null
+
+    private fun soyle(metin: String, kadin: Boolean) {
+        val t = tts ?: return
+        t.setPitch(if (kadin) 1.5f else .75f)
+        t.setSpeechRate(1.1f)
+        t.speak(metin, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "kukla")
+    }
+
+    fun konus(metin: String, kadin: Boolean) {
+        if (!::ctx.isInitialized) return
+        runCatching {
+            if (tts == null) {
+                bekleyen = metin to kadin
+                tts = android.speech.tts.TextToSpeech(ctx) { durum ->
+                    if (durum == android.speech.tts.TextToSpeech.SUCCESS) {
+                        ttsHazir = true
+                        runCatching { tts?.language = java.util.Locale("tr", "TR") }
+                        bekleyen?.let { (m, k) -> soyle(m, k) }
+                    }
+                    bekleyen = null
+                }
+            } else if (ttsHazir) soyle(metin, kadin) else bekleyen = metin to kadin
+        }
+    }
+
+    fun sustur() { runCatching { tts?.stop() } }
+}

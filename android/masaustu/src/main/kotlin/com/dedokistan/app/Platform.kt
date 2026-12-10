@@ -38,6 +38,10 @@ object Platform {
     fun bildirimGoster(baslik: String, metin: String) {
         tray?.sendNotification(Notification(baslik, metin, Notification.Type.None))
     }
+
+    /** Kukla konuşması: PC'de sesli okuma yok, yazı balonu yeterli. */
+    fun konus(metin: String, kadin: Boolean) {}
+    fun sustur() {}
 }
 
 /** Uygulama açıkken (pencere kapalı/arka planda olsa bile) sohbeti dinler, Windows bildirimi gösterir. */
