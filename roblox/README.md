@@ -1,5 +1,7 @@
 # DEDOKİSTAN · Deneme Odası (Roblox)
 
+> Oyun artık **Dedokistan Kulesi**: 11 farklı kat türünden rastgele 8 kat, kontrol noktası yok, 7 dakikalık turlar. Limited giydirme sistemi (launchData + 👕 Dolabım) aynen çalışır.
+
 Uygulamadaki **"Roblox'ta giy ve yürü"** butonu bu Roblox oyununu açar. Seçtiğin limitedlar
 oyuna `launchData` ile gider; sunucu her ID'yi Roblox kataloğundan doğrular ve
 `HumanoidDescription` ile **gerçek avatarına** giydirir. Sonra normal bir Roblox oyunu gibi gezersin.

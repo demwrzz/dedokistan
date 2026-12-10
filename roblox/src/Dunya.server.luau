@@ -1,19 +1,48 @@
 --!strict
--- DEDOKİSTAN · Deneme Odası dünyası: podyum, defile pisti, ışıklar ve küçük bir parkur.
--- Her şey kodla kurulur, böylece yer dosyası tek bir .rbxlx olarak kalır.
+-- DEDOKİSTAN KULESİ (sunucu)
+-- Rastgele katlardan oluşan bir kule. Kontrol noktası yok: düşen en alttan başlar.
+-- Her tur süreli; süre bitince kule yeniden karılır. Tepeye çıkan "Kazanma" alır.
+-- Limited giydirme (DenemeOdasi) aynen çalışır: uygulamadan gelen eşyalarla tırmanırsın.
+-- Tüm kararlar sunucuda: ölüm, bitiş ve kazanma sunucu tarafından denetlenir.
 
+local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CollectionService = game:GetService("CollectionService")
+local DataStoreService = game:GetService("DataStoreService")
 
-local MOR = Color3.fromRGB(124, 92, 255)
-local CAMGOBEGI = Color3.fromRGB(60, 220, 255)
-local PEMBE = Color3.fromRGB(255, 92, 170)
-local ZEMIN = Color3.fromRGB(22, 22, 30)
+local KAT_SAYISI = 8
+local KAT_YUKSEKLIK = 18
+local TUR_SURESI = 7 * 60
+local YARICAP = 13 -- spiral yolun yarıçapı
+local KUYU = 44 -- kule kuyusunun genişliği
 
-local dunya = Instance.new("Folder")
-dunya.Name = "Dunya"
+-- ------------------------------------------------------------------ ortak durum
+local kule = Instance.new("Folder")
+kule.Name = "Kule"
+kule:SetAttribute("Bitis", 0)
+kule:SetAttribute("KatSayisi", KAT_SAYISI)
+kule:SetAttribute("KatYukseklik", KAT_YUKSEKLIK)
+kule:SetAttribute("Katlar", "")
+local duyuru = Instance.new("RemoteEvent") -- yalnızca sunucu -> istemci
+duyuru.Name = "Duyuru"
+duyuru.Parent = kule
+kule.Parent = ReplicatedStorage
 
-local function parca(ad: string, boyut: Vector3, konum: CFrame, renk: Color3, malzeme: Enum.Material?, ebeveyn: Instance?): Part
+local sabit = Instance.new("Folder")
+sabit.Name = "Lobi"
+sabit.Parent = workspace
+
+local katlar: Folder? = nil
+local olumler: { BasePart } = {}
+local bitisParcasi: BasePart? = nil
+local hareketliler: { (number) -> () } = {}
+local tur = 0
+
+-- ------------------------------------------------------------------ yardımcılar
+local function parca(ad: string, boyut: Vector3, konum: CFrame, renk: Color3, malzeme: Enum.Material?, ebeveyn: Instance): Part
 	local p = Instance.new("Part")
 	p.Name = ad
 	p.Anchored = true
@@ -23,13 +52,7 @@ local function parca(ad: string, boyut: Vector3, konum: CFrame, renk: Color3, ma
 	p.Material = malzeme or Enum.Material.SmoothPlastic
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
-	p.Parent = ebeveyn or dunya
-	return p
-end
-
-local function silindir(ad: string, cap: number, yukseklik: number, konum: Vector3, renk: Color3, malzeme: Enum.Material?): Part
-	local p = parca(ad, Vector3.new(yukseklik, cap, cap), CFrame.new(konum) * CFrame.Angles(0, 0, math.rad(90)), renk, malzeme)
-	p.Shape = Enum.PartType.Cylinder
+	p.Parent = ebeveyn
 	return p
 end
 
@@ -41,151 +64,513 @@ local function isik(p: BasePart, renk: Color3, menzil: number, parlaklik: number
 	l.Parent = p
 end
 
--- Zemin
-local zemin = parca("Zemin", Vector3.new(320, 2, 320), CFrame.new(0, -1, 0), ZEMIN, Enum.Material.Slate)
-zemin.Color = Color3.fromRGB(28, 28, 38)
-for i = -4, 4 do
-	parca("Cizgi", Vector3.new(0.3, 0.05, 320), CFrame.new(i * 36, 0.03, 0), Color3.fromRGB(45, 45, 64), Enum.Material.Neon)
-	parca("Cizgi", Vector3.new(320, 0.05, 0.3), CFrame.new(0, 0.03, i * 36), Color3.fromRGB(45, 45, 64), Enum.Material.Neon)
-end
+local KIRMIZI = Color3.fromRGB(255, 40, 60)
+local MOR = Color3.fromRGB(124, 92, 255)
+local CAMGOBEGI = Color3.fromRGB(60, 220, 255)
+local ALTIN = Color3.fromRGB(255, 214, 90)
 
--- Ana podyum (doğuş noktası)
-silindir("Podyum", 34, 2, Vector3.new(0, 1, 0), Color3.fromRGB(36, 34, 52), Enum.Material.Marble)
-local halka = silindir("PodyumHalka", 35, 0.4, Vector3.new(0, 0.3, 0), MOR, Enum.Material.Neon)
-isik(halka, MOR, 40, 2)
-silindir("PodyumUst", 30, 0.2, Vector3.new(0, 2.05, 0), Color3.fromRGB(44, 42, 64), Enum.Material.Glass)
+-- ------------------------------------------------------------------ lobi (sabit)
+parca("Zemin", Vector3.new(220, 2, 220), CFrame.new(0, -1, 0), Color3.fromRGB(26, 26, 36), Enum.Material.Slate, sabit)
+local kuyuZemin = parca("KuyuZemin", Vector3.new(KUYU, 0.2, KUYU), CFrame.new(0, 0.05, 0), Color3.fromRGB(40, 38, 58), Enum.Material.Marble, sabit)
+isik(kuyuZemin, MOR, 30, 1)
 
 local dogus = Instance.new("SpawnLocation")
 dogus.Name = "Dogus"
 dogus.Anchored = true
-dogus.Size = Vector3.new(8, 0.4, 8)
-dogus.CFrame = CFrame.new(0, 2.2, 0)
-dogus.Transparency = 1
-dogus.CanCollide = false
+dogus.Size = Vector3.new(10, 0.4, 6)
+dogus.CFrame = CFrame.new(0, 0.2, 14)
+dogus.Color = MOR
+dogus.Material = Enum.Material.Neon
+dogus.Transparency = 0.3
 dogus.Duration = 0
 dogus.Neutral = true
-dogus.Parent = dunya
+dogus.Parent = sabit
 
--- Defile pisti
-local pist = parca("Pist", Vector3.new(14, 1.6, 90), CFrame.new(0, 0.8, -62), Color3.fromRGB(240, 240, 248), Enum.Material.Marble)
-for _, x in { -7.2, 7.2 } do
-	local kenar = parca("PistKenar", Vector3.new(0.4, 1.7, 90), CFrame.new(x, 0.85, -62), CAMGOBEGI, Enum.Material.Neon)
-	isik(kenar, CAMGOBEGI, 18, 1)
+-- Kuyu duvarları (cam), tepeye kadar
+local tepeY = KAT_SAYISI * KAT_YUKSEKLIK
+local duvarY = tepeY + 30
+for _, d in { { 0, KUYU / 2, KUYU + 2, 1 }, { 0, -KUYU / 2, KUYU + 2, 1 }, { KUYU / 2, 0, 1, KUYU }, { -KUYU / 2, 0, 1, KUYU } } do
+	local w = parca("KuyuDuvar", Vector3.new(d[3], duvarY, d[4]), CFrame.new(d[1], duvarY / 2, d[2]), Color3.fromRGB(120, 110, 200), Enum.Material.Glass, sabit)
+	w.Transparency = 0.82
 end
-silindir("PistSonu", 24, 1.6, Vector3.new(0, 0.8, -112), Color3.fromRGB(240, 240, 248), Enum.Material.Marble)
-local sonHalka = silindir("PistSonuHalka", 25, 0.3, Vector3.new(0, 0.2, -112), PEMBE, Enum.Material.Neon)
-isik(sonHalka, PEMBE, 30, 2)
-
--- Pist boyunca ışık direkleri
-for i = 0, 5 do
-	for _, x in { -14, 14 } do
-		local z = -24 - i * 16
-		parca("Direk", Vector3.new(1, 18, 1), CFrame.new(x, 9, z), Color3.fromRGB(30, 30, 40), Enum.Material.Metal)
-		local lamba = parca("Lamba", Vector3.new(2, 1, 2), CFrame.new(x, 18.5, z), if i % 2 == 0 then MOR else PEMBE, Enum.Material.Neon)
-		local s = Instance.new("SpotLight")
-		s.Face = Enum.NormalId.Bottom
-		s.Angle = 70
-		s.Range = 30
-		s.Brightness = 3
-		s.Color = lamba.Color
-		s.Parent = lamba
+-- Duvarlardaki kat çizgileri
+for i = 1, KAT_SAYISI do
+	local y = i * KAT_YUKSEKLIK
+	for _, d in { { 0, KUYU / 2 - 0.6, KUYU, 0.3 }, { 0, -KUYU / 2 + 0.6, KUYU, 0.3 }, { KUYU / 2 - 0.6, 0, 0.3, KUYU }, { -KUYU / 2 + 0.6, 0, 0.3, KUYU } } do
+		local c = parca("KatCizgi", Vector3.new(d[3], 0.25, d[4]), CFrame.new(d[1], y - 1.2, d[2]), Color3.fromHSV(i / KAT_SAYISI * 0.8, 0.6, 1), Enum.Material.Neon, sabit)
+		c.CanCollide = false
 	end
 end
 
--- Büyük tabela
-local tabela = parca("Tabela", Vector3.new(60, 16, 1), CFrame.new(0, 18, 40), Color3.fromRGB(16, 16, 24), Enum.Material.SmoothPlastic)
+-- Tabela
 do
+	local tabela = parca("Tabela", Vector3.new(40, 10, 1), CFrame.new(0, 14, KUYU / 2 + 6) * CFrame.Angles(0, math.pi, 0), Color3.fromRGB(16, 16, 24), nil, sabit)
 	local g = Instance.new("SurfaceGui")
-	g.Face = Enum.NormalId.Front
+	g.Face = Enum.NormalId.Back
 	g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	g.PixelsPerStud = 30
 	g.LightInfluence = 0
 	g.Parent = tabela
-	local liste = Instance.new("UIListLayout")
-	liste.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	liste.VerticalAlignment = Enum.VerticalAlignment.Center
-	liste.Parent = g
-	local ust = Instance.new("TextLabel")
-	ust.Size = UDim2.new(1, 0, 0.55, 0)
-	ust.BackgroundTransparency = 1
-	ust.Text = "DEDOKİSTAN"
-	ust.TextColor3 = Color3.new(1, 1, 1)
-	ust.Font = Enum.Font.GothamBlack
-	ust.TextScaled = true
-	ust.Parent = g
-	local alt = Instance.new("TextLabel")
-	alt.Size = UDim2.new(1, 0, 0.3, 0)
-	alt.BackgroundTransparency = 1
-	alt.Text = "DENEME ODASI · limitedlarını giy, gez, poz ver"
-	alt.TextColor3 = CAMGOBEGI
-	alt.Font = Enum.Font.GothamBold
-	alt.TextScaled = true
-	alt.Parent = g
-end
-local tabelaKenar = parca("TabelaKenar", Vector3.new(61, 17, 0.6), CFrame.new(0, 18, 40.6), MOR, Enum.Material.Neon)
-isik(tabelaKenar, MOR, 40, 1.5)
-parca("TabelaAyak", Vector3.new(2, 10, 2), CFrame.new(-24, 5, 40), Color3.fromRGB(30, 30, 40), Enum.Material.Metal)
-parca("TabelaAyak", Vector3.new(2, 10, 2), CFrame.new(24, 5, 40), Color3.fromRGB(30, 30, 40), Enum.Material.Metal)
-
--- Poz kürsüleri (podyumun etrafında)
-for i = 0, 5 do
-	local a = math.rad(i * 60 + 30)
-	local konum = Vector3.new(math.cos(a) * 40, 0, math.sin(a) * 40)
-	if konum.Z < -10 and math.abs(konum.X) < 20 then
-		continue -- pistin önünü boş bırak
+	local l = Instance.new("UIListLayout")
+	l.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	l.VerticalAlignment = Enum.VerticalAlignment.Center
+	l.Parent = g
+	for _, s in { { "DEDOKİSTAN KULESİ", 0.55, Color3.new(1, 1, 1), Enum.Font.GothamBlack }, { "kontrol noktası yok · düşersen baştan · süre bitince kule değişir", 0.28, CAMGOBEGI, Enum.Font.GothamBold } } do
+		local t = Instance.new("TextLabel")
+		t.Size = UDim2.new(1, 0, s[2] :: number, 0)
+		t.BackgroundTransparency = 1
+		t.Text = s[1] :: string
+		t.TextColor3 = s[3] :: Color3
+		t.Font = s[4] :: Enum.Font
+		t.TextScaled = true
+		t.Parent = g
 	end
-	local renk = ({ MOR, CAMGOBEGI, PEMBE })[i % 3 + 1]
-	silindir("Kursu", 10, 3, konum + Vector3.new(0, 1.5, 0), Color3.fromRGB(40, 40, 56), Enum.Material.Marble)
-	local h = silindir("KursuHalka", 10.6, 0.3, konum + Vector3.new(0, 3.05, 0), renk, Enum.Material.Neon)
-	isik(h, renk, 16, 1.5)
+	local kenar = parca("TabelaKenar", Vector3.new(41, 11, 0.6), CFrame.new(0, 14, KUYU / 2 + 6.6), MOR, Enum.Material.Neon, sabit)
+	isik(kenar, MOR, 30, 1.5)
 end
 
--- Küçük parkur (sağ tarafta): zıplayarak yükselen platformlar
-local basla = Vector3.new(60, 0, 0)
-for i = 0, 11 do
-	local a = i * 0.65
-	local k = basla + Vector3.new(math.cos(a) * 18, 2 + i * 2.6, math.sin(a) * 18)
-	local renk = Color3.fromHSV((i / 12 + 0.7) % 1, 0.6, 1)
-	local p = parca("Parkur", Vector3.new(6, 1, 6), CFrame.new(k), renk, Enum.Material.Neon)
-	p.Transparency = 0.15
-end
-local tepe = silindir("ParkurTepe", 14, 1, basla + Vector3.new(0, 34, 0), Color3.fromRGB(255, 214, 90), Enum.Material.Neon)
-isik(tepe, Color3.fromRGB(255, 214, 90), 40, 2)
-parca("ParkurDirek", Vector3.new(3, 33, 3), CFrame.new(basla + Vector3.new(0, 16.5, 0)), Color3.fromRGB(30, 30, 40), Enum.Material.Metal)
+-- ------------------------------------------------------------------ kat yapıcıları
+-- Her kat yerel uzayda kurulur: başlangıç (0, 0, +14), bitiş platformu (0, 18, -14).
+-- Katlar 180° dönerek üst üste biner, böylece bir katın bitişi bir sonrakinin başlangıcı olur.
+-- Kural: yol hep +x tarafından başlar ve +x tarafından biter (üst üste binen katlarda kafa çarpmasın).
 
--- Etrafı çevreleyen alçak duvar (düşmeyi engellemek için)
-for _, d in { { 0, 160, 320, 1 }, { 0, -160, 320, 1 }, { 160, 0, 1, 320 }, { -160, 0, 1, 320 } } do
-	local duvar = parca("Duvar", Vector3.new(d[3], 30, d[4]), CFrame.new(d[1], 15, d[2]), Color3.fromRGB(18, 18, 26), Enum.Material.SmoothPlastic)
-	duvar.Transparency = 0.6
+type Kat = { cf: CFrame, klasor: Folder, renk: Color3 }
+
+local function blok(k: Kat, ad: string, x: number, ust: number, z: number, sx: number, sz: number, renk: Color3?, malzeme: Enum.Material?): Part
+	return parca(ad, Vector3.new(sx, 1, sz), k.cf * CFrame.new(x, ust - 0.5, z), renk or k.renk, malzeme or Enum.Material.SmoothPlastic, k.klasor)
 end
 
-dunya.Parent = workspace
+local function olum(p: BasePart)
+	p.Color = KIRMIZI
+	p.Material = Enum.Material.Neon
+	CollectionService:AddTag(p, "KuleOlum")
+	table.insert(olumler, p)
+end
 
--- Podyum halkası yavaşça nefes alsın
-TweenService:Create(halka, TweenInfo.new(2.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
-	Color = CAMGOBEGI,
-}):Play()
+-- Spiral yol: 1,5 tur dönerek 18 birim yükselir. Her nokta için cagri(i, x, ust, z, aci).
+local function spiral(adim: number, cagri: (number, number, number, number, number) -> ())
+	local bas, son = 0.7, 3 * math.pi - 0.7
+	for i = 1, adim do
+		local a = bas + (son - bas) * (i - 1) / (adim - 1)
+		local ust = KAT_YUKSEKLIK * i / (adim + 1)
+		cagri(i, math.sin(a) * YARICAP, ust, math.cos(a) * YARICAP, a)
+	end
+end
 
--- Işıklandırma: akşam, sinematik
-Lighting.ClockTime = 19.2
+local function hareket(f: (number) -> ())
+	table.insert(hareketliler, f)
+end
+
+local YAPICILAR: { { ad: string, kur: (Kat) -> () } } = {
+	{
+		ad = "Basamaklar",
+		kur = function(k)
+			spiral(12, function(i, x, ust, z)
+				blok(k, "Basamak", x, ust, z, 4.5, 4.5, Color3.fromHSV((i / 12 * 0.3 + k.renk:ToHSV()) % 1, 0.55, 1))
+			end)
+		end,
+	},
+	{
+		ad = "Lav şeritleri",
+		kur = function(k)
+			spiral(11, function(i, x, ust, z, a)
+				local b = blok(k, "Tas", x, ust, z, 5, 5)
+				if i % 2 == 0 then
+					-- blokların yarısında yanan şerit: dikkatli bas
+					local serit = parca("Lav", Vector3.new(1.8, 0.3, 5.02), b.CFrame * CFrame.Angles(0, a, 0) * CFrame.new(1.6, 0.62, 0), KIRMIZI, Enum.Material.Neon, k.klasor)
+					olum(serit)
+				end
+			end)
+		end,
+	},
+	{
+		ad = "Kaybolan zemin",
+		kur = function(k)
+			spiral(12, function(i, x, ust, z)
+				local b = blok(k, "Kaybolan", x, ust, z, 4.5, 4.5, CAMGOBEGI, Enum.Material.Glass)
+				if i % 2 == 1 then
+					local faz = (i % 4) * 0.8
+					hareket(function(t)
+						local acik = ((t + faz) % 3.2) < 2.2
+						b.CanCollide = acik
+						b.Transparency = if acik then 0.1 else 0.85
+					end)
+				end
+			end)
+		end,
+	},
+	{
+		ad = "Buz pisti",
+		kur = function(k)
+			spiral(11, function(_, x, ust, z, a)
+				local b = blok(k, "Buz", x, ust, z, 5.5, 3.6, Color3.fromRGB(190, 230, 255), Enum.Material.Ice)
+				b.CFrame = b.CFrame * CFrame.Angles(0, a, 0)
+				b.CustomPhysicalProperties = PhysicalProperties.new(0.9, 0.02, 0, 100, 1)
+			end)
+		end,
+	},
+	{
+		ad = "Yürüyen bantlar",
+		kur = function(k)
+			spiral(11, function(i, x, ust, z, a)
+				local b = blok(k, "Bant", x, ust, z, 6, 4, Color3.fromRGB(60, 60, 70), Enum.Material.DiamondPlate)
+				b.CFrame = b.CFrame * CFrame.Angles(0, a, 0)
+				-- yolun tersine iten bant (sabit parçanın hızı karakteri sürükler)
+				local yon = (k.cf - k.cf.Position):VectorToWorldSpace(Vector3.new(-math.cos(a), 0, math.sin(a)))
+				b.AssemblyLinearVelocity = yon * (if i % 2 == 0 then 9 else -6)
+			end)
+		end,
+	},
+	{
+		ad = "Dönen kollar",
+		kur = function(k)
+			spiral(12, function(_, x, ust, z)
+				blok(k, "Basamak", x, ust, z, 4.5, 4.5)
+			end)
+			local direk = parca("Direk", Vector3.new(4, KAT_YUKSEKLIK - 2, 4), k.cf * CFrame.new(0, KAT_YUKSEKLIK / 2 - 1, 0), Color3.fromRGB(30, 30, 40), Enum.Material.Metal, k.klasor)
+			direk.Shape = Enum.PartType.Block
+			for j, y in { 5.5, 12 } do
+				local kol = parca("Kol", Vector3.new(30, 0.8, 0.8), k.cf * CFrame.new(0, y, 0), KIRMIZI, Enum.Material.Neon, k.klasor)
+				kol.CanCollide = false
+				olum(kol)
+				local merkez = k.cf * CFrame.new(0, y, 0)
+				local hiz = if j == 1 then 0.9 else -1.15
+				hareket(function(t)
+					kol.CFrame = merkez * CFrame.Angles(0, t * hiz, 0)
+				end)
+			end
+		end,
+	},
+	{
+		ad = "Kayan duvarlar",
+		kur = function(k)
+			spiral(11, function(_, x, ust, z)
+				blok(k, "Basamak", x, ust, z, 5, 5)
+			end)
+			for j, y in { 3.5, 9, 14.5 } do
+				local d = parca("Duvar", Vector3.new(1.2, 3.2, 24), k.cf * CFrame.new(0, y, 0), KIRMIZI, Enum.Material.Neon, k.klasor)
+				d.CanCollide = false
+				d.Transparency = 0.2
+				olum(d)
+				local faz = j * 1.7
+				hareket(function(t)
+					d.CFrame = k.cf * CFrame.new(math.sin(t * 0.8 + faz) * 17, y, 0)
+				end)
+			end
+		end,
+	},
+	{
+		ad = "Sivri taşlar",
+		kur = function(k)
+			spiral(13, function(i, x, ust, z)
+				local b = blok(k, "Sivri", x, ust, z, 2.2, 2.2, nil, Enum.Material.Neon)
+				b.Color = Color3.fromHSV(0.55 + i * 0.02, 0.7, 1)
+			end)
+		end,
+	},
+	{
+		ad = "Zıplatıcılar",
+		kur = function(k)
+			spiral(11, function(i, x, ust, z)
+				local b = blok(k, "Pad", x, ust, z, 5, 5)
+				if i % 3 == 2 then
+					b.Color = Color3.fromRGB(80, 255, 140)
+					b.Material = Enum.Material.Neon
+					b:SetAttribute("Ziplat", 60)
+					CollectionService:AddTag(b, "KuleZiplat")
+				end
+			end)
+		end,
+	},
+	{
+		ad = "Tırmanış",
+		kur = function(k)
+			blok(k, "Basamak", 9, 1.5, 10, 5, 5)
+			local truss = Instance.new("TrussPart")
+			truss.Anchored = true
+			truss.Size = Vector3.new(2, 12, 2)
+			truss.CFrame = k.cf * CFrame.new(13, 6, 6)
+			truss.Color = k.renk
+			truss.Parent = k.klasor
+			blok(k, "Sahanlik", 11, 12, 1, 6, 6)
+			blok(k, "Basamak", 9, 15, -7.5, 4, 4)
+			-- yan yolda kırmızı tuzak
+			local tuzak = blok(k, "Tuzak", -8, 6, 0, 8, 8)
+			olum(tuzak)
+		end,
+	},
+	{
+		ad = "İnce kirişler",
+		kur = function(k)
+			blok(k, "Kiris", 10.5, 0, 14, 11, 1.4)
+			blok(k, "Kiris", 15, 3, 3, 1.4, 12)
+			blok(k, "Basamak", 10, 6.5, -6, 3, 3)
+			blok(k, "Kiris", -1, 6.5, -6, 18, 1.4)
+			blok(k, "Basamak", -13, 10, -3, 3, 3)
+			blok(k, "Basamak", -13, 13.5, 4, 3, 3)
+			blok(k, "Kiris", -0.5, 13.5, 4, 21, 1.4)
+			blok(k, "Basamak", 12, 15.5, -3, 3, 3)
+			blok(k, "Basamak", 8, 17, -8, 3, 3)
+		end,
+	},
+}
+
+-- ------------------------------------------------------------------ kule kur
+local function kuleKur()
+	tur += 1
+	if katlar then
+		katlar:Destroy()
+	end
+	table.clear(olumler)
+	table.clear(hareketliler)
+
+	local f = Instance.new("Folder")
+	f.Name = "Katlar"
+	-- karıştır
+	local sira = {}
+	for i = 1, #YAPICILAR do
+		sira[i] = i
+	end
+	local rng = Random.new()
+	rng:Shuffle(sira)
+	local adlar = {}
+	for i = 1, KAT_SAYISI do
+		local y = YAPICILAR[sira[(i - 1) % #sira + 1]]
+		local kf = Instance.new("Folder")
+		kf.Name = string.format("%02d_%s", i, y.ad)
+		kf.Parent = f
+		local k: Kat = {
+			cf = CFrame.new(0, (i - 1) * KAT_YUKSEKLIK, 0) * CFrame.Angles(0, if i % 2 == 0 then math.pi else 0, 0),
+			klasor = kf,
+			renk = Color3.fromHSV((i / KAT_SAYISI * 0.75 + rng:NextNumber() * 0.1) % 1, 0.55, 1),
+		}
+		y.kur(k)
+		-- bitiş platformu (bir sonraki katın başlangıcı)
+		local son = blok(k, "Sahanlik", 0, KAT_YUKSEKLIK, -14, 10, 8, Color3.fromRGB(50, 48, 70), Enum.Material.Marble)
+		parca("SahanlikKenar", Vector3.new(10.2, 0.2, 8.2), son.CFrame * CFrame.new(0, -0.45, 0), k.renk, Enum.Material.Neon, kf)
+		table.insert(adlar, y.ad)
+	end
+	-- tepe: son sahanlığın yanında altın bitiş alanı ve kemer
+	local yon = if KAT_SAYISI % 2 == 0 then 1 else -1
+	local tepe = parca("Bitis", Vector3.new(KUYU - 2, 1, 8), CFrame.new(0, tepeY - 0.3, yon * 17), ALTIN, Enum.Material.Neon, f)
+	tepe.Transparency = 0.1
+	isik(tepe, ALTIN, 60, 3)
+	for _, x in { -9, 9 } do
+		parca("Kemer", Vector3.new(1.5, 12, 1.5), CFrame.new(x, tepeY + 6, yon * 17), ALTIN, Enum.Material.Neon, f)
+	end
+	local ust = parca("KemerUst", Vector3.new(19.5, 2.5, 1.5), CFrame.new(0, tepeY + 12, yon * 17), ALTIN, Enum.Material.Neon, f)
+	do
+		local g = Instance.new("SurfaceGui")
+		g.Face = if yon == 1 then Enum.NormalId.Back else Enum.NormalId.Front
+		g.LightInfluence = 0
+		g.Parent = ust
+		local t = Instance.new("TextLabel")
+		t.Size = UDim2.fromScale(1, 1)
+		t.BackgroundTransparency = 1
+		t.Text = "🏆 BİTİŞ"
+		t.TextScaled = true
+		t.Font = Enum.Font.GothamBlack
+		t.TextColor3 = Color3.fromRGB(60, 30, 0)
+		t.Parent = g
+	end
+	bitisParcasi = tepe
+	f.Parent = workspace
+	katlar = f
+	kule:SetAttribute("Katlar", table.concat(adlar, "|"))
+	kule:SetAttribute("Bitis", workspace:GetServerTimeNow() + TUR_SURESI)
+end
+
+-- ------------------------------------------------------------------ oyuncular, kazanma kaydı
+local kayit = DataStoreService:GetDataStore("DedokistanKule_v1")
+local kazandi: { [Player]: number } = {} -- oyuncu -> bu turda bitirdiği tur
+local girisZamani: { [Player]: number } = {}
+
+local function istat(oyuncu: Player, ad: string): IntValue?
+	local ls = oyuncu:FindFirstChild("leaderstats")
+	local v = ls and ls:FindFirstChild(ad)
+	return if v and v:IsA("IntValue") then v else nil
+end
+
+local function denenecek<T>(f: () -> T): (boolean, T?)
+	for deneme = 1, 3 do
+		local ok, s = pcall(f)
+		if ok then
+			return true, s
+		end
+		task.wait(deneme * 2)
+	end
+	return false, nil
+end
+
+Players.PlayerAdded:Connect(function(oyuncu)
+	local ls = Instance.new("Folder")
+	ls.Name = "leaderstats"
+	local kat = Instance.new("IntValue")
+	kat.Name = "Kat"
+	kat.Parent = ls
+	local kaz = Instance.new("IntValue")
+	kaz.Name = "Kazanma"
+	kaz.Parent = ls
+	ls.Parent = oyuncu
+	girisZamani[oyuncu] = os.clock()
+	task.spawn(function()
+		local ok, v = denenecek(function()
+			return kayit:GetAsync("u" .. oyuncu.UserId)
+		end)
+		if ok and typeof(v) == "number" and oyuncu.Parent then
+			kaz.Value += math.clamp(math.floor(v), 0, 1e7)
+			oyuncu:SetAttribute("KayitYuklendi", true)
+		elseif ok then
+			oyuncu:SetAttribute("KayitYuklendi", true)
+		end
+	end)
+end)
+
+local function kaydet(oyuncu: Player)
+	if not oyuncu:GetAttribute("KayitYuklendi") then
+		return -- yüklenemediyse üzerine yazma (veri kaybını önle)
+	end
+	local v = istat(oyuncu, "Kazanma")
+	if not v then
+		return
+	end
+	local deger = v.Value
+	denenecek(function()
+		return kayit:UpdateAsync("u" .. oyuncu.UserId, function(eski)
+			return math.max(if typeof(eski) == "number" then eski else 0, deger)
+		end)
+	end)
+end
+
+Players.PlayerRemoving:Connect(function(oyuncu)
+	kaydet(oyuncu)
+	kazandi[oyuncu] = nil
+	girisZamani[oyuncu] = nil
+end)
+game:BindToClose(function()
+	if RunService:IsStudio() then
+		return
+	end
+	local bekleyen = 0
+	for _, o in Players:GetPlayers() do
+		bekleyen += 1
+		task.spawn(function()
+			kaydet(o)
+			bekleyen -= 1
+		end)
+	end
+	local bas = os.clock()
+	while bekleyen > 0 and os.clock() - bas < 25 do
+		task.wait(0.2)
+	end
+end)
+
+-- ------------------------------------------------------------------ ölüm ve bitiş denetimi (sunucu)
+local olumParam = OverlapParams.new()
+olumParam.FilterType = Enum.RaycastFilterType.Include
+
+local function kok(oyuncu: Player): (BasePart?, Humanoid?)
+	local c = oyuncu.Character
+	if not c then
+		return nil, nil
+	end
+	local r = c:FindFirstChild("HumanoidRootPart")
+	local h = c:FindFirstChildOfClass("Humanoid")
+	if r and r:IsA("BasePart") and h and h.Health > 0 then
+		return r, h
+	end
+	return nil, nil
+end
+
+local function bitirdi(oyuncu: Player)
+	if kazandi[oyuncu] == tur then
+		return
+	end
+	kazandi[oyuncu] = tur
+	local v = istat(oyuncu, "Kazanma")
+	if v then
+		v.Value += 1
+	end
+	local kalan = (kule:GetAttribute("Bitis") :: number) - workspace:GetServerTimeNow()
+	local sure = TUR_SURESI - math.max(0, kalan)
+	duyuru:FireAllClients("bitti", oyuncu.DisplayName, math.floor(sure))
+end
+
+local sayac = 0
+RunService.Heartbeat:Connect(function(dt)
+	local t = workspace:GetServerTimeNow()
+	for _, f in hareketliler do
+		f(t)
+	end
+	sayac += dt
+	if sayac < 0.1 then
+		return
+	end
+	sayac = 0
+	olumParam.FilterDescendantsInstances = olumler
+	for _, oyuncu in Players:GetPlayers() do
+		local r, h = kok(oyuncu)
+		if r and h then
+			local kutu = r.CFrame * CFrame.new(0, -0.9, 0)
+			if #olumler > 0 and #workspace:GetPartBoundsInBox(kutu, Vector3.new(2.6, 5.6, 2.6), olumParam) > 0 then
+				h.Health = 0
+			end
+			local kat = math.clamp(math.floor((r.Position.Y - 1) / KAT_YUKSEKLIK) + 1, 1, KAT_SAYISI)
+			local ls = istat(oyuncu, "Kat")
+			if ls and ls.Value ~= kat then
+				ls.Value = kat
+			end
+			if bitisParcasi and r.Position.Y > tepeY + 1.5 and r.Position.Y < tepeY + 10 and h.FloorMaterial ~= Enum.Material.Air then
+				bitirdi(oyuncu)
+			end
+		end
+	end
+end)
+
+-- ------------------------------------------------------------------ tur döngüsü
+kuleKur()
+task.spawn(function()
+	while true do
+		task.wait(1)
+		local kalan = (kule:GetAttribute("Bitis") :: number) - workspace:GetServerTimeNow()
+		if kalan <= 0 then
+			duyuru:FireAllClients("yeni")
+			kuleKur()
+			for _, o in Players:GetPlayers() do
+				local c = o.Character
+				if c then
+					c:PivotTo(CFrame.new(math.random(-8, 8), 4, math.random(8, 16)))
+				end
+			end
+		end
+	end
+end)
+
+-- ------------------------------------------------------------------ ışıklandırma: kış gecesi
+Lighting.ClockTime = 20.5
 Lighting.Brightness = 2
-Lighting.Ambient = Color3.fromRGB(40, 36, 60)
-Lighting.OutdoorAmbient = Color3.fromRGB(70, 64, 100)
+Lighting.Ambient = Color3.fromRGB(46, 42, 70)
+Lighting.OutdoorAmbient = Color3.fromRGB(80, 74, 120)
 Lighting.EnvironmentDiffuseScale = 0.6
 Lighting.EnvironmentSpecularScale = 0.8
 local atmosfer = Instance.new("Atmosphere")
-atmosfer.Density = 0.32
+atmosfer.Density = 0.28
 atmosfer.Color = Color3.fromRGB(120, 100, 200)
 atmosfer.Decay = Color3.fromRGB(60, 40, 110)
-atmosfer.Glare = 0.4
-atmosfer.Haze = 1.6
+atmosfer.Glare = 0.3
+atmosfer.Haze = 1.2
 atmosfer.Parent = Lighting
 local parilti = Instance.new("BloomEffect")
-parilti.Intensity = 0.8
-parilti.Size = 28
+parilti.Intensity = 0.7
+parilti.Size = 24
 parilti.Threshold = 1.6
 parilti.Parent = Lighting
 local renkDuz = Instance.new("ColorCorrectionEffect")
 renkDuz.Contrast = 0.08
-renkDuz.Saturation = 0.12
+renkDuz.Saturation = 0.15
 renkDuz.Parent = Lighting
+
+-- Kuyu zemini yavaşça renk değiştirsin
+TweenService:Create(kuyuZemin, TweenInfo.new(3, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+	Color = Color3.fromRGB(30, 60, 90),
+}):Play()

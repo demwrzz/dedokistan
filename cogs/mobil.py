@@ -970,7 +970,7 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
                 "2. **File → Publish to Roblox** ile yayınla, Game Settings'ten **Public** yap\n"
                 "3. Buraya yaz: `.robloxyer <place ID veya oyun linki>` (kapatmak için `.robloxyer sil`)")
         self.db.yaz("INSERT OR REPLACE INTO ayarlar(anahtar, deger) VALUES('roblox_yer', ?)", yer)
-        await ctx.send(f"✅ Deneme odası ayarlandı: https://www.roblox.com/games/{yer}\nUygulamada **Roblox'ta giy ve yürü** butonu artık çalışıyor.")
+        await ctx.send(f"✅ Deneme odası ayarlandı: https://www.roblox.com/games/{yer}\nUygulamada **Giy ve kuleye tırman** butonu artık çalışıyor.")
 
     @commands.Cog.listener()
     async def on_guild_join(self, guild):

@@ -247,7 +247,7 @@ local function kur(oyuncu: Player)
 			end
 		end
 	end
-	gonder(oyuncu, if #d.esyalar > 0 then "Limitedların üstünde, iyi gezmeler!" else nil)
+	gonder(oyuncu, if #d.esyalar > 0 then "Limitedların üstünde, iyi tırmanışlar!" else nil)
 	if oyuncu:HasAppearanceLoaded() then
 		giydir(oyuncu)
 	end

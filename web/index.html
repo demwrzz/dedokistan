@@ -510,8 +510,8 @@ function rbxYuru(ids, tek) {
   ids = [...new Set(ids)].slice(0, 12);
   const y = rbx.yer, hazir = y && ids.length;
   const link = hazir ? `https://www.roblox.com/games/start?placeId=${y}&launchData=${encodeURIComponent(ids.join(","))}` : "#";
-  const alt = !y ? "Deneme odası henüz kurulmadı · Discord'da .robloxyer" : !ids.length ? "Önce birkaç limited ekle" : `Gerçek avatarınla doğ, gez, zıpla · ${ids.length} eşya`;
-  return `<a class="dugme yuru" href="${link}" ${hazir ? "" : 'aria-disabled="true" onclick="return false"'} style="display:block;text-align:center;text-decoration:none;color:#fff;font-size:16px;background:linear-gradient(90deg,#00B06F,#00A2FF);${hazir ? "" : "opacity:.55"}">🚶 ${tek ? "Roblox'ta giy ve yürü" : "Hepsini Roblox'ta giy ve yürü"}<div style="font-size:11px;font-weight:500;opacity:.85">${alt}</div></a>`;
+  const alt = !y ? "Deneme odası henüz kurulmadı · Discord'da .robloxyer" : !ids.length ? "Önce birkaç limited ekle" : `Dedokistan Kulesi · gerçek avatarınla · ${ids.length} eşya`;
+  return `<a class="dugme yuru" href="${link}" ${hazir ? "" : 'aria-disabled="true" onclick="return false"'} style="display:block;text-align:center;text-decoration:none;color:#fff;font-size:16px;background:linear-gradient(90deg,#00B06F,#00A2FF);${hazir ? "" : "opacity:.55"}">🧗 ${tek ? "Giy ve kuleye tırman" : "Hepsini giy ve kuleye tırman"}<div style="font-size:11px;font-weight:500;opacity:.85">${alt}</div></a>`;
 }
 
 function rbxDetay(el, id) {
@@ -532,7 +532,7 @@ function rbxDetay(el, id) {
       ${rbxYuru([o.id, ...rbx.dolap.map(x => x.id)], true)}
       <a class="dugme ikincil" href="${esc(o.link)}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;margin-top:8px">🧊 Roblox'un 3D "Try On"unda bak</a>
       <button class="dugme ikincil" id="dDene" style="margin-top:8px">👕 Hızlı önizleme · kombin yap</button>
-      <p class="soluk kucuk" style="margin:8px 4px 0"><b>Giy ve yürü</b>: Roblox açılır, gerçek avatarın bu limitedlarla Deneme Odası'nda doğar; istediğin gibi gezip zıplarsın.</p>
+      <p class="soluk kucuk" style="margin:8px 4px 0"><b>Giy ve tırman</b>: Roblox açılır, gerçek avatarın bu limitedlarla Dedokistan Kulesi'nde doğar. Kontrol noktası yok, süre bitince kule değişir!</p>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px">${bilgi.map(([a, b]) => `<div class="kart" style="padding:12px"><div class="soluk kucuk">${a}</div><div class="kalin">${esc(b)}</div></div>`).join("")}</div>
       ${o.gecmis.length > 1 ? `<h2>Satış fiyatı geçmişi</h2><div class="kart">${grafik(o.gecmis.map((p, i) => [i, p.f])).replace("Son 7 gün", esc(o.gecmis[0].t + " → " + o.gecmis[o.gecmis.length - 1].t))}</div>` : ""}
       ${o.aciklama ? `<h2>Açıklama</h2><p class="soluk" style="margin:0 4px;font-size:14px">${esc(o.aciklama)}</p>` : ""}

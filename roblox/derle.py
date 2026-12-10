@@ -41,7 +41,8 @@ def servis(sinif: str, icerik: str = "", ozellik: str = "") -> str:
 def main() -> None:
     starter_player = (f'<Item class="StarterPlayer" referent="{ref()}"><Properties>'
                       f'<string name="Name">StarterPlayer</string></Properties>'
-                      + servis("StarterPlayerScripts", betik("LocalScript", "Dolap", "Dolap.client.luau"))
+                      + servis("StarterPlayerScripts", betik("LocalScript", "Dolap", "Dolap.client.luau")
+                                               + betik("LocalScript", "Kule", "Kule.client.luau"))
                       + servis("StarterCharacterScripts") + "</Item>")
     govde = "".join([
         servis("Workspace", ozellik='<bool name="FilteringEnabled">true</bool>'),

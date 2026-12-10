@@ -92,7 +92,7 @@ local olcu = Instance.new("UISizeConstraint")
 olcu.MaxSize = Vector2.new(300, 380)
 olcu.Parent = panel
 
-local baslik = etiket("DEDOKİSTAN · Deneme Odası", 15, Color3.new(1, 1, 1), true)
+local baslik = etiket("DEDOKİSTAN · Dolap", 15, Color3.new(1, 1, 1), true)
 baslik.Size = UDim2.new(1, 0, 0, 20)
 baslik.Parent = panel
 local alt = etiket("Uygulamadan seçtiğin limitedlar üstünde", 12, SOLUK)
@@ -227,7 +227,7 @@ durum.OnClientEvent:Connect(function(esyalar: unknown, mesaj: unknown)
 		if n == 0 then
 			bos.Parent = liste
 		end
-		alt.Text = if n > 0 then n .. " eşya üstünde · W A S D ile gez" else "Kendi avatarın"
+		alt.Text = if n > 0 then n .. " eşya üstünde · kuleye tırman!" else "Kendi avatarın"
 	end
 	if typeof(mesaj) == "string" and mesaj ~= "" then
 		goster(mesaj)

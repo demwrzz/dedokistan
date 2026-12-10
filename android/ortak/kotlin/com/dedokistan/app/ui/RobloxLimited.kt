@@ -452,13 +452,13 @@ private fun YuruButonu(ids: List<Long>, tek: Boolean) {
             Icon(Icons.AutoMirrored.Rounded.DirectionsWalk, null, tint = Color.White, modifier = Modifier.size(26.dp))
             Spacer(Modifier.width(10.dp))
             Column {
-                Text(if (tek) "Roblox'ta giy ve yürü" else "Hepsini Roblox'ta giy ve yürü",
+                Text(if (tek) "Giy ve kuleye tırman" else "Hepsini giy ve kuleye tırman",
                     color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Text(
                     when {
                         link == null -> "Deneme odası henüz kurulmadı · Discord'da .robloxyer"
                         ids.isEmpty() -> "Önce birkaç limited ekle"
-                        else -> "Gerçek avatarınla doğ, gez, zıpla · ${ids.distinct().take(12).size} eşya"
+                        else -> "Dedokistan Kulesi · gerçek avatarınla · ${ids.distinct().take(12).size} eşya"
                     },
                     color = Color.White.copy(alpha = .85f), fontSize = 11.sp,
                 )
