@@ -17,9 +17,9 @@ local KART2 = Color3.fromRGB(36, 36, 50)
 local SOLUK = Color3.fromRGB(170, 170, 190)
 
 local TURLER: { [number]: string } = {
-	[8] = "Şapka", [41] = "Saç", [42] = "Yüz aksesuarı", [43] = "Boyun", [44] = "Omuz",
-	[45] = "Ön", [46] = "Sırt", [47] = "Bel", [2] = "Tişört", [11] = "Gömlek",
-	[12] = "Pantolon", [17] = "Kafa", [18] = "Yüz",
+	[8] = "Hat", [41] = "Hair", [42] = "Face accessory", [43] = "Neck", [44] = "Shoulder",
+	[45] = "Front", [46] = "Back", [47] = "Waist", [2] = "T-Shirt", [11] = "Shirt",
+	[12] = "Pants", [17] = "Head", [18] = "Face",
 }
 
 local function kose(o: GuiObject, r: number)
@@ -68,16 +68,17 @@ ekran.IgnoreGuiInset = false
 ekran.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
 -- Aç/kapa düğmesi
-local ac = dugme("👕 Dolabım", MOR)
-ac.Size = UDim2.fromOffset(120, 40)
-ac.Position = UDim2.new(0, 12, 1, -56)
+local ac = dugme("👕 WARDROBE", MOR)
+ac.Size = UDim2.fromOffset(128, 44)
+ac.AnchorPoint = Vector2.new(0, 0.5)
+ac.Position = UDim2.new(0, 12, 0.5, 28)
 ac.Parent = ekran
 
 -- Panel
 local panel = Instance.new("Frame")
 panel.Size = UDim2.new(0, 300, 0.72, 0)
-panel.AnchorPoint = Vector2.new(0, 1)
-panel.Position = UDim2.new(0, 12, 1, -62)
+panel.AnchorPoint = Vector2.new(0, 0.5)
+panel.Position = UDim2.new(0, 152, 0.5, 0)
 panel.BackgroundColor3 = KART
 panel.BackgroundTransparency = 0.06
 panel.Parent = ekran
@@ -92,10 +93,10 @@ local olcu = Instance.new("UISizeConstraint")
 olcu.MaxSize = Vector2.new(300, 380)
 olcu.Parent = panel
 
-local baslik = etiket("DEDOKİSTAN · Dolap", 15, Color3.new(1, 1, 1), true)
+local baslik = etiket("WARDROBE", 15, Color3.new(1, 1, 1), true)
 baslik.Size = UDim2.new(1, 0, 0, 20)
 baslik.Parent = panel
-local alt = etiket("Uygulamadan seçtiğin limitedlar üstünde", 12, SOLUK)
+local alt = etiket("Limiteds you picked in the Dedokistan app", 12, SOLUK)
 alt.Size = UDim2.new(1, 0, 0, 16)
 alt.Position = UDim2.fromOffset(0, 22)
 alt.Parent = panel
@@ -114,7 +115,7 @@ duzen.Padding = UDim.new(0, 6)
 duzen.SortOrder = Enum.SortOrder.LayoutOrder
 duzen.Parent = liste
 
-local bos = etiket("Henüz bir şey giymiyorsun.\nUygulamada bir limited aç → \"Roblox'ta giy ve yürü\" ya da aşağıya eşya ID'si yaz.", 12, SOLUK)
+local bos = etiket("You are not wearing anything yet.\nPick limiteds in the Dedokistan app, or type an item ID below.", 12, SOLUK)
 bos.TextWrapped = true
 bos.TextTruncate = Enum.TextTruncate.None
 bos.Size = UDim2.new(1, 0, 0, 60)
@@ -125,7 +126,7 @@ local kutu = Instance.new("TextBox")
 kutu.Size = UDim2.new(1, -84, 0, 38)
 kutu.Position = UDim2.new(0, 0, 1, -94)
 kutu.BackgroundColor3 = KART2
-kutu.PlaceholderText = "Eşya ID'si"
+kutu.PlaceholderText = "Item ID"
 kutu.PlaceholderColor3 = SOLUK
 kutu.Text = ""
 kutu.TextColor3 = Color3.new(1, 1, 1)
@@ -135,12 +136,12 @@ kutu.ClearTextOnFocus = false
 kutu.Parent = panel
 kose(kutu, 10)
 bosluk(kutu, 8)
-local ekle = dugme("Giy", MOR)
+local ekle = dugme("Wear", MOR)
 ekle.Size = UDim2.fromOffset(76, 38)
 ekle.Position = UDim2.new(1, -76, 1, -94)
 ekle.Parent = panel
 
-local sifirla = dugme("Kendi avatarıma dön", KART2)
+local sifirla = dugme("Reset to my avatar", KART2)
 sifirla.Size = UDim2.new(1, 0, 0, 38)
 sifirla.Position = UDim2.new(0, 0, 1, -48)
 sifirla.Parent = panel
@@ -169,11 +170,12 @@ local function goster(mesaj: string)
 	end)
 end
 
-local acik = true
+local acik = false
+local ilkAcildi = false
 local function ayarla(yeni: boolean)
 	acik = yeni
 	panel.Visible = acik
-	ac.Text = if acik then "✕ Kapat" else "👕 Dolabım"
+	ac.Text = if acik then "✕ CLOSE" else "👕 WARDROBE"
 end
 ac.Activated:Connect(function()
 	ayarla(not acik)
@@ -196,7 +198,7 @@ local function satir(e: { id: number, ad: string, tur: number }, sira: number)
 	ad.Size = UDim2.new(1, -100, 0, 18)
 	ad.Position = UDim2.fromOffset(58, 9)
 	ad.Parent = s
-	local tur = etiket(TURLER[e.tur] or "Eşya", 12, SOLUK)
+	local tur = etiket(TURLER[e.tur] or "Item", 12, SOLUK)
 	tur.Size = UDim2.new(1, -100, 0, 16)
 	tur.Position = UDim2.fromOffset(58, 28)
 	tur.Parent = s
@@ -226,8 +228,11 @@ durum.OnClientEvent:Connect(function(esyalar: unknown, mesaj: unknown)
 		end
 		if n == 0 then
 			bos.Parent = liste
+		elseif not ilkAcildi then
+			ilkAcildi = true
+			ayarla(true)
 		end
-		alt.Text = if n > 0 then n .. " eşya üstünde · kuleye tırman!" else "Kendi avatarın"
+		alt.Text = if n > 0 then n .. " items on · go climb!" else "Your own avatar"
 	end
 	if typeof(mesaj) == "string" and mesaj ~= "" then
 		goster(mesaj)
@@ -252,5 +257,6 @@ sifirla.Activated:Connect(function()
 end)
 
 bos.Parent = liste
+ayarla(false)
 ekran.Parent = oyuncu:WaitForChild("PlayerGui")
 istek:FireServer("hazir")

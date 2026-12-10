@@ -33,6 +33,10 @@ def betik(sinif: str, ad: str, dosya: str) -> str:
             f'</Properties></Item>')
 
 
+def modul(ad: str, dosya: str) -> str:
+    return betik("ModuleScript", ad, dosya)
+
+
 def servis(sinif: str, icerik: str = "", ozellik: str = "") -> str:
     return (f'<Item class="{sinif}" referent="{ref()}"><Properties>'
             f'<string name="Name">{sinif}</string>{ozellik}</Properties>{icerik}</Item>')
@@ -47,8 +51,10 @@ def main() -> None:
     govde = "".join([
         servis("Workspace", ozellik='<bool name="FilteringEnabled">true</bool>'),
         servis("Lighting"),
-        servis("ReplicatedStorage"),
-        servis("ServerScriptService", betik("Script", "Dunya", "Dunya.server.luau")
+        servis("ReplicatedStorage", modul("Katalog", "Katalog.module.luau")),
+        servis("ServerScriptService", modul("Veri", "Veri.module.luau")
+               + betik("Script", "Magaza", "Magaza.server.luau")
+               + betik("Script", "Dunya", "Dunya.server.luau")
                + betik("Script", "DenemeOdasi", "DenemeOdasi.server.luau")),
         servis("ServerStorage"),
         servis("StarterGui"),

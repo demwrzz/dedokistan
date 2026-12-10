@@ -199,15 +199,15 @@ local function ekle(oyuncu: Player, id: number): string?
 	end
 	for _, e in d.esyalar do
 		if e.id == id then
-			return "Bu eşya zaten üstünde."
+			return "You are already wearing this."
 		end
 	end
 	if #d.esyalar >= EN_FAZLA then
-		return "En fazla " .. EN_FAZLA .. " eşya deneyebilirsin."
+		return "You can wear up to " .. EN_FAZLA .. " items."
 	end
 	local e = urun(id)
 	if not e then
-		return "Bu eşya giyilemiyor (aksesuar, kıyafet, yüz veya kafa olmalı)."
+		return "This item cannot be worn (must be an accessory, clothing, face or head)."
 	end
 	-- Aynı tekil türden (gömlek, yüz...) yalnızca bir tane olur
 	if TEKLI[e.tur] then
@@ -247,7 +247,7 @@ local function kur(oyuncu: Player)
 			end
 		end
 	end
-	gonder(oyuncu, if #d.esyalar > 0 then "Limitedların üstünde, iyi tırmanışlar!" else nil)
+	gonder(oyuncu, if #d.esyalar > 0 then "Your limiteds are on. Good luck climbing!" else nil)
 	if oyuncu:HasAppearanceLoaded() then
 		giydir(oyuncu)
 	end
@@ -280,11 +280,11 @@ istek.OnServerEvent:Connect(function(oyuncu: Player, islem: unknown, deger: unkn
 	elseif islem == "ekle" then
 		local id = idCoz(deger)
 		if not id then
-			gonder(oyuncu, "Geçerli bir eşya ID'si yaz.")
+			gonder(oyuncu, "Enter a valid item ID.")
 			return
 		end
 		local hata = ekle(oyuncu, id)
-		gonder(oyuncu, hata or "Giydirildi!")
+		gonder(oyuncu, hata or "Equipped!")
 		if not hata then
 			giydir(oyuncu)
 		end
@@ -296,14 +296,14 @@ istek.OnServerEvent:Connect(function(oyuncu: Player, islem: unknown, deger: unkn
 		for i, e in d.esyalar do
 			if e.id == id then
 				table.remove(d.esyalar, i)
-				gonder(oyuncu, "Çıkarıldı.")
+				gonder(oyuncu, "Removed.")
 				giydir(oyuncu)
 				return
 			end
 		end
 	elseif islem == "sifirla" then
 		table.clear(d.esyalar)
-		gonder(oyuncu, "Kendi avatarına döndün.")
+		gonder(oyuncu, "Back to your own avatar.")
 		giydir(oyuncu)
 	end
 end)

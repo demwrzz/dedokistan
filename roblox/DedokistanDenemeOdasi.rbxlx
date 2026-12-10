@@ -1,461 +1,309 @@
-<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><External>null</External><External>nil</External><Item class="Workspace" referent="RBX00000006"><Properties><string name="Name">Workspace</string><bool name="FilteringEnabled">true</bool></Properties></Item><Item class="Lighting" referent="RBX00000007"><Properties><string name="Name">Lighting</string></Properties></Item><Item class="ReplicatedStorage" referent="RBX00000008"><Properties><string name="Name">ReplicatedStorage</string></Properties></Item><Item class="ServerScriptService" referent="RBX0000000B"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX00000009"><Properties><string name="Name">Dunya</string><ProtectedString name="Source">--!strict
--- DEDOKİSTAN KULESİ (sunucu)
--- Rastgele katlardan oluşan bir kule. Kontrol noktası yok: düşen en alttan başlar.
--- Her tur süreli; süre bitince kule yeniden karılır. Tepeye çıkan "Kazanma" alır.
--- Limited giydirme (DenemeOdasi) aynen çalışır: uygulamadan gelen eşyalarla tırmanırsın.
--- Tüm kararlar sunucuda: ölüm, bitiş ve kazanma sunucu tarafından denetlenir.
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><External>null</External><External>nil</External><Item class="Workspace" referent="RBX00000006"><Properties><string name="Name">Workspace</string><bool name="FilteringEnabled">true</bool></Properties></Item><Item class="Lighting" referent="RBX00000007"><Properties><string name="Name">Lighting</string></Properties></Item><Item class="ReplicatedStorage" referent="RBX00000009"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="ModuleScript" referent="RBX00000008"><Properties><string name="Name">Katalog</string><ProtectedString name="Source">--!strict
+-- Shop catalog (shared). Prices live here and are ONLY trusted on the server.
 
-local Players = game:GetService("Players")
-local Lighting = game:GetService("Lighting")
-local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local CollectionService = game:GetService("CollectionService")
-local DataStoreService = game:GetService("DataStoreService")
-
-local KAT_SAYISI = 8
-local KAT_YUKSEKLIK = 18
-local TUR_SURESI = 7 * 60
-local YARICAP = 13 -- spiral yolun yarıçapı
-local KUYU = 44 -- kule kuyusunun genişliği
-
--- ------------------------------------------------------------------ ortak durum
-local kule = Instance.new("Folder")
-kule.Name = "Kule"
-kule:SetAttribute("Bitis", 0)
-kule:SetAttribute("KatSayisi", KAT_SAYISI)
-kule:SetAttribute("KatYukseklik", KAT_YUKSEKLIK)
-kule:SetAttribute("Katlar", "")
-local duyuru = Instance.new("RemoteEvent") -- yalnızca sunucu -&gt; istemci
-duyuru.Name = "Duyuru"
-duyuru.Parent = kule
-kule.Parent = ReplicatedStorage
-
-local sabit = Instance.new("Folder")
-sabit.Name = "Lobi"
-sabit.Parent = workspace
-
-local katlar: Folder? = nil
-local olumler: { BasePart } = {}
-local bitisParcasi: BasePart? = nil
-local hareketliler: { (number) -&gt; () } = {}
-local tur = 0
-
--- ------------------------------------------------------------------ yardımcılar
-local function parca(ad: string, boyut: Vector3, konum: CFrame, renk: Color3, malzeme: Enum.Material?, ebeveyn: Instance): Part
-	local p = Instance.new("Part")
-	p.Name = ad
-	p.Anchored = true
-	p.Size = boyut
-	p.CFrame = konum
-	p.Color = renk
-	p.Material = malzeme or Enum.Material.SmoothPlastic
-	p.TopSurface = Enum.SurfaceType.Smooth
-	p.BottomSurface = Enum.SurfaceType.Smooth
-	p.Parent = ebeveyn
-	return p
-end
-
-local function isik(p: BasePart, renk: Color3, menzil: number, parlaklik: number)
-	local l = Instance.new("PointLight")
-	l.Color = renk
-	l.Range = menzil
-	l.Brightness = parlaklik
-	l.Parent = p
-end
-
-local KIRMIZI = Color3.fromRGB(255, 40, 60)
-local MOR = Color3.fromRGB(124, 92, 255)
-local CAMGOBEGI = Color3.fromRGB(60, 220, 255)
-local ALTIN = Color3.fromRGB(255, 214, 90)
-
--- ------------------------------------------------------------------ lobi (sabit)
-parca("Zemin", Vector3.new(220, 2, 220), CFrame.new(0, -1, 0), Color3.fromRGB(26, 26, 36), Enum.Material.Slate, sabit)
-local kuyuZemin = parca("KuyuZemin", Vector3.new(KUYU, 0.2, KUYU), CFrame.new(0, 0.05, 0), Color3.fromRGB(40, 38, 58), Enum.Material.Marble, sabit)
-isik(kuyuZemin, MOR, 30, 1)
-
-local dogus = Instance.new("SpawnLocation")
-dogus.Name = "Dogus"
-dogus.Anchored = true
-dogus.Size = Vector3.new(10, 0.4, 6)
-dogus.CFrame = CFrame.new(0, 0.2, 14)
-dogus.Color = MOR
-dogus.Material = Enum.Material.Neon
-dogus.Transparency = 0.3
-dogus.Duration = 0
-dogus.Neutral = true
-dogus.Parent = sabit
-
--- Kuyu duvarları (cam), tepeye kadar
-local tepeY = KAT_SAYISI * KAT_YUKSEKLIK
-local duvarY = tepeY + 30
-for _, d in { { 0, KUYU / 2, KUYU + 2, 1 }, { 0, -KUYU / 2, KUYU + 2, 1 }, { KUYU / 2, 0, 1, KUYU }, { -KUYU / 2, 0, 1, KUYU } } do
-	local w = parca("KuyuDuvar", Vector3.new(d[3], duvarY, d[4]), CFrame.new(d[1], duvarY / 2, d[2]), Color3.fromRGB(120, 110, 200), Enum.Material.Glass, sabit)
-	w.Transparency = 0.82
-end
--- Duvarlardaki kat çizgileri
-for i = 1, KAT_SAYISI do
-	local y = i * KAT_YUKSEKLIK
-	for _, d in { { 0, KUYU / 2 - 0.6, KUYU, 0.3 }, { 0, -KUYU / 2 + 0.6, KUYU, 0.3 }, { KUYU / 2 - 0.6, 0, 0.3, KUYU }, { -KUYU / 2 + 0.6, 0, 0.3, KUYU } } do
-		local c = parca("KatCizgi", Vector3.new(d[3], 0.25, d[4]), CFrame.new(d[1], y - 1.2, d[2]), Color3.fromHSV(i / KAT_SAYISI * 0.8, 0.6, 1), Enum.Material.Neon, sabit)
-		c.CanCollide = false
-	end
-end
-
--- Tabela
-do
-	local tabela = parca("Tabela", Vector3.new(40, 10, 1), CFrame.new(0, 14, KUYU / 2 + 6) * CFrame.Angles(0, math.pi, 0), Color3.fromRGB(16, 16, 24), nil, sabit)
-	local g = Instance.new("SurfaceGui")
-	g.Face = Enum.NormalId.Back
-	g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	g.PixelsPerStud = 30
-	g.LightInfluence = 0
-	g.Parent = tabela
-	local l = Instance.new("UIListLayout")
-	l.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	l.VerticalAlignment = Enum.VerticalAlignment.Center
-	l.Parent = g
-	for _, s in { { "DEDOKİSTAN KULESİ", 0.55, Color3.new(1, 1, 1), Enum.Font.GothamBlack }, { "kontrol noktası yok · düşersen baştan · süre bitince kule değişir", 0.28, CAMGOBEGI, Enum.Font.GothamBold } } do
-		local t = Instance.new("TextLabel")
-		t.Size = UDim2.new(1, 0, s[2] :: number, 0)
-		t.BackgroundTransparency = 1
-		t.Text = s[1] :: string
-		t.TextColor3 = s[3] :: Color3
-		t.Font = s[4] :: Enum.Font
-		t.TextScaled = true
-		t.Parent = g
-	end
-	local kenar = parca("TabelaKenar", Vector3.new(41, 11, 0.6), CFrame.new(0, 14, KUYU / 2 + 6.6), MOR, Enum.Material.Neon, sabit)
-	isik(kenar, MOR, 30, 1.5)
-end
-
--- ------------------------------------------------------------------ kat yapıcıları
--- Her kat yerel uzayda kurulur: başlangıç (0, 0, +14), bitiş platformu (0, 18, -14).
--- Katlar 180° dönerek üst üste biner, böylece bir katın bitişi bir sonrakinin başlangıcı olur.
--- Kural: yol hep +x tarafından başlar ve +x tarafından biter (üst üste binen katlarda kafa çarpmasın).
-
-type Kat = { cf: CFrame, klasor: Folder, renk: Color3 }
-
-local function blok(k: Kat, ad: string, x: number, ust: number, z: number, sx: number, sz: number, renk: Color3?, malzeme: Enum.Material?): Part
-	return parca(ad, Vector3.new(sx, 1, sz), k.cf * CFrame.new(x, ust - 0.5, z), renk or k.renk, malzeme or Enum.Material.SmoothPlastic, k.klasor)
-end
-
-local function olum(p: BasePart)
-	p.Color = KIRMIZI
-	p.Material = Enum.Material.Neon
-	CollectionService:AddTag(p, "KuleOlum")
-	table.insert(olumler, p)
-end
-
--- Spiral yol: 1,5 tur dönerek 18 birim yükselir. Her nokta için cagri(i, x, ust, z, aci).
-local function spiral(adim: number, cagri: (number, number, number, number, number) -&gt; ())
-	local bas, son = 0.7, 3 * math.pi - 0.7
-	for i = 1, adim do
-		local a = bas + (son - bas) * (i - 1) / (adim - 1)
-		local ust = KAT_YUKSEKLIK * i / (adim + 1)
-		cagri(i, math.sin(a) * YARICAP, ust, math.cos(a) * YARICAP, a)
-	end
-end
-
-local function hareket(f: (number) -&gt; ())
-	table.insert(hareketliler, f)
-end
-
-local YAPICILAR: { { ad: string, kur: (Kat) -&gt; () } } = {
-	{
-		ad = "Basamaklar",
-		kur = function(k)
-			spiral(12, function(i, x, ust, z)
-				blok(k, "Basamak", x, ust, z, 4.5, 4.5, Color3.fromHSV((i / 12 * 0.3 + k.renk:ToHSV()) % 1, 0.55, 1))
-			end)
-		end,
-	},
-	{
-		ad = "Lav şeritleri",
-		kur = function(k)
-			spiral(11, function(i, x, ust, z, a)
-				local b = blok(k, "Tas", x, ust, z, 5, 5)
-				if i % 2 == 0 then
-					-- blokların yarısında yanan şerit: dikkatli bas
-					local serit = parca("Lav", Vector3.new(1.8, 0.3, 5.02), b.CFrame * CFrame.Angles(0, a, 0) * CFrame.new(1.6, 0.62, 0), KIRMIZI, Enum.Material.Neon, k.klasor)
-					olum(serit)
-				end
-			end)
-		end,
-	},
-	{
-		ad = "Kaybolan zemin",
-		kur = function(k)
-			spiral(12, function(i, x, ust, z)
-				local b = blok(k, "Kaybolan", x, ust, z, 4.5, 4.5, CAMGOBEGI, Enum.Material.Glass)
-				if i % 2 == 1 then
-					local faz = (i % 4) * 0.8
-					hareket(function(t)
-						local acik = ((t + faz) % 3.2) &lt; 2.2
-						b.CanCollide = acik
-						b.Transparency = if acik then 0.1 else 0.85
-					end)
-				end
-			end)
-		end,
-	},
-	{
-		ad = "Buz pisti",
-		kur = function(k)
-			spiral(11, function(_, x, ust, z, a)
-				local b = blok(k, "Buz", x, ust, z, 5.5, 3.6, Color3.fromRGB(190, 230, 255), Enum.Material.Ice)
-				b.CFrame = b.CFrame * CFrame.Angles(0, a, 0)
-				b.CustomPhysicalProperties = PhysicalProperties.new(0.9, 0.02, 0, 100, 1)
-			end)
-		end,
-	},
-	{
-		ad = "Yürüyen bantlar",
-		kur = function(k)
-			spiral(11, function(i, x, ust, z, a)
-				local b = blok(k, "Bant", x, ust, z, 6, 4, Color3.fromRGB(60, 60, 70), Enum.Material.DiamondPlate)
-				b.CFrame = b.CFrame * CFrame.Angles(0, a, 0)
-				-- yolun tersine iten bant (sabit parçanın hızı karakteri sürükler)
-				local yon = (k.cf - k.cf.Position):VectorToWorldSpace(Vector3.new(-math.cos(a), 0, math.sin(a)))
-				b.AssemblyLinearVelocity = yon * (if i % 2 == 0 then 9 else -6)
-			end)
-		end,
-	},
-	{
-		ad = "Dönen kollar",
-		kur = function(k)
-			spiral(12, function(_, x, ust, z)
-				blok(k, "Basamak", x, ust, z, 4.5, 4.5)
-			end)
-			local direk = parca("Direk", Vector3.new(4, KAT_YUKSEKLIK - 2, 4), k.cf * CFrame.new(0, KAT_YUKSEKLIK / 2 - 1, 0), Color3.fromRGB(30, 30, 40), Enum.Material.Metal, k.klasor)
-			direk.Shape = Enum.PartType.Block
-			for j, y in { 5.5, 12 } do
-				local kol = parca("Kol", Vector3.new(30, 0.8, 0.8), k.cf * CFrame.new(0, y, 0), KIRMIZI, Enum.Material.Neon, k.klasor)
-				kol.CanCollide = false
-				olum(kol)
-				local merkez = k.cf * CFrame.new(0, y, 0)
-				local hiz = if j == 1 then 0.9 else -1.15
-				hareket(function(t)
-					kol.CFrame = merkez * CFrame.Angles(0, t * hiz, 0)
-				end)
-			end
-		end,
-	},
-	{
-		ad = "Kayan duvarlar",
-		kur = function(k)
-			spiral(11, function(_, x, ust, z)
-				blok(k, "Basamak", x, ust, z, 5, 5)
-			end)
-			for j, y in { 3.5, 9, 14.5 } do
-				local d = parca("Duvar", Vector3.new(1.2, 3.2, 24), k.cf * CFrame.new(0, y, 0), KIRMIZI, Enum.Material.Neon, k.klasor)
-				d.CanCollide = false
-				d.Transparency = 0.2
-				olum(d)
-				local faz = j * 1.7
-				hareket(function(t)
-					d.CFrame = k.cf * CFrame.new(math.sin(t * 0.8 + faz) * 17, y, 0)
-				end)
-			end
-		end,
-	},
-	{
-		ad = "Sivri taşlar",
-		kur = function(k)
-			spiral(13, function(i, x, ust, z)
-				local b = blok(k, "Sivri", x, ust, z, 2.2, 2.2, nil, Enum.Material.Neon)
-				b.Color = Color3.fromHSV(0.55 + i * 0.02, 0.7, 1)
-			end)
-		end,
-	},
-	{
-		ad = "Zıplatıcılar",
-		kur = function(k)
-			spiral(11, function(i, x, ust, z)
-				local b = blok(k, "Pad", x, ust, z, 5, 5)
-				if i % 3 == 2 then
-					b.Color = Color3.fromRGB(80, 255, 140)
-					b.Material = Enum.Material.Neon
-					b:SetAttribute("Ziplat", 60)
-					CollectionService:AddTag(b, "KuleZiplat")
-				end
-			end)
-		end,
-	},
-	{
-		ad = "Tırmanış",
-		kur = function(k)
-			blok(k, "Basamak", 9, 1.5, 10, 5, 5)
-			local truss = Instance.new("TrussPart")
-			truss.Anchored = true
-			truss.Size = Vector3.new(2, 12, 2)
-			truss.CFrame = k.cf * CFrame.new(13, 6, 6)
-			truss.Color = k.renk
-			truss.Parent = k.klasor
-			blok(k, "Sahanlik", 11, 12, 1, 6, 6)
-			blok(k, "Basamak", 9, 15, -7.5, 4, 4)
-			-- yan yolda kırmızı tuzak
-			local tuzak = blok(k, "Tuzak", -8, 6, 0, 8, 8)
-			olum(tuzak)
-		end,
-	},
-	{
-		ad = "İnce kirişler",
-		kur = function(k)
-			blok(k, "Kiris", 10.5, 0, 14, 11, 1.4)
-			blok(k, "Kiris", 15, 3, 3, 1.4, 12)
-			blok(k, "Basamak", 10, 6.5, -6, 3, 3)
-			blok(k, "Kiris", -1, 6.5, -6, 18, 1.4)
-			blok(k, "Basamak", -13, 10, -3, 3, 3)
-			blok(k, "Basamak", -13, 13.5, 4, 3, 3)
-			blok(k, "Kiris", -0.5, 13.5, 4, 21, 1.4)
-			blok(k, "Basamak", 12, 15.5, -3, 3, 3)
-			blok(k, "Basamak", 8, 17, -8, 3, 3)
-		end,
-	},
+export type Item = {
+	id: string,
+	name: string,
+	kind: "trail" | "aura" | "perk",
+	price: number,
+	colors: { Color3 },
+	desc: string,
+	icon: string,
 }
 
--- ------------------------------------------------------------------ kule kur
-local function kuleKur()
-	tur += 1
-	if katlar then
-		katlar:Destroy()
-	end
-	table.clear(olumler)
-	table.clear(hareketliler)
-
-	local f = Instance.new("Folder")
-	f.Name = "Katlar"
-	-- karıştır
-	local sira = {}
-	for i = 1, #YAPICILAR do
-		sira[i] = i
-	end
-	local rng = Random.new()
-	rng:Shuffle(sira)
-	local adlar = {}
-	for i = 1, KAT_SAYISI do
-		local y = YAPICILAR[sira[(i - 1) % #sira + 1]]
-		local kf = Instance.new("Folder")
-		kf.Name = string.format("%02d_%s", i, y.ad)
-		kf.Parent = f
-		local k: Kat = {
-			cf = CFrame.new(0, (i - 1) * KAT_YUKSEKLIK, 0) * CFrame.Angles(0, if i % 2 == 0 then math.pi else 0, 0),
-			klasor = kf,
-			renk = Color3.fromHSV((i / KAT_SAYISI * 0.75 + rng:NextNumber() * 0.1) % 1, 0.55, 1),
-		}
-		y.kur(k)
-		-- bitiş platformu (bir sonraki katın başlangıcı)
-		local son = blok(k, "Sahanlik", 0, KAT_YUKSEKLIK, -14, 10, 8, Color3.fromRGB(50, 48, 70), Enum.Material.Marble)
-		parca("SahanlikKenar", Vector3.new(10.2, 0.2, 8.2), son.CFrame * CFrame.new(0, -0.45, 0), k.renk, Enum.Material.Neon, kf)
-		table.insert(adlar, y.ad)
-	end
-	-- tepe: son sahanlığın yanında altın bitiş alanı ve kemer
-	local yon = if KAT_SAYISI % 2 == 0 then 1 else -1
-	local tepe = parca("Bitis", Vector3.new(KUYU - 2, 1, 8), CFrame.new(0, tepeY - 0.3, yon * 17), ALTIN, Enum.Material.Neon, f)
-	tepe.Transparency = 0.1
-	isik(tepe, ALTIN, 60, 3)
-	for _, x in { -9, 9 } do
-		parca("Kemer", Vector3.new(1.5, 12, 1.5), CFrame.new(x, tepeY + 6, yon * 17), ALTIN, Enum.Material.Neon, f)
-	end
-	local ust = parca("KemerUst", Vector3.new(19.5, 2.5, 1.5), CFrame.new(0, tepeY + 12, yon * 17), ALTIN, Enum.Material.Neon, f)
-	do
-		local g = Instance.new("SurfaceGui")
-		g.Face = if yon == 1 then Enum.NormalId.Back else Enum.NormalId.Front
-		g.LightInfluence = 0
-		g.Parent = ust
-		local t = Instance.new("TextLabel")
-		t.Size = UDim2.fromScale(1, 1)
-		t.BackgroundTransparency = 1
-		t.Text = "🏆 BİTİŞ"
-		t.TextScaled = true
-		t.Font = Enum.Font.GothamBlack
-		t.TextColor3 = Color3.fromRGB(60, 30, 0)
-		t.Parent = g
-	end
-	bitisParcasi = tepe
-	f.Parent = workspace
-	katlar = f
-	kule:SetAttribute("Katlar", table.concat(adlar, "|"))
-	kule:SetAttribute("Bitis", workspace:GetServerTimeNow() + TUR_SURESI)
+local function c(r: number, g: number, b: number): Color3
+	return Color3.fromRGB(r, g, b)
 end
 
--- ------------------------------------------------------------------ oyuncular, kazanma kaydı
-local kayit = DataStoreService:GetDataStore("DedokistanKule_v1")
-local kazandi: { [Player]: number } = {} -- oyuncu -&gt; bu turda bitirdiği tur
-local girisZamani: { [Player]: number } = {}
+local items: { Item } = {
+	-- Trails
+	{ id = "trail_frost", name = "Frost", kind = "trail", price = 0, colors = { c(255, 255, 255), c(150, 220, 255) }, desc = "A cold white streak. Free!", icon = "❄️" },
+	{ id = "trail_inferno", name = "Inferno", kind = "trail", price = 150, colors = { c(255, 220, 60), c(255, 60, 20) }, desc = "Leave fire behind you.", icon = "🔥" },
+	{ id = "trail_ocean", name = "Ocean", kind = "trail", price = 150, colors = { c(80, 240, 255), c(20, 80, 255) }, desc = "Deep blue waves.", icon = "🌊" },
+	{ id = "trail_toxic", name = "Toxic", kind = "trail", price = 300, colors = { c(200, 255, 40), c(40, 200, 60) }, desc = "Radioactive green goo.", icon = "☢️" },
+	{ id = "trail_candy", name = "Candy Cane", kind = "trail", price = 450, colors = { c(255, 255, 255), c(255, 40, 70) }, desc = "Festive red and white.", icon = "🍬" },
+	{ id = "trail_rainbow", name = "Rainbow", kind = "trail", price = 750, colors = { c(255, 60, 60), c(255, 200, 40), c(60, 255, 120), c(60, 160, 255), c(200, 80, 255) }, desc = "Every color at once.", icon = "🌈" },
+	{ id = "trail_galaxy", name = "Galaxy", kind = "trail", price = 1200, colors = { c(255, 120, 255), c(90, 40, 255), c(20, 10, 60) }, desc = "A slice of deep space.", icon = "🌌" },
+	{ id = "trail_gold", name = "24K Gold", kind = "trail", price = 2500, colors = { c(255, 245, 170), c(255, 190, 40) }, desc = "For true tower legends.", icon = "👑" },
+	-- Auras
+	{ id = "aura_sparkle", name = "Sparkles", kind = "aura", price = 400, colors = { c(255, 255, 200) }, desc = "Glitter wherever you go.", icon = "✨" },
+	{ id = "aura_snow", name = "Blizzard", kind = "aura", price = 600, colors = { c(220, 240, 255) }, desc = "Your own personal snowstorm.", icon = "🌨️" },
+	{ id = "aura_flame", name = "Flame Aura", kind = "aura", price = 900, colors = { c(255, 120, 30) }, desc = "You are literally on fire.", icon = "☄️" },
+	{ id = "aura_void", name = "Void", kind = "aura", price = 1500, colors = { c(150, 60, 255) }, desc = "Dark purple energy.", icon = "🔮" },
+	{ id = "aura_hearts", name = "Lovestruck", kind = "aura", price = 700, colors = { c(255, 90, 150) }, desc = "Floating pink hearts.", icon = "💖" },
+	-- Perks
+	{ id = "perk_speed", name = "Speed Coil", kind = "perk", price = 1000, colors = { c(80, 200, 255) }, desc = "+4 walk speed.", icon = "⚡" },
+	{ id = "perk_jump", name = "Spring Shoes", kind = "perk", price = 1500, colors = { c(120, 255, 140) }, desc = "Jump a little higher.", icon = "🦘" },
+	{ id = "perk_coins", name = "Coin Magnet", kind = "perk", price = 2000, colors = { c(255, 214, 90) }, desc = "Earn 2x coins from everything.", icon = "🧲" },
+}
 
-local function istat(oyuncu: Player, ad: string): IntValue?
-	local ls = oyuncu:FindFirstChild("leaderstats")
-	local v = ls and ls:FindFirstChild(ad)
-	return if v and v:IsA("IntValue") then v else nil
+local byId: { [string]: Item } = {}
+for _, it in items do
+	byId[it.id] = it
 end
 
-local function denenecek&lt;T&gt;(f: () -&gt; T): (boolean, T?)
-	for deneme = 1, 3 do
-		local ok, s = pcall(f)
+return {
+	items = items,
+	byId = byId,
+	defaultTrail = "trail_frost",
+}
+</ProtectedString></Properties></Item></Item><Item class="ServerScriptService" referent="RBX0000000E"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="ModuleScript" referent="RBX0000000A"><Properties><string name="Name">Veri</string><ProtectedString name="Source">--!strict
+-- Player data (server only): coins, wins, owned shop items, equipped cosmetics, best time.
+-- Loaded once on join, autosaved, saved on leave and on shutdown.
+-- If loading fails we never save over the old data (prevents wiping progress).
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local DataStoreService = game:GetService("DataStoreService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Katalog = require(ReplicatedStorage:WaitForChild("Katalog"))
+
+export type Profil = {
+	coins: number,
+	wins: number,
+	best: number, -- best finish time in seconds (0 = none)
+	owned: { [string]: boolean },
+	trail: string?,
+	aura: string?,
+	perks: { [string]: boolean },
+	yuklendi: boolean,
+	kirli: boolean,
+}
+
+local depo = DataStoreService:GetDataStore("DedokistanTower_v2")
+local eskiDepo = DataStoreService:GetDataStore("DedokistanKule_v1") -- old: wins only
+local siralama = DataStoreService:GetOrderedDataStore("DedokistanTowerWins_v2")
+
+local profiller: { [Player]: Profil } = {}
+local Veri = {}
+
+local function dene&lt;T&gt;(f: () -&gt; T): (boolean, T?)
+	for i = 1, 3 do
+		local ok, sonuc = pcall(f)
 		if ok then
-			return true, s
+			return true, sonuc
 		end
-		task.wait(deneme * 2)
+		warn("[Data] attempt " .. i .. " failed: " .. tostring(sonuc))
+		task.wait(i * 1.5)
 	end
 	return false, nil
 end
 
-Players.PlayerAdded:Connect(function(oyuncu)
-	local ls = Instance.new("Folder")
-	ls.Name = "leaderstats"
-	local kat = Instance.new("IntValue")
-	kat.Name = "Kat"
-	kat.Parent = ls
-	local kaz = Instance.new("IntValue")
-	kaz.Name = "Kazanma"
-	kaz.Parent = ls
-	ls.Parent = oyuncu
-	girisZamani[oyuncu] = os.clock()
-	task.spawn(function()
-		local ok, v = denenecek(function()
-			return kayit:GetAsync("u" .. oyuncu.UserId)
-		end)
-		if ok and typeof(v) == "number" and oyuncu.Parent then
-			kaz.Value += math.clamp(math.floor(v), 0, 1e7)
-			oyuncu:SetAttribute("KayitYuklendi", true)
-		elseif ok then
-			oyuncu:SetAttribute("KayitYuklendi", true)
+local function csv(t: { [string]: boolean }): string
+	local l = {}
+	for k, v in t do
+		if v then
+			table.insert(l, k)
 		end
-	end)
-end)
-
-local function kaydet(oyuncu: Player)
-	if not oyuncu:GetAttribute("KayitYuklendi") then
-		return -- yüklenemediyse üzerine yazma (veri kaybını önle)
 	end
-	local v = istat(oyuncu, "Kazanma")
-	if not v then
-		return
-	end
-	local deger = v.Value
-	denenecek(function()
-		return kayit:UpdateAsync("u" .. oyuncu.UserId, function(eski)
-			return math.max(if typeof(eski) == "number" then eski else 0, deger)
-		end)
-	end)
+	table.sort(l)
+	return table.concat(l, ",")
 end
 
-Players.PlayerRemoving:Connect(function(oyuncu)
-	kaydet(oyuncu)
-	kazandi[oyuncu] = nil
-	girisZamani[oyuncu] = nil
+-- Everything the client may know about its own profile goes into attributes / leaderstats.
+local function yansit(p: Player, pr: Profil)
+	local ls = p:FindFirstChild("leaderstats")
+	if ls then
+		local c = ls:FindFirstChild("Coins")
+		if c and c:IsA("IntValue") then
+			c.Value = pr.coins
+		end
+		local w = ls:FindFirstChild("Wins")
+		if w and w:IsA("IntValue") then
+			w.Value = pr.wins
+		end
+	end
+	p:SetAttribute("Owned", csv(pr.owned))
+	p:SetAttribute("Perks", csv(pr.perks))
+	p:SetAttribute("Trail", pr.trail or "")
+	p:SetAttribute("Aura", pr.aura or "")
+	p:SetAttribute("Best", pr.best)
+	p:SetAttribute("DataLoaded", pr.yuklendi)
+end
+
+local function sayi(x: unknown, enCok: number): number
+	if typeof(x) ~= "number" or x ~= x then
+		return 0
+	end
+	return math.clamp(math.floor(x), 0, enCok)
+end
+
+local function coz(ham: unknown): Profil
+	local pr: Profil = {
+		coins = 0, wins = 0, best = 0, owned = {}, trail = nil, aura = nil, perks = {},
+		yuklendi = true, kirli = false,
+	}
+	if typeof(ham) == "table" then
+		local t = ham :: any
+		pr.coins = sayi(t.c, 1e9)
+		pr.wins = sayi(t.w, 1e7)
+		pr.best = sayi(t.b, 1e6)
+		if typeof(t.o) == "table" then
+			for _, id in t.o do
+				if typeof(id) == "string" and Katalog.byId[id] then
+					pr.owned[id] = true
+				end
+			end
+		end
+		if typeof(t.t) == "string" and pr.owned[t.t] then
+			pr.trail = t.t
+		end
+		if typeof(t.a) == "string" and pr.owned[t.a] then
+			pr.aura = t.a
+		end
+		if typeof(t.p) == "table" then
+			for _, id in t.p do
+				if typeof(id) == "string" and pr.owned[id] then
+					pr.perks[id] = true
+				end
+			end
+		end
+	end
+	-- the free trail is always owned
+	pr.owned[Katalog.defaultTrail] = true
+	return pr
+end
+
+local function paketle(pr: Profil): { [string]: any }
+	local o, ps = {}, {}
+	for id in pr.owned do
+		table.insert(o, id)
+	end
+	for id in pr.perks do
+		table.insert(ps, id)
+	end
+	return { c = pr.coins, w = pr.wins, b = pr.best, o = o, t = pr.trail, a = pr.aura, p = ps }
+end
+
+function Veri.al(p: Player): Profil?
+	return profiller[p]
+end
+
+function Veri.kaydet(p: Player)
+	local pr = profiller[p]
+	if not pr or not pr.yuklendi or not pr.kirli then
+		return
+	end
+	pr.kirli = false
+	local veri = paketle(pr)
+	local ok = dene(function()
+		return depo:SetAsync("u" .. p.UserId, veri)
+	end)
+	if not ok then
+		pr.kirli = true
+	end
+	if pr.wins &gt; 0 then
+		dene(function()
+			return siralama:SetAsync(tostring(p.UserId), pr.wins)
+		end)
+	end
+end
+
+function Veri.degistir(p: Player, f: (Profil) -&gt; ())
+	local pr = profiller[p]
+	if not pr then
+		return
+	end
+	f(pr)
+	pr.kirli = true
+	yansit(p, pr)
+end
+
+-- Adds coins. Coin Magnet doubles it. Returns the amount actually added.
+function Veri.paraEkle(p: Player, miktar: number): number
+	local pr = profiller[p]
+	if not pr or miktar &lt;= 0 then
+		return 0
+	end
+	if pr.perks.perk_coins then
+		miktar *= 2
+	end
+	miktar = math.floor(miktar)
+	Veri.degistir(p, function(x)
+		x.coins = math.min(x.coins + miktar, 1e9)
+	end)
+	return miktar
+end
+
+function Veri.siralama(): OrderedDataStore
+	return siralama
+end
+
+local function yukle(p: Player)
+	local ls = p:FindFirstChild("leaderstats")
+	if not ls then
+		ls = Instance.new("Folder")
+		ls.Name = "leaderstats"
+		ls.Parent = p
+	end
+	for _, ad in { "Wins", "Coins" } do
+		if not ls:FindFirstChild(ad) then
+			local v = Instance.new("IntValue")
+			v.Name = ad
+			v.Parent = ls
+		end
+	end
+	local ok, ham = dene(function()
+		return depo:GetAsync("u" .. p.UserId)
+	end)
+	if not p.Parent then
+		return
+	end
+	local pr: Profil
+	if ok then
+		pr = coz(ham)
+		if ham == nil then
+			-- carry wins over from the first version of the game
+			local ok2, eski = dene(function()
+				return eskiDepo:GetAsync("u" .. p.UserId)
+			end)
+			if ok2 and typeof(eski) == "number" then
+				pr.wins = sayi(eski, 1e7)
+				pr.kirli = true
+			end
+		end
+		if not pr.trail then
+			pr.trail = Katalog.defaultTrail
+		end
+	else
+		pr = coz(nil)
+		pr.yuklendi = false -- play normally, but never save
+	end
+	profiller[p] = pr
+	yansit(p, pr)
+	p:SetAttribute("ProfileReady", true)
+end
+
+Players.PlayerAdded:Connect(yukle)
+for _, p in Players:GetPlayers() do
+	task.spawn(yukle, p)
+end
+
+Players.PlayerRemoving:Connect(function(p)
+	Veri.kaydet(p)
+	profiller[p] = nil
 end)
+
+-- autosave
+task.spawn(function()
+	while true do
+		task.wait(90)
+		for _, p in Players:GetPlayers() do
+			task.spawn(Veri.kaydet, p)
+		end
+	end
+end)
+
 game:BindToClose(function()
 	if RunService:IsStudio() then
 		return
 	end
 	local bekleyen = 0
-	for _, o in Players:GetPlayers() do
+	for _, p in Players:GetPlayers() do
 		bekleyen += 1
 		task.spawn(function()
-			kaydet(o)
+			Veri.kaydet(p)
 			bekleyen -= 1
 		end)
 	end
@@ -465,116 +313,1063 @@ game:BindToClose(function()
 	end
 end)
 
--- ------------------------------------------------------------------ ölüm ve bitiş denetimi (sunucu)
-local olumParam = OverlapParams.new()
-olumParam.FilterType = Enum.RaycastFilterType.Include
+return Veri
+</ProtectedString></Properties></Item><Item class="Script" referent="RBX0000000B"><Properties><string name="Name">Magaza</string><ProtectedString name="Source">--!strict
+-- Shop (server): buying and equipping trails, auras and perks.
+-- The client only REQUESTS; prices, balances and ownership are checked here.
 
-local function kok(oyuncu: Player): (BasePart?, Humanoid?)
-	local c = oyuncu.Character
-	if not c then
-		return nil, nil
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local Katalog = require(ReplicatedStorage:WaitForChild("Katalog"))
+local Veri = require(ServerScriptService:WaitForChild("Veri"))
+
+local ag = Instance.new("Folder")
+ag.Name = "Shop"
+local istek = Instance.new("RemoteEvent")
+istek.Name = "Request"
+istek.Parent = ag
+local sonuc = Instance.new("RemoteEvent")
+sonuc.Name = "Result"
+sonuc.Parent = ag
+ag.Parent = ReplicatedStorage
+
+-- simple token bucket per player
+local kovalar: { [Player]: { t: number, son: number } } = {}
+local function izin(p: Player): boolean
+	local simdi = os.clock()
+	local k = kovalar[p]
+	if not k then
+		k = { t = 6, son = simdi }
+		kovalar[p] = k
 	end
-	local r = c:FindFirstChild("HumanoidRootPart")
-	local h = c:FindFirstChildOfClass("Humanoid")
-	if r and r:IsA("BasePart") and h and h.Health &gt; 0 then
-		return r, h
+	k.t = math.min(6, k.t + (simdi - k.son) * 2)
+	k.son = simdi
+	if k.t &lt; 1 then
+		return false
 	end
-	return nil, nil
+	k.t -= 1
+	return true
+end
+Players.PlayerRemoving:Connect(function(p)
+	kovalar[p] = nil
+end)
+
+-- ------------------------------------------------------------------ cosmetics on the character
+local AURA: { [string]: { tex: string, rate: number, size: number, speed: NumberRange, life: NumberRange, light: number, acc: Vector3 } } = {
+	aura_sparkle = { tex = "rbxasset://textures/particles/sparkles_main.dds", rate = 18, size = 0.6, speed = NumberRange.new(1, 3), life = NumberRange.new(0.6, 1.2), light = 1, acc = Vector3.new(0, 2, 0) },
+	aura_snow = { tex = "rbxasset://textures/particles/sparkles_main.dds", rate = 30, size = 0.35, speed = NumberRange.new(0.5, 1.5), life = NumberRange.new(1.5, 2.5), light = 0.4, acc = Vector3.new(0, -4, 0) },
+	aura_flame = { tex = "rbxasset://textures/particles/fire_main.dds", rate = 40, size = 1.6, speed = NumberRange.new(2, 4), life = NumberRange.new(0.4, 0.8), light = 1, acc = Vector3.new(0, 6, 0) },
+	aura_void = { tex = "rbxasset://textures/particles/smoke_main.dds", rate = 25, size = 2.2, speed = NumberRange.new(0.5, 1.5), life = NumberRange.new(0.8, 1.4), light = 0.8, acc = Vector3.new(0, 1, 0) },
+	aura_hearts = { tex = "rbxasset://textures/particles/sparkles_main.dds", rate = 10, size = 0.9, speed = NumberRange.new(1, 2), life = NumberRange.new(1, 1.6), light = 0.6, acc = Vector3.new(0, 3, 0) },
+}
+
+local function renkDizisi(renkler: { Color3 }): ColorSequence
+	if #renkler == 1 then
+		return ColorSequence.new(renkler[1])
+	end
+	local k = {}
+	for i, r in renkler do
+		table.insert(k, ColorSequenceKeypoint.new((i - 1) / (#renkler - 1), r))
+	end
+	return ColorSequence.new(k)
 end
 
-local function bitirdi(oyuncu: Player)
-	if kazandi[oyuncu] == tur then
+local function giydir(p: Player)
+	local karakter = p.Character
+	local kok = karakter and karakter:FindFirstChild("HumanoidRootPart")
+	local h = karakter and karakter:FindFirstChildOfClass("Humanoid")
+	if not kok or not kok:IsA("BasePart") or not h then
 		return
 	end
-	kazandi[oyuncu] = tur
-	local v = istat(oyuncu, "Kazanma")
-	if v then
-		v.Value += 1
+	local pr = Veri.al(p)
+	if not pr then
+		return
 	end
-	local kalan = (kule:GetAttribute("Bitis") :: number) - workspace:GetServerTimeNow()
-	local sure = TUR_SURESI - math.max(0, kalan)
-	duyuru:FireAllClients("bitti", oyuncu.DisplayName, math.floor(sure))
+	for _, c in kok:GetChildren() do
+		if c:GetAttribute("TowerCosmetic") then
+			c:Destroy()
+		end
+	end
+
+	-- trail
+	local iz = pr.trail and Katalog.byId[pr.trail]
+	if iz then
+		local a0 = Instance.new("Attachment")
+		a0.Position = Vector3.new(0, 0.9, 0)
+		a0:SetAttribute("TowerCosmetic", true)
+		a0.Parent = kok
+		local a1 = Instance.new("Attachment")
+		a1.Position = Vector3.new(0, -0.9, 0)
+		a1:SetAttribute("TowerCosmetic", true)
+		a1.Parent = kok
+		local t = Instance.new("Trail")
+		t.Attachment0 = a0
+		t.Attachment1 = a1
+		t.Color = renkDizisi(iz.colors)
+		t.Lifetime = 0.7
+		t.MinLength = 0.05
+		t.LightEmission = 0.8
+		t.FaceCamera = true
+		t.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
+		t.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0.2) })
+		t:SetAttribute("TowerCosmetic", true)
+		t.Parent = kok
+	end
+
+	-- aura
+	local au = pr.aura and Katalog.byId[pr.aura]
+	local ayar = pr.aura and AURA[pr.aura]
+	if au and ayar then
+		local e = Instance.new("ParticleEmitter")
+		e.Texture = ayar.tex
+		e.Rate = ayar.rate
+		e.Lifetime = ayar.life
+		e.Speed = ayar.speed
+		e.SpreadAngle = Vector2.new(180, 180)
+		e.Acceleration = ayar.acc
+		e.LightEmission = ayar.light
+		e.Color = renkDizisi(au.colors)
+		e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, ayar.size), NumberSequenceKeypoint.new(1, 0) })
+		e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+		e.RotSpeed = NumberRange.new(-90, 90)
+		e:SetAttribute("TowerCosmetic", true)
+		e.Parent = kok
+		local l = Instance.new("PointLight")
+		l.Color = au.colors[1]
+		l.Range = 10
+		l.Brightness = 1.2
+		l:SetAttribute("TowerCosmetic", true)
+		l.Parent = kok
+	end
+
+	-- perks
+	h.WalkSpeed = if pr.perks.perk_speed then 20 else 16
+	if h.UseJumpPower then
+		h.JumpPower = if pr.perks.perk_jump then 58 else 50
+	else
+		h.JumpHeight = if pr.perks.perk_jump then 9.6 else 7.2
+	end
 end
 
-local sayac = 0
+local function kur(p: Player)
+	p.CharacterAdded:Connect(function()
+		task.wait(0.2)
+		giydir(p)
+	end)
+	-- the try-on system may re-apply the avatar; put cosmetics back afterwards
+	p.CharacterAppearanceLoaded:Connect(function()
+		task.wait(0.5)
+		giydir(p)
+	end)
+	p:GetAttributeChangedSignal("ProfileReady"):Connect(function()
+		giydir(p)
+	end)
+end
+Players.PlayerAdded:Connect(kur)
+for _, p in Players:GetPlayers() do
+	kur(p)
+end
+
+-- ------------------------------------------------------------------ requests
+-- ("buy", id) | ("equip", id) | ("unequip", kind)
+istek.OnServerEvent:Connect(function(p: Player, islem: unknown, deger: unknown)
+	if typeof(islem) ~= "string" or typeof(deger) ~= "string" or #deger &gt; 40 then
+		return
+	end
+	if not izin(p) then
+		return
+	end
+	local pr = Veri.al(p)
+	if not pr then
+		sonuc:FireClient(p, false, "Your data is still loading...")
+		return
+	end
+
+	if islem == "unequip" then
+		Veri.degistir(p, function(x)
+			if deger == "aura" then
+				x.aura = nil
+			end
+		end)
+		giydir(p)
+		return
+	end
+
+	local it = Katalog.byId[deger]
+	if not it then
+		return
+	end
+
+	if islem == "buy" then
+		if pr.owned[it.id] then
+			sonuc:FireClient(p, false, "You already own " .. it.name .. ".")
+			return
+		end
+		if not pr.yuklendi then
+			sonuc:FireClient(p, false, "Your data could not load, so the shop is disabled to protect your coins. Rejoin!")
+			return
+		end
+		if pr.coins &lt; it.price then
+			sonuc:FireClient(p, false, "Not enough coins! You need " .. (it.price - pr.coins) .. " more.")
+			return
+		end
+		Veri.degistir(p, function(x)
+			x.coins -= it.price
+			x.owned[it.id] = true
+			if it.kind == "trail" then
+				x.trail = it.id
+			elseif it.kind == "aura" then
+				x.aura = it.id
+			else
+				x.perks[it.id] = true
+			end
+		end)
+		task.spawn(Veri.kaydet, p)
+		giydir(p)
+		sonuc:FireClient(p, true, "Purchased " .. it.icon .. " " .. it.name .. "!", it.id)
+	elseif islem == "equip" then
+		if not pr.owned[it.id] then
+			return
+		end
+		Veri.degistir(p, function(x)
+			if it.kind == "trail" then
+				x.trail = it.id
+			elseif it.kind == "aura" then
+				x.aura = if x.aura == it.id then nil else it.id
+			else
+				x.perks[it.id] = if x.perks[it.id] then nil else true
+			end
+		end)
+		giydir(p)
+	end
+end)
+</ProtectedString></Properties></Item><Item class="Script" referent="RBX0000000C"><Properties><string name="Name">Dunya</string><ProtectedString name="Source">--!strict
+-- DEDOKISTAN TOWER (server)
+-- A tower built from random floors. No checkpoints: fall and you start over.
+-- Every round is timed; when time runs out the tower is reshuffled.
+-- Coins: reach new floors, grab floating coins, finish the tower. Spend them in the shop.
+-- The try-on system (DenemeOdasi) still works: climb wearing the limiteds you picked in the app.
+-- All gameplay decisions (deaths, coins, finishes) are made on the server.
+
+local Players = game:GetService("Players")
+local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CollectionService = game:GetService("CollectionService")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local Veri = require(ServerScriptService:WaitForChild("Veri"))
+
+local FLOORS = 8
+local FLOOR_H = 18
+local ROUND_TIME = 7 * 60
+local RADIUS = 13
+local SHAFT = 44
+local TOP_Y = FLOORS * FLOOR_H
+
+-- ------------------------------------------------------------------ shared state
+local net = Instance.new("Folder")
+net.Name = "Kule"
+net:SetAttribute("Bitis", 0)
+net:SetAttribute("KatSayisi", FLOORS)
+net:SetAttribute("KatYukseklik", FLOOR_H)
+net:SetAttribute("Katlar", "")
+net:SetAttribute("Round", 0)
+local duyuru = Instance.new("RemoteEvent") -- server -&gt; client only
+duyuru.Name = "Duyuru"
+duyuru.Parent = net
+net.Parent = ReplicatedStorage
+
+local lobby = Instance.new("Folder")
+lobby.Name = "Lobby"
+lobby.Parent = workspace
+
+local towerFolder: Folder? = nil
+local killers: { BasePart } = {}
+local movers: { (number) -&gt; () } = {}
+local coins: { { part: BasePart, id: string } } = {}
+local round = 0
+local roundStart = 0
+local firstFinisher = false
+
+-- ------------------------------------------------------------------ helpers
+local function part(name: string, size: Vector3, cf: CFrame, color: Color3, mat: Enum.Material?, parent: Instance): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.Size = size
+	p.CFrame = cf
+	p.Color = color
+	p.Material = mat or Enum.Material.SmoothPlastic
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = parent
+	return p
+end
+
+local function light(p: BasePart, color: Color3, range: number, brightness: number)
+	local l = Instance.new("PointLight")
+	l.Color = color
+	l.Range = range
+	l.Brightness = brightness
+	l.Parent = p
+end
+
+local function label(parent: Instance, text: string, size: number, color: Color3, font: Enum.Font): TextLabel
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.new(1, 0, size, 0)
+	t.BackgroundTransparency = 1
+	t.Text = text
+	t.TextColor3 = color
+	t.Font = font
+	t.TextScaled = true
+	t.Parent = parent
+	return t
+end
+
+local function sign(p: BasePart, face: Enum.NormalId, pps: number): SurfaceGui
+	local g = Instance.new("SurfaceGui")
+	g.Face = face
+	g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	g.PixelsPerStud = pps
+	g.LightInfluence = 0
+	g.Parent = p
+	return g
+end
+
+local RED = Color3.fromRGB(255, 40, 60)
+local PURPLE = Color3.fromRGB(124, 92, 255)
+local CYAN = Color3.fromRGB(60, 220, 255)
+local GOLD = Color3.fromRGB(255, 214, 90)
+local PINE = Color3.fromRGB(20, 90, 50)
+
+-- ------------------------------------------------------------------ lobby (static)
+part("Ground", Vector3.new(260, 2, 260), CFrame.new(0, -1, 30), Color3.fromRGB(235, 242, 255), Enum.Material.Snow, lobby)
+local shaftFloor = part("ShaftFloor", Vector3.new(SHAFT, 0.2, SHAFT), CFrame.new(0, 0.05, 0), Color3.fromRGB(40, 38, 58), Enum.Material.Marble, lobby)
+light(shaftFloor, PURPLE, 30, 1)
+
+local spawnPad = Instance.new("SpawnLocation")
+spawnPad.Name = "Spawn"
+spawnPad.Anchored = true
+spawnPad.Size = Vector3.new(14, 0.4, 14)
+spawnPad.CFrame = CFrame.new(0, 0.2, 40)
+spawnPad.Color = PURPLE
+spawnPad.Material = Enum.Material.Neon
+spawnPad.Transparency = 0.25
+spawnPad.Duration = 0
+spawnPad.Neutral = true
+spawnPad.Parent = lobby
+-- spawn ring
+for i = 0, 15 do
+	local a = i / 16 * math.pi * 2
+	local b = part("SpawnRing", Vector3.new(1, 0.5, 2.8), CFrame.new(math.cos(a) * 9, 0.25, 40 + math.sin(a) * 9) * CFrame.Angles(0, -a, 0), CYAN, Enum.Material.Neon, lobby)
+	b.CanCollide = false
+end
+-- walkway into the tower
+part("Walkway", Vector3.new(12, 0.3, 16), CFrame.new(0, 0.15, 29), Color3.fromRGB(50, 48, 70), Enum.Material.Marble, lobby)
+for _, x in { -6.2, 6.2 } do
+	local e = part("WalkwayEdge", Vector3.new(0.4, 0.4, 16), CFrame.new(x, 0.2, 29), CYAN, Enum.Material.Neon, lobby)
+	e.CanCollide = false
+end
+
+-- glass shaft with a door on the lobby side
+local wallH = TOP_Y + 30
+local function wall(size: Vector3, pos: Vector3)
+	local w = part("ShaftWall", size, CFrame.new(pos), Color3.fromRGB(120, 110, 200), Enum.Material.Glass, lobby)
+	w.Transparency = 0.82
+end
+wall(Vector3.new(SHAFT + 2, wallH, 1), Vector3.new(0, wallH / 2, -SHAFT / 2))
+wall(Vector3.new(1, wallH, SHAFT), Vector3.new(SHAFT / 2, wallH / 2, 0))
+wall(Vector3.new(1, wallH, SHAFT), Vector3.new(-SHAFT / 2, wallH / 2, 0))
+wall(Vector3.new(17, wallH, 1), Vector3.new(-14.5, wallH / 2, SHAFT / 2))
+wall(Vector3.new(17, wallH, 1), Vector3.new(14.5, wallH / 2, SHAFT / 2))
+wall(Vector3.new(12, wallH - 14, 1), Vector3.new(0, 14 + (wallH - 14) / 2, SHAFT / 2))
+-- door frame
+for _, x in { -6.3, 6.3 } do
+	part("DoorFrame", Vector3.new(0.6, 14, 1.4), CFrame.new(x, 7, SHAFT / 2), GOLD, Enum.Material.Neon, lobby)
+end
+part("DoorFrame", Vector3.new(13.2, 0.6, 1.4), CFrame.new(0, 14, SHAFT / 2), GOLD, Enum.Material.Neon, lobby)
+
+-- floor rings on the shaft walls
+for i = 1, FLOORS do
+	local y = i * FLOOR_H
+	local col = Color3.fromHSV(i / FLOORS * 0.8, 0.6, 1)
+	for _, d in { { 0, SHAFT / 2 - 0.6, SHAFT, 0.3 }, { 0, -SHAFT / 2 + 0.6, SHAFT, 0.3 }, { SHAFT / 2 - 0.6, 0, 0.3, SHAFT }, { -SHAFT / 2 + 0.6, 0, 0.3, SHAFT } } do
+		local c = part("FloorLine", Vector3.new(d[3], 0.25, d[4]), CFrame.new(d[1], y - 1.2, d[2]), col, Enum.Material.Neon, lobby)
+		c.CanCollide = false
+	end
+end
+
+-- big title sign above the door
+do
+	local board = part("TitleSign", Vector3.new(44, 12, 1), CFrame.new(0, 22, SHAFT / 2 + 1.2), Color3.fromRGB(14, 14, 22), nil, lobby)
+	local g = sign(board, Enum.NormalId.Back, 30)
+	local l = Instance.new("UIListLayout")
+	l.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	l.VerticalAlignment = Enum.VerticalAlignment.Center
+	l.Parent = g
+	local t = label(g, "DEDOKISTAN TOWER", 0.55, Color3.new(1, 1, 1), Enum.Font.GothamBlack)
+	local grad = Instance.new("UIGradient")
+	grad.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, CYAN), ColorSequenceKeypoint.new(0.5, Color3.new(1, 1, 1)), ColorSequenceKeypoint.new(1, PURPLE) })
+	grad.Parent = t
+	task.spawn(function()
+		while true do
+			grad.Rotation = (grad.Rotation + 2) % 360
+			task.wait(0.05)
+		end
+	end)
+	label(g, "NO CHECKPOINTS  ·  FALL = START OVER  ·  THE TOWER CHANGES EVERY ROUND", 0.22, CYAN, Enum.Font.GothamBold)
+	local edge = part("TitleEdge", Vector3.new(45, 13, 0.6), CFrame.new(0, 22, SHAFT / 2 + 0.8), PURPLE, Enum.Material.Neon, lobby)
+	light(edge, PURPLE, 40, 1.5)
+end
+
+-- Christmas tree
+do
+	local base = Vector3.new(-34, 0, 44)
+	part("TreeTrunk", Vector3.new(3, 5, 3), CFrame.new(base + Vector3.new(0, 2.5, 0)), Color3.fromRGB(90, 55, 30), Enum.Material.Wood, lobby)
+	for i = 0, 4 do
+		local r = 16 - i * 3
+		local h = part("TreeLayer", Vector3.new(4, r, r), CFrame.new(base + Vector3.new(0, 6 + i * 4.2, 0)) * CFrame.Angles(0, 0, math.rad(90)), PINE, Enum.Material.Grass, lobby)
+		h.Shape = Enum.PartType.Cylinder
+		for j = 0, 7 do
+			local a = j / 8 * math.pi * 2 + i
+			local b = part("Ornament", Vector3.new(1, 1, 1), CFrame.new(base + Vector3.new(math.cos(a) * r / 2, 5 + i * 4.2, math.sin(a) * r / 2)), Color3.fromHSV((j * 0.13 + i * 0.3) % 1, 0.8, 1), Enum.Material.Neon, lobby)
+			b.Shape = Enum.PartType.Ball
+			b.CanCollide = false
+			CollectionService:AddTag(b, "TowerBlink")
+		end
+	end
+	local star = part("TreeStar", Vector3.new(3, 3, 3), CFrame.new(base + Vector3.new(0, 26.5, 0)), GOLD, Enum.Material.Neon, lobby)
+	star.Shape = Enum.PartType.Ball
+	light(star, GOLD, 40, 3)
+	CollectionService:AddTag(star, "TowerSpin")
+	-- presents
+	for j = 0, 5 do
+		local a = j / 6 * math.pi * 2
+		local s = 2 + (j % 3)
+		local gift = part("Gift", Vector3.new(s, s, s), CFrame.new(base + Vector3.new(math.cos(a) * 9, s / 2, math.sin(a) * 9)) * CFrame.Angles(0, a, 0), Color3.fromHSV(j / 6, 0.7, 0.95), nil, lobby)
+		part("Ribbon", Vector3.new(s + 0.05, s + 0.05, 0.4), gift.CFrame, Color3.new(1, 1, 1), nil, lobby).CanCollide = false
+	end
+end
+
+-- Shop stand
+do
+	local base = CFrame.new(34, 0, 44) * CFrame.Angles(0, math.rad(-100), 0)
+	part("ShopCounter", Vector3.new(14, 4, 4), base * CFrame.new(0, 2, 0), Color3.fromRGB(40, 30, 60), Enum.Material.Wood, lobby)
+	part("ShopTop", Vector3.new(14.4, 0.4, 4.4), base * CFrame.new(0, 4.2, 0), GOLD, Enum.Material.Neon, lobby)
+	for _, x in { -6.5, 6.5 } do
+		part("ShopPole", Vector3.new(0.8, 10, 0.8), base * CFrame.new(x, 5, -1.5), Color3.fromRGB(240, 240, 255), Enum.Material.Metal, lobby)
+	end
+	-- striped awning
+	for i = 0, 6 do
+		part("Awning", Vector3.new(2, 0.3, 5), base * CFrame.new(-6 + i * 2, 10.2, 0.2) * CFrame.Angles(math.rad(-15), 0, 0), if i % 2 == 0 then RED else Color3.new(1, 1, 1), nil, lobby)
+	end
+	local s = part("ShopSign", Vector3.new(12, 3, 0.4), base * CFrame.new(0, 12.5, -0.5), Color3.fromRGB(14, 14, 22), nil, lobby)
+	label(sign(s, Enum.NormalId.Back, 40), "🛒 SHOP", 1, GOLD, Enum.Font.GothamBlack)
+	light(s, GOLD, 20, 2)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "ShopPrompt"
+	prompt.ActionText = "Open Shop"
+	prompt.ObjectText = "Tower Shop"
+	prompt.MaxActivationDistance = 14
+	prompt.HoldDuration = 0
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = s
+	CollectionService:AddTag(prompt, "TowerShopPrompt")
+end
+
+-- Global leaderboard
+local boardList: Frame
+do
+	local b = part("Leaderboard", Vector3.new(18, 22, 1), CFrame.new(-38, 13, 14) * CFrame.Angles(0, math.rad(70), 0), Color3.fromRGB(14, 14, 22), nil, lobby)
+	local edge = part("LeaderboardEdge", Vector3.new(19, 23, 0.6), b.CFrame * CFrame.new(0, 0, 0.5), GOLD, Enum.Material.Neon, lobby)
+	light(edge, GOLD, 25, 1)
+	part("LeaderboardLeg", Vector3.new(1.5, 2, 1.5), b.CFrame * CFrame.new(0, -12, 0), Color3.fromRGB(30, 30, 40), Enum.Material.Metal, lobby)
+	local g = sign(b, Enum.NormalId.Back, 25)
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, 16)
+	pad.PaddingLeft = UDim.new(0, 18)
+	pad.PaddingRight = UDim.new(0, 18)
+	pad.Parent = g
+	local title = label(g, "🏆 TOP CLIMBERS", 0.1, GOLD, Enum.Font.GothamBlack)
+	title.Size = UDim2.new(1, 0, 0, 50)
+	boardList = Instance.new("Frame")
+	boardList.BackgroundTransparency = 1
+	boardList.Size = UDim2.new(1, 0, 1, -70)
+	boardList.Position = UDim2.fromOffset(0, 62)
+	boardList.Parent = g
+	local l = Instance.new("UIListLayout")
+	l.Padding = UDim.new(0, 6)
+	l.SortOrder = Enum.SortOrder.LayoutOrder
+	l.Parent = boardList
+end
+
+local nameCache: { [number]: string } = {}
+local function refreshBoard()
+	local ok, pages = pcall(function()
+		return Veri.siralama():GetSortedAsync(false, 10)
+	end)
+	if not ok or not pages then
+		return
+	end
+	local list = (pages :: any):GetCurrentPage()
+	for _, c in boardList:GetChildren() do
+		if c:IsA("TextLabel") then
+			c:Destroy()
+		end
+	end
+	for i, row in list do
+		local id = tonumber(row.key) or 0
+		local name = nameCache[id]
+		if not name then
+			local ok2, n = pcall(function()
+				return Players:GetNameFromUserIdAsync(id)
+			end)
+			name = if ok2 and n then n else "Player"
+			nameCache[id] = name
+		end
+		local t = Instance.new("TextLabel")
+		t.Size = UDim2.new(1, 0, 0, 40)
+		t.BackgroundColor3 = if i == 1 then Color3.fromRGB(90, 70, 20) elseif i &lt;= 3 then Color3.fromRGB(50, 46, 70) else Color3.fromRGB(28, 28, 40)
+		t.TextColor3 = if i == 1 then GOLD else Color3.new(1, 1, 1)
+		t.Font = Enum.Font.GothamBold
+		t.TextScaled = true
+		t.TextXAlignment = Enum.TextXAlignment.Left
+		t.Text = string.format("  #%d  %s  ·  %d wins", i, name or "Player", row.value)
+		t.LayoutOrder = i
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(0, 8)
+		c.Parent = t
+		t.Parent = boardList
+	end
+end
+task.spawn(function()
+	while true do
+		refreshBoard()
+		task.wait(75)
+	end
+end)
+
+-- snowfall over the whole map (one emitter, visible to everyone)
+do
+	local sky = part("SnowEmitter", Vector3.new(240, 1, 240), CFrame.new(0, TOP_Y + 40, 30), Color3.new(1, 1, 1), nil, lobby)
+	sky.Transparency = 1
+	sky.CanCollide = false
+	sky.CanQuery = false
+	local e = Instance.new("ParticleEmitter")
+	e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	e.Rate = 120
+	e.Lifetime = NumberRange.new(14, 18)
+	e.Speed = NumberRange.new(9, 13)
+	e.EmissionDirection = Enum.NormalId.Bottom
+	e.SpreadAngle = Vector2.new(15, 15)
+	e.Size = NumberSequence.new(0.35)
+	e.LightEmission = 0.4
+	e.Parent = sky
+end
+
+-- ------------------------------------------------------------------ floor builders
+-- Each floor is built in local space: start (0, 0, +14), exit landing (0, 18, -14).
+-- Floors are stacked with a 180° turn so one floor's exit is the next floor's start.
+-- Rule: paths leave towards +x and arrive from +x (prevents head bumps between floors).
+
+type Floor = { cf: CFrame, folder: Folder, color: Color3 }
+
+local function block(f: Floor, name: string, x: number, top: number, z: number, sx: number, sz: number, color: Color3?, mat: Enum.Material?): Part
+	return part(name, Vector3.new(sx, 1, sz), f.cf * CFrame.new(x, top - 0.5, z), color or f.color, mat or Enum.Material.SmoothPlastic, f.folder)
+end
+
+local function deadly(p: BasePart)
+	p.Color = RED
+	p.Material = Enum.Material.Neon
+	CollectionService:AddTag(p, "TowerKill")
+	table.insert(killers, p)
+end
+
+-- Spiral path: 1.5 turns, rising 18 studs. cb(i, x, top, z, angle).
+local function spiral(steps: number, cb: (number, number, number, number, number) -&gt; ())
+	local a0, a1 = 0.7, 3 * math.pi - 0.7
+	for i = 1, steps do
+		local a = a0 + (a1 - a0) * (i - 1) / (steps - 1)
+		local top = FLOOR_H * i / (steps + 1)
+		cb(i, math.sin(a) * RADIUS, top, math.cos(a) * RADIUS, a)
+	end
+end
+
+local function move(fn: (number) -&gt; ())
+	table.insert(movers, fn)
+end
+
+local BUILDERS: { { name: string, build: (Floor) -&gt; () } } = {
+	{
+		name = "Rainbow Steps",
+		build = function(f)
+			spiral(12, function(i, x, top, z)
+				block(f, "Step", x, top, z, 4.5, 4.5, Color3.fromHSV((i / 12) % 1, 0.6, 1), Enum.Material.Neon).Transparency = 0.1
+			end)
+		end,
+	},
+	{
+		name = "Lava Strips",
+		build = function(f)
+			spiral(11, function(i, x, top, z, a)
+				local b = block(f, "Stone", x, top, z, 5, 5, Color3.fromRGB(70, 60, 60), Enum.Material.Basalt)
+				if i % 2 == 0 then
+					local s = part("Lava", Vector3.new(1.8, 0.3, 5.02), b.CFrame * CFrame.Angles(0, a, 0) * CFrame.new(1.6, 0.62, 0), RED, Enum.Material.Neon, f.folder)
+					deadly(s)
+				end
+			end)
+		end,
+	},
+	{
+		name = "Vanishing Glass",
+		build = function(f)
+			spiral(12, function(i, x, top, z)
+				local b = block(f, "Glass", x, top, z, 4.5, 4.5, CYAN, Enum.Material.Glass)
+				if i % 2 == 1 then
+					local phase = (i % 4) * 0.8
+					move(function(t)
+						local on = ((t + phase) % 3.2) &lt; 2.2
+						local warn = ((t + phase) % 3.2) &gt; 1.7 and on
+						b.CanCollide = on
+						b.Transparency = if not on then 0.88 elseif warn then 0.5 else 0.1
+					end)
+				end
+			end)
+		end,
+	},
+	{
+		name = "Ice Rink",
+		build = function(f)
+			spiral(11, function(_, x, top, z, a)
+				local b = block(f, "Ice", x, top, z, 5.5, 3.6, Color3.fromRGB(190, 230, 255), Enum.Material.Ice)
+				b.CFrame = b.CFrame * CFrame.Angles(0, a, 0)
+				b.CustomPhysicalProperties = PhysicalProperties.new(0.9, 0.02, 0, 100, 1)
+			end)
+		end,
+	},
+	{
+		name = "Conveyor Chaos",
+		build = function(f)
+			spiral(11, function(i, x, top, z, a)
+				local b = block(f, "Conveyor", x, top, z, 6, 4, Color3.fromRGB(60, 60, 70), Enum.Material.DiamondPlate)
+				b.CFrame = b.CFrame * CFrame.Angles(0, a, 0)
+				local dir = (f.cf - f.cf.Position):VectorToWorldSpace(Vector3.new(-math.cos(a), 0, math.sin(a)))
+				b.AssemblyLinearVelocity = dir * (if i % 2 == 0 then 9 else -6)
+				local arrow = part("Arrow", Vector3.new(1.2, 0.1, 2.6), b.CFrame * CFrame.new(0, 0.55, 0), if i % 2 == 0 then RED else Color3.fromRGB(80, 255, 140), Enum.Material.Neon, f.folder)
+				arrow.CanCollide = false
+			end)
+		end,
+	},
+	{
+		name = "Spinning Blades",
+		build = function(f)
+			spiral(12, function(_, x, top, z)
+				block(f, "Step", x, top, z, 4.5, 4.5)
+			end)
+			part("Pillar", Vector3.new(4, FLOOR_H - 2, 4), f.cf * CFrame.new(0, FLOOR_H / 2 - 1, 0), Color3.fromRGB(30, 30, 40), Enum.Material.Metal, f.folder)
+			for j, y in { 5.5, 12 } do
+				local arm = part("Blade", Vector3.new(30, 0.8, 0.8), f.cf * CFrame.new(0, y, 0), RED, Enum.Material.Neon, f.folder)
+				arm.CanCollide = false
+				deadly(arm)
+				local center = f.cf * CFrame.new(0, y, 0)
+				local speed = if j == 1 then 0.9 else -1.15
+				move(function(t)
+					arm.CFrame = center * CFrame.Angles(0, t * speed, 0)
+				end)
+			end
+		end,
+	},
+	{
+		name = "Sliding Walls",
+		build = function(f)
+			spiral(11, function(_, x, top, z)
+				block(f, "Step", x, top, z, 5, 5)
+			end)
+			for j, y in { 3.5, 9, 14.5 } do
+				local w = part("Wall", Vector3.new(1.2, 3.2, 24), f.cf * CFrame.new(0, y, 0), RED, Enum.Material.Neon, f.folder)
+				w.CanCollide = false
+				w.Transparency = 0.2
+				deadly(w)
+				local phase = j * 1.7
+				move(function(t)
+					w.CFrame = f.cf * CFrame.new(math.sin(t * 0.8 + phase) * 17, y, 0)
+				end)
+			end
+		end,
+	},
+	{
+		name = "Tiny Tiles",
+		build = function(f)
+			spiral(13, function(i, x, top, z)
+				block(f, "Tile", x, top, z, 2.2, 2.2, Color3.fromHSV(0.55 + i * 0.02, 0.7, 1), Enum.Material.Neon)
+			end)
+		end,
+	},
+	{
+		name = "Bounce House",
+		build = function(f)
+			spiral(11, function(i, x, top, z)
+				local b = block(f, "Pad", x, top, z, 5, 5)
+				if i % 3 == 2 then
+					b.Color = Color3.fromRGB(80, 255, 140)
+					b.Material = Enum.Material.Neon
+					b:SetAttribute("Ziplat", 60)
+					CollectionService:AddTag(b, "TowerBounce")
+				end
+			end)
+		end,
+	},
+	{
+		name = "The Climb",
+		build = function(f)
+			block(f, "Step", 9, 1.5, 10, 5, 5)
+			local truss = Instance.new("TrussPart")
+			truss.Anchored = true
+			truss.Size = Vector3.new(2, 12, 2)
+			truss.CFrame = f.cf * CFrame.new(13, 6, 6)
+			truss.Color = f.color
+			truss.Parent = f.folder
+			block(f, "Landing", 11, 12, 1, 6, 6)
+			block(f, "Step", 9, 15, -7.5, 4, 4)
+			deadly(block(f, "Trap", -8, 6, 0, 8, 8))
+		end,
+	},
+	{
+		name = "Tightrope",
+		build = function(f)
+			block(f, "Beam", 10.5, 0, 14, 11, 1.4)
+			block(f, "Beam", 15, 3, 3, 1.4, 12)
+			block(f, "Step", 10, 6.5, -6, 3, 3)
+			block(f, "Beam", -1, 6.5, -6, 18, 1.4)
+			block(f, "Step", -13, 10, -3, 3, 3)
+			block(f, "Step", -13, 13.5, 4, 3, 3)
+			block(f, "Beam", -0.5, 13.5, 4, 21, 1.4)
+			block(f, "Step", 12, 15.5, -3, 3, 3)
+			block(f, "Step", 8, 17, -8, 3, 3)
+		end,
+	},
+	{
+		name = "Pendulums",
+		build = function(f)
+			spiral(11, function(_, x, top, z)
+				block(f, "Step", x, top, z, 5, 5, Color3.fromRGB(90, 80, 120), Enum.Material.Slate)
+			end)
+			for j = 0, 3 do
+				local a = 1.2 + j * 1.9
+				local pivot = f.cf * CFrame.new(math.sin(a) * RADIUS, FLOOR_H - 0.5, math.cos(a) * RADIUS)
+				local ball = part("Pendulum", Vector3.new(3.5, 3.5, 3.5), pivot, RED, Enum.Material.Neon, f.folder)
+				ball.Shape = Enum.PartType.Ball
+				ball.CanCollide = false
+				deadly(ball)
+				local rope = part("Rope", Vector3.new(0.3, 10, 0.3), pivot, Color3.fromRGB(200, 200, 210), Enum.Material.Metal, f.folder)
+				rope.CanCollide = false
+				rope.CanQuery = false
+				local len = 6 + (j % 2) * 3
+				local phase = j * 1.3
+				move(function(t)
+					local swing = math.sin(t * 1.6 + phase) * math.rad(65)
+					local rot = pivot * CFrame.Angles(0, a, 0) * CFrame.Angles(0, 0, swing)
+					ball.CFrame = rot * CFrame.new(0, -len, 0)
+					rope.Size = Vector3.new(0.3, len, 0.3)
+					rope.CFrame = rot * CFrame.new(0, -len / 2, 0)
+				end)
+			end
+		end,
+	},
+	{
+		name = "Laser Grid",
+		build = function(f)
+			spiral(11, function(_, x, top, z)
+				block(f, "Step", x, top, z, 5, 5, Color3.fromRGB(30, 30, 44), Enum.Material.Metal)
+			end)
+			for j, y in { 2.5, 6.5, 10.5, 14.5 } do
+				local laser = part("Laser", Vector3.new(SHAFT - 4, 0.4, 0.4), f.cf * CFrame.new(0, y + 1.2, 0) * CFrame.Angles(0, j * 0.8, 0), RED, Enum.Material.Neon, f.folder)
+				laser.CanCollide = false
+				deadly(laser)
+				local phase = j * 0.9
+				local home = laser.CFrame
+				move(function(t)
+					local c = (t + phase) % 4
+					if c &lt; 2 then
+						laser.Transparency = 0 -- on
+						laser.CFrame = home
+					elseif c &lt; 3 then
+						laser.Transparency = 1 -- off: move it far away so it cannot hurt
+						laser.CFrame = home + Vector3.new(0, -5000, 0)
+					else
+						-- warning blink before turning on
+						laser.Transparency = if math.floor(t * 10) % 2 == 0 then 0.7 else 1
+						laser.CFrame = home + Vector3.new(0, -5000, 0)
+					end
+				end)
+			end
+		end,
+	},
+}
+
+-- ------------------------------------------------------------------ build the tower
+local function buildTower()
+	round += 1
+	firstFinisher = false
+	if towerFolder then
+		towerFolder:Destroy()
+	end
+	table.clear(killers)
+	table.clear(movers)
+	table.clear(coins)
+
+	local tf = Instance.new("Folder")
+	tf.Name = "Tower"
+	local order = {}
+	for i = 1, #BUILDERS do
+		order[i] = i
+	end
+	local rng = Random.new()
+	rng:Shuffle(order)
+	local names = {}
+	for i = 1, FLOORS do
+		local b = BUILDERS[order[(i - 1) % #order + 1]]
+		local ff = Instance.new("Folder")
+		ff.Name = string.format("%02d_%s", i, b.name)
+		ff.Parent = tf
+		local f: Floor = {
+			cf = CFrame.new(0, (i - 1) * FLOOR_H, 0) * CFrame.Angles(0, if i % 2 == 0 then math.pi else 0, 0),
+			folder = ff,
+			color = Color3.fromHSV((i / FLOORS * 0.75 + rng:NextNumber() * 0.1) % 1, 0.55, 1),
+		}
+		b.build(f)
+		local landing = block(f, "Landing", 0, FLOOR_H, -14, 10, 8, Color3.fromRGB(50, 48, 70), Enum.Material.Marble)
+		part("LandingEdge", Vector3.new(10.2, 0.2, 8.2), landing.CFrame * CFrame.new(0, -0.45, 0), f.color, Enum.Material.Neon, ff)
+		-- a floating coin on every floor, above the spiral path
+		local a = 0.7 + rng:NextNumber() * (3 * math.pi - 1.4)
+		local coinTop = FLOOR_H * (a - 0.7) / (3 * math.pi - 1.4) * 0.9 + 3
+		local coin = part("Coin", Vector3.new(0.5, 2.6, 2.6), f.cf * CFrame.new(math.sin(a) * RADIUS, coinTop, math.cos(a) * RADIUS), GOLD, Enum.Material.Neon, ff)
+		coin.Shape = Enum.PartType.Cylinder
+		coin.CanCollide = false
+		coin.CanQuery = false
+		light(coin, GOLD, 8, 1)
+		CollectionService:AddTag(coin, "TowerCoin")
+		local id = round .. "_" .. i
+		coin:SetAttribute("CoinId", id)
+		table.insert(coins, { part = coin, id = id })
+		table.insert(names, b.name)
+	end
+
+	-- the finish: golden platform and arch next to the last landing
+	local side = if FLOORS % 2 == 0 then 1 else -1
+	local finish = part("Finish", Vector3.new(SHAFT - 2, 1, 8), CFrame.new(0, TOP_Y - 0.3, side * 17), GOLD, Enum.Material.Neon, tf)
+	finish.Transparency = 0.1
+	light(finish, GOLD, 60, 3)
+	for _, x in { -9, 9 } do
+		part("Arch", Vector3.new(1.5, 12, 1.5), CFrame.new(x, TOP_Y + 6, side * 17), GOLD, Enum.Material.Neon, tf)
+	end
+	local top = part("ArchTop", Vector3.new(19.5, 2.5, 1.5), CFrame.new(0, TOP_Y + 12, side * 17), GOLD, Enum.Material.Neon, tf)
+	label(sign(top, if side == 1 then Enum.NormalId.Back else Enum.NormalId.Front, 20), "🏆 FINISH", 1, Color3.fromRGB(60, 30, 0), Enum.Font.GothamBlack)
+	-- firework emitter (bursts when someone finishes)
+	local fw = Instance.new("Attachment")
+	fw.Name = "Fireworks"
+	fw.Parent = top
+	local e = Instance.new("ParticleEmitter")
+	e.Name = "Burst"
+	e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	e.Rate = 0
+	e.Lifetime = NumberRange.new(1.2, 2)
+	e.Speed = NumberRange.new(25, 45)
+	e.SpreadAngle = Vector2.new(70, 70)
+	e.Acceleration = Vector3.new(0, -25, 0)
+	e.Drag = 1.5
+	e.LightEmission = 1
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.2), NumberSequenceKeypoint.new(1, 0) })
+	e.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, GOLD),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 90, 160)),
+		ColorSequenceKeypoint.new(1, CYAN),
+	})
+	e.Parent = fw
+
+	tf.Parent = workspace
+	towerFolder = tf
+	roundStart = workspace:GetServerTimeNow()
+	net:SetAttribute("Katlar", table.concat(names, "|"))
+	net:SetAttribute("Round", round)
+	net:SetAttribute("Bitis", roundStart + ROUND_TIME)
+end
+
+-- ------------------------------------------------------------------ players
+type State = { round: number, best: number, finished: boolean, got: { [string]: boolean } }
+local states: { [Player]: State } = {}
+
+-- per-player progress, reset automatically when a new round starts
+local function state(p: Player): State
+	local s = states[p]
+	if not s or s.round ~= round then
+		s = { round = round, best = 0, finished = false, got = {} }
+		states[p] = s
+	end
+	return s
+end
+
+Players.PlayerAdded:Connect(function(p)
+	local ls = p:WaitForChild("leaderstats", 30)
+	if ls and p.Parent then
+		local fl = Instance.new("IntValue")
+		fl.Name = "Floor"
+		fl.Parent = ls
+	end
+end)
+Players.PlayerRemoving:Connect(function(p)
+	states[p] = nil
+end)
+
+local function floorStat(p: Player): IntValue?
+	local ls = p:FindFirstChild("leaderstats")
+	local v = ls and ls:FindFirstChild("Floor")
+	return if v and v:IsA("IntValue") then v else nil
+end
+
+local function finish(p: Player, s: State)
+	s.finished = true
+	local secs = math.floor(workspace:GetServerTimeNow() - roundStart)
+	local reward = 100 + math.max(0, math.floor((ROUND_TIME - secs) / 3))
+	if not firstFinisher then
+		firstFinisher = true
+		reward += 50
+	end
+	local got = Veri.paraEkle(p, reward)
+	Veri.degistir(p, function(pr)
+		pr.wins += 1
+		if pr.best == 0 or secs &lt; pr.best then
+			pr.best = secs
+		end
+	end)
+	duyuru:FireAllClients("finish", p.DisplayName, secs, got)
+	duyuru:FireClient(p, "reward", got, "Tower complete!")
+	local tf = towerFolder
+	local fw = tf and tf:FindFirstChild("Burst", true)
+	if fw and fw:IsA("ParticleEmitter") then
+		fw:Emit(120)
+		task.delay(0.4, function()
+			if fw.Parent then
+				fw:Emit(100)
+			end
+		end)
+	end
+end
+
+local killParams = OverlapParams.new()
+killParams.FilterType = Enum.RaycastFilterType.Include
+
+local acc = 0
 RunService.Heartbeat:Connect(function(dt)
 	local t = workspace:GetServerTimeNow()
-	for _, f in hareketliler do
-		f(t)
+	for _, fn in movers do
+		fn(t)
 	end
-	sayac += dt
-	if sayac &lt; 0.1 then
+	acc += dt
+	if acc &lt; 0.1 then
 		return
 	end
-	sayac = 0
-	olumParam.FilterDescendantsInstances = olumler
-	for _, oyuncu in Players:GetPlayers() do
-		local r, h = kok(oyuncu)
-		if r and h then
-			local kutu = r.CFrame * CFrame.new(0, -0.9, 0)
-			if #olumler &gt; 0 and #workspace:GetPartBoundsInBox(kutu, Vector3.new(2.6, 5.6, 2.6), olumParam) &gt; 0 then
-				h.Health = 0
+	acc = 0
+	killParams.FilterDescendantsInstances = killers
+	for _, p in Players:GetPlayers() do
+		local c = p.Character
+		local root = c and c:FindFirstChild("HumanoidRootPart")
+		local h = c and c:FindFirstChildOfClass("Humanoid")
+		if not (root and root:IsA("BasePart") and h and h.Health &gt; 0) then
+			continue
+		end
+		local pos = root.Position
+		local s = state(p)
+		-- deadly parts
+		if #killers &gt; 0 and #workspace:GetPartBoundsInBox(root.CFrame * CFrame.new(0, -0.9, 0), Vector3.new(2.6, 5.6, 2.6), killParams) &gt; 0 then
+			h.Health = 0
+			continue
+		end
+		-- floor progress (coins only for the first time you reach a floor each round)
+		local fl = math.clamp(math.floor((pos.Y - 1) / FLOOR_H) + 1, 1, FLOORS)
+		local stat = floorStat(p)
+		if stat and stat.Value ~= fl then
+			stat.Value = fl
+		end
+		if fl &gt; s.best and h.FloorMaterial ~= Enum.Material.Air then
+			if s.best &gt; 0 then
+				local got = Veri.paraEkle(p, 5 * fl)
+				duyuru:FireClient(p, "floor", fl, got)
 			end
-			local kat = math.clamp(math.floor((r.Position.Y - 1) / KAT_YUKSEKLIK) + 1, 1, KAT_SAYISI)
-			local ls = istat(oyuncu, "Kat")
-			if ls and ls.Value ~= kat then
-				ls.Value = kat
+			s.best = fl
+		end
+		-- floating coins
+		for _, co in coins do
+			if not s.got[co.id] and (co.part.Position - pos).Magnitude &lt; 4.5 then
+				s.got[co.id] = true
+				local got = Veri.paraEkle(p, 15)
+				duyuru:FireClient(p, "coin", co.id, got)
 			end
-			if bitisParcasi and r.Position.Y &gt; tepeY + 1.5 and r.Position.Y &lt; tepeY + 10 and h.FloorMaterial ~= Enum.Material.Air then
-				bitirdi(oyuncu)
-			end
+		end
+		-- finish
+		if not s.finished and pos.Y &gt; TOP_Y + 1.5 and pos.Y &lt; TOP_Y + 10 and h.FloorMaterial ~= Enum.Material.Air then
+			finish(p, s)
 		end
 	end
 end)
 
--- ------------------------------------------------------------------ tur döngüsü
-kuleKur()
+-- ------------------------------------------------------------------ round loop
+buildTower()
 task.spawn(function()
 	while true do
 		task.wait(1)
-		local kalan = (kule:GetAttribute("Bitis") :: number) - workspace:GetServerTimeNow()
-		if kalan &lt;= 0 then
-			duyuru:FireAllClients("yeni")
-			kuleKur()
-			for _, o in Players:GetPlayers() do
-				local c = o.Character
+		local left = (net:GetAttribute("Bitis") :: number) - workspace:GetServerTimeNow()
+		if left &lt;= 0 then
+			buildTower()
+			duyuru:FireAllClients("round", round)
+			for _, p in Players:GetPlayers() do
+				local c = p.Character
 				if c then
-					c:PivotTo(CFrame.new(math.random(-8, 8), 4, math.random(8, 16)))
+					c:PivotTo(CFrame.new(math.random(-5, 5), 4, 40 + math.random(-4, 4)))
 				end
 			end
 		end
 	end
 end)
 
--- ------------------------------------------------------------------ ışıklandırma: kış gecesi
+-- ------------------------------------------------------------------ lighting: winter night
 Lighting.ClockTime = 20.5
 Lighting.Brightness = 2
 Lighting.Ambient = Color3.fromRGB(46, 42, 70)
 Lighting.OutdoorAmbient = Color3.fromRGB(80, 74, 120)
 Lighting.EnvironmentDiffuseScale = 0.6
 Lighting.EnvironmentSpecularScale = 0.8
-local atmosfer = Instance.new("Atmosphere")
-atmosfer.Density = 0.28
-atmosfer.Color = Color3.fromRGB(120, 100, 200)
-atmosfer.Decay = Color3.fromRGB(60, 40, 110)
-atmosfer.Glare = 0.3
-atmosfer.Haze = 1.2
-atmosfer.Parent = Lighting
-local parilti = Instance.new("BloomEffect")
-parilti.Intensity = 0.7
-parilti.Size = 24
-parilti.Threshold = 1.6
-parilti.Parent = Lighting
-local renkDuz = Instance.new("ColorCorrectionEffect")
-renkDuz.Contrast = 0.08
-renkDuz.Saturation = 0.15
-renkDuz.Parent = Lighting
+local sky = Instance.new("Sky")
+sky.StarCount = 5000
+sky.Parent = Lighting
+local atmo = Instance.new("Atmosphere")
+atmo.Density = 0.28
+atmo.Color = Color3.fromRGB(120, 100, 200)
+atmo.Decay = Color3.fromRGB(60, 40, 110)
+atmo.Glare = 0.3
+atmo.Haze = 1.2
+atmo.Parent = Lighting
+local bloom = Instance.new("BloomEffect")
+bloom.Intensity = 0.8
+bloom.Size = 26
+bloom.Threshold = 1.5
+bloom.Parent = Lighting
+local cc = Instance.new("ColorCorrectionEffect")
+cc.Contrast = 0.1
+cc.Saturation = 0.18
+cc.Parent = Lighting
+local sun = Instance.new("SunRaysEffect")
+sun.Intensity = 0.05
+sun.Parent = Lighting
 
--- Kuyu zemini yavaşça renk değiştirsin
-TweenService:Create(kuyuZemin, TweenInfo.new(3, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+TweenService:Create(shaftFloor, TweenInfo.new(3, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
 	Color = Color3.fromRGB(30, 60, 90),
 }):Play()
-</ProtectedString></Properties></Item><Item class="Script" referent="RBX0000000A"><Properties><string name="Name">DenemeOdasi</string><ProtectedString name="Source">--!strict
+</ProtectedString></Properties></Item><Item class="Script" referent="RBX0000000D"><Properties><string name="Name">DenemeOdasi</string><ProtectedString name="Source">--!strict
 -- DEDOKİSTAN · Deneme Odası (sunucu)
 -- Uygulamadan gelen limitedları oyuncunun GERÇEK avatarına giydirir.
 -- Uygulama şu linki açar: https://www.roblox.com/games/start?placeId=&lt;yer&gt;&amp;launchData=&lt;id,id,...&gt;
@@ -775,15 +1570,15 @@ local function ekle(oyuncu: Player, id: number): string?
 	end
 	for _, e in d.esyalar do
 		if e.id == id then
-			return "Bu eşya zaten üstünde."
+			return "You are already wearing this."
 		end
 	end
 	if #d.esyalar &gt;= EN_FAZLA then
-		return "En fazla " .. EN_FAZLA .. " eşya deneyebilirsin."
+		return "You can wear up to " .. EN_FAZLA .. " items."
 	end
 	local e = urun(id)
 	if not e then
-		return "Bu eşya giyilemiyor (aksesuar, kıyafet, yüz veya kafa olmalı)."
+		return "This item cannot be worn (must be an accessory, clothing, face or head)."
 	end
 	-- Aynı tekil türden (gömlek, yüz...) yalnızca bir tane olur
 	if TEKLI[e.tur] then
@@ -823,7 +1618,7 @@ local function kur(oyuncu: Player)
 			end
 		end
 	end
-	gonder(oyuncu, if #d.esyalar &gt; 0 then "Limitedların üstünde, iyi tırmanışlar!" else nil)
+	gonder(oyuncu, if #d.esyalar &gt; 0 then "Your limiteds are on. Good luck climbing!" else nil)
 	if oyuncu:HasAppearanceLoaded() then
 		giydir(oyuncu)
 	end
@@ -856,11 +1651,11 @@ istek.OnServerEvent:Connect(function(oyuncu: Player, islem: unknown, deger: unkn
 	elseif islem == "ekle" then
 		local id = idCoz(deger)
 		if not id then
-			gonder(oyuncu, "Geçerli bir eşya ID'si yaz.")
+			gonder(oyuncu, "Enter a valid item ID.")
 			return
 		end
 		local hata = ekle(oyuncu, id)
-		gonder(oyuncu, hata or "Giydirildi!")
+		gonder(oyuncu, hata or "Equipped!")
 		if not hata then
 			giydir(oyuncu)
 		end
@@ -872,14 +1667,14 @@ istek.OnServerEvent:Connect(function(oyuncu: Player, islem: unknown, deger: unkn
 		for i, e in d.esyalar do
 			if e.id == id then
 				table.remove(d.esyalar, i)
-				gonder(oyuncu, "Çıkarıldı.")
+				gonder(oyuncu, "Removed.")
 				giydir(oyuncu)
 				return
 			end
 		end
 	elseif islem == "sifirla" then
 		table.clear(d.esyalar)
-		gonder(oyuncu, "Kendi avatarına döndün.")
+		gonder(oyuncu, "Back to your own avatar.")
 		giydir(oyuncu)
 	end
 end)
@@ -890,7 +1685,7 @@ for _, oyuncu in Players:GetPlayers() do
 		task.spawn(kur, oyuncu)
 	end
 end
-</ProtectedString></Properties></Item></Item><Item class="ServerStorage" referent="RBX0000000C"><Properties><string name="Name">ServerStorage</string></Properties></Item><Item class="StarterGui" referent="RBX0000000D"><Properties><string name="Name">StarterGui</string></Properties></Item><Item class="StarterPlayer" referent="RBX00000001"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX00000004"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX00000002"><Properties><string name="Name">Dolap</string><ProtectedString name="Source">--!strict
+</ProtectedString></Properties></Item></Item><Item class="ServerStorage" referent="RBX0000000F"><Properties><string name="Name">ServerStorage</string></Properties></Item><Item class="StarterGui" referent="RBX00000010"><Properties><string name="Name">StarterGui</string></Properties></Item><Item class="StarterPlayer" referent="RBX00000001"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX00000004"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX00000002"><Properties><string name="Name">Dolap</string><ProtectedString name="Source">--!strict
 -- DEDOKİSTAN · Deneme Odası arayüzü (istemci)
 -- Yalnızca gösterir ve istek yollar; neyin giyileceğine sunucu karar verir.
 
@@ -909,9 +1704,9 @@ local KART2 = Color3.fromRGB(36, 36, 50)
 local SOLUK = Color3.fromRGB(170, 170, 190)
 
 local TURLER: { [number]: string } = {
-	[8] = "Şapka", [41] = "Saç", [42] = "Yüz aksesuarı", [43] = "Boyun", [44] = "Omuz",
-	[45] = "Ön", [46] = "Sırt", [47] = "Bel", [2] = "Tişört", [11] = "Gömlek",
-	[12] = "Pantolon", [17] = "Kafa", [18] = "Yüz",
+	[8] = "Hat", [41] = "Hair", [42] = "Face accessory", [43] = "Neck", [44] = "Shoulder",
+	[45] = "Front", [46] = "Back", [47] = "Waist", [2] = "T-Shirt", [11] = "Shirt",
+	[12] = "Pants", [17] = "Head", [18] = "Face",
 }
 
 local function kose(o: GuiObject, r: number)
@@ -960,16 +1755,17 @@ ekran.IgnoreGuiInset = false
 ekran.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
 -- Aç/kapa düğmesi
-local ac = dugme("👕 Dolabım", MOR)
-ac.Size = UDim2.fromOffset(120, 40)
-ac.Position = UDim2.new(0, 12, 1, -56)
+local ac = dugme("👕 WARDROBE", MOR)
+ac.Size = UDim2.fromOffset(128, 44)
+ac.AnchorPoint = Vector2.new(0, 0.5)
+ac.Position = UDim2.new(0, 12, 0.5, 28)
 ac.Parent = ekran
 
 -- Panel
 local panel = Instance.new("Frame")
 panel.Size = UDim2.new(0, 300, 0.72, 0)
-panel.AnchorPoint = Vector2.new(0, 1)
-panel.Position = UDim2.new(0, 12, 1, -62)
+panel.AnchorPoint = Vector2.new(0, 0.5)
+panel.Position = UDim2.new(0, 152, 0.5, 0)
 panel.BackgroundColor3 = KART
 panel.BackgroundTransparency = 0.06
 panel.Parent = ekran
@@ -984,10 +1780,10 @@ local olcu = Instance.new("UISizeConstraint")
 olcu.MaxSize = Vector2.new(300, 380)
 olcu.Parent = panel
 
-local baslik = etiket("DEDOKİSTAN · Dolap", 15, Color3.new(1, 1, 1), true)
+local baslik = etiket("WARDROBE", 15, Color3.new(1, 1, 1), true)
 baslik.Size = UDim2.new(1, 0, 0, 20)
 baslik.Parent = panel
-local alt = etiket("Uygulamadan seçtiğin limitedlar üstünde", 12, SOLUK)
+local alt = etiket("Limiteds you picked in the Dedokistan app", 12, SOLUK)
 alt.Size = UDim2.new(1, 0, 0, 16)
 alt.Position = UDim2.fromOffset(0, 22)
 alt.Parent = panel
@@ -1006,7 +1802,7 @@ duzen.Padding = UDim.new(0, 6)
 duzen.SortOrder = Enum.SortOrder.LayoutOrder
 duzen.Parent = liste
 
-local bos = etiket("Henüz bir şey giymiyorsun.\nUygulamada bir limited aç → \"Roblox'ta giy ve yürü\" ya da aşağıya eşya ID'si yaz.", 12, SOLUK)
+local bos = etiket("You are not wearing anything yet.\nPick limiteds in the Dedokistan app, or type an item ID below.", 12, SOLUK)
 bos.TextWrapped = true
 bos.TextTruncate = Enum.TextTruncate.None
 bos.Size = UDim2.new(1, 0, 0, 60)
@@ -1017,7 +1813,7 @@ local kutu = Instance.new("TextBox")
 kutu.Size = UDim2.new(1, -84, 0, 38)
 kutu.Position = UDim2.new(0, 0, 1, -94)
 kutu.BackgroundColor3 = KART2
-kutu.PlaceholderText = "Eşya ID'si"
+kutu.PlaceholderText = "Item ID"
 kutu.PlaceholderColor3 = SOLUK
 kutu.Text = ""
 kutu.TextColor3 = Color3.new(1, 1, 1)
@@ -1027,12 +1823,12 @@ kutu.ClearTextOnFocus = false
 kutu.Parent = panel
 kose(kutu, 10)
 bosluk(kutu, 8)
-local ekle = dugme("Giy", MOR)
+local ekle = dugme("Wear", MOR)
 ekle.Size = UDim2.fromOffset(76, 38)
 ekle.Position = UDim2.new(1, -76, 1, -94)
 ekle.Parent = panel
 
-local sifirla = dugme("Kendi avatarıma dön", KART2)
+local sifirla = dugme("Reset to my avatar", KART2)
 sifirla.Size = UDim2.new(1, 0, 0, 38)
 sifirla.Position = UDim2.new(0, 0, 1, -48)
 sifirla.Parent = panel
@@ -1061,11 +1857,12 @@ local function goster(mesaj: string)
 	end)
 end
 
-local acik = true
+local acik = false
+local ilkAcildi = false
 local function ayarla(yeni: boolean)
 	acik = yeni
 	panel.Visible = acik
-	ac.Text = if acik then "✕ Kapat" else "👕 Dolabım"
+	ac.Text = if acik then "✕ CLOSE" else "👕 WARDROBE"
 end
 ac.Activated:Connect(function()
 	ayarla(not acik)
@@ -1088,7 +1885,7 @@ local function satir(e: { id: number, ad: string, tur: number }, sira: number)
 	ad.Size = UDim2.new(1, -100, 0, 18)
 	ad.Position = UDim2.fromOffset(58, 9)
 	ad.Parent = s
-	local tur = etiket(TURLER[e.tur] or "Eşya", 12, SOLUK)
+	local tur = etiket(TURLER[e.tur] or "Item", 12, SOLUK)
 	tur.Size = UDim2.new(1, -100, 0, 16)
 	tur.Position = UDim2.fromOffset(58, 28)
 	tur.Parent = s
@@ -1118,8 +1915,11 @@ durum.OnClientEvent:Connect(function(esyalar: unknown, mesaj: unknown)
 		end
 		if n == 0 then
 			bos.Parent = liste
+		elseif not ilkAcildi then
+			ilkAcildi = true
+			ayarla(true)
 		end
-		alt.Text = if n &gt; 0 then n .. " eşya üstünde · kuleye tırman!" else "Kendi avatarın"
+		alt.Text = if n &gt; 0 then n .. " items on · go climb!" else "Your own avatar"
 	end
 	if typeof(mesaj) == "string" and mesaj ~= "" then
 		goster(mesaj)
@@ -1144,165 +1944,822 @@ sifirla.Activated:Connect(function()
 end)
 
 bos.Parent = liste
+ayarla(false)
 ekran.Parent = oyuncu:WaitForChild("PlayerGui")
 istek:FireServer("hazir")
 </ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX00000003"><Properties><string name="Name">Kule</string><ProtectedString name="Source">--!strict
--- DEDOKİSTAN KULESİ (istemci): süre, kat göstergesi, duyurular ve zıplatıcılar.
--- İstemci yalnızca gösterir; ölüm, bitiş ve kazanma sunucuda denetlenir.
+-- DEDOKISTAN TOWER (client): HUD, animated banners, shop UI, coin/bounce effects.
+-- The client only displays things and sends REQUESTS; the server decides everything.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CollectionService = game:GetService("CollectionService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local SoundService = game:GetService("SoundService")
 
-local oyuncu = Players.LocalPlayer
-local kule = ReplicatedStorage:WaitForChild("Kule") :: Folder
-local duyuru = kule:WaitForChild("Duyuru") :: RemoteEvent
+local Katalog = require(ReplicatedStorage:WaitForChild("Katalog"))
+local player = Players.LocalPlayer
+local net = ReplicatedStorage:WaitForChild("Kule") :: Folder
+local duyuru = net:WaitForChild("Duyuru") :: RemoteEvent
+local shopNet = ReplicatedStorage:WaitForChild("Shop") :: Folder
+local shopRequest = shopNet:WaitForChild("Request") :: RemoteEvent
+local shopResult = shopNet:WaitForChild("Result") :: RemoteEvent
 
-local KART = Color3.fromRGB(19, 19, 26)
-local ALTIN = Color3.fromRGB(255, 214, 90)
+local BG = Color3.fromRGB(16, 16, 24)
+local CARD = Color3.fromRGB(28, 28, 40)
+local CARD2 = Color3.fromRGB(40, 40, 56)
+local MUTED = Color3.fromRGB(170, 170, 195)
+local GOLD = Color3.fromRGB(255, 214, 90)
+local PURPLE = Color3.fromRGB(124, 92, 255)
+local CYAN = Color3.fromRGB(60, 220, 255)
+local GREEN = Color3.fromRGB(60, 220, 120)
+local RED = Color3.fromRGB(255, 70, 90)
+local WHITE = Color3.new(1, 1, 1)
 
-local function kose(o: GuiObject, r: number)
+-- ------------------------------------------------------------------ ui helpers
+local function corner(o: GuiObject, r: number)
 	local c = Instance.new("UICorner")
 	c.CornerRadius = UDim.new(0, r)
 	c.Parent = o
 end
-
-local function yazi(ebeveyn: Instance, boyut: number, renk: Color3, kalin: boolean): TextLabel
-	local t = Instance.new("TextLabel")
-	t.BackgroundTransparency = 1
-	t.TextSize = boyut
-	t.TextColor3 = renk
-	t.Font = if kalin then Enum.Font.GothamBlack else Enum.Font.GothamMedium
-	t.Size = UDim2.new(1, 0, 0, boyut + 4)
-	t.Text = ""
-	t.Parent = ebeveyn
-	return t
+local function stroke(o: GuiObject, color: Color3, t: number, thick: number?)
+	local s = Instance.new("UIStroke")
+	s.Color = color
+	s.Transparency = t
+	s.Thickness = thick or 1.5
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = o
+end
+local function pad(o: GuiObject, p: number)
+	local u = Instance.new("UIPadding")
+	u.PaddingLeft = UDim.new(0, p)
+	u.PaddingRight = UDim.new(0, p)
+	u.PaddingTop = UDim.new(0, p)
+	u.PaddingBottom = UDim.new(0, p)
+	u.Parent = o
+end
+local function gradient(o: GuiObject, a: Color3, b: Color3, rot: number?): UIGradient
+	local g = Instance.new("UIGradient")
+	g.Color = ColorSequence.new(a, b)
+	g.Rotation = rot or 90
+	g.Parent = o
+	return g
+end
+local function text(parent: Instance, t: string, size: number, color: Color3, font: Enum.Font?): TextLabel
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Text = t
+	l.TextSize = size
+	l.TextColor3 = color
+	l.Font = font or Enum.Font.GothamBold
+	l.Size = UDim2.new(1, 0, 0, size + 6)
+	l.Parent = parent
+	return l
+end
+local function button(parent: Instance, t: string, color: Color3): TextButton
+	local b = Instance.new("TextButton")
+	b.Text = t
+	b.TextSize = 15
+	b.Font = Enum.Font.GothamBlack
+	b.TextColor3 = WHITE
+	b.BackgroundColor3 = color
+	b.AutoButtonColor = true
+	corner(b, 12)
+	b.Parent = parent
+	return b
+end
+local function tween(o: Instance, t: number, props: { [string]: any }, style: Enum.EasingStyle?, dir: Enum.EasingDirection?): Tween
+	local tw = TweenService:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out), props)
+	tw:Play()
+	return tw
+end
+local function comma(n: number): string
+	local s = tostring(math.floor(n))
+	local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	return (out:gsub("^,", ""))
+end
+local function mmss(sec: number): string
+	sec = math.max(0, math.floor(sec))
+	return string.format("%d:%02d", sec // 60, sec % 60)
 end
 
-local ekran = Instance.new("ScreenGui")
-ekran.Name = "KuleHUD"
-ekran.ResetOnSpawn = false
-ekran.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+local function sound(id: string, vol: number, pitch: number?)
+	local s = Instance.new("Sound")
+	s.SoundId = id
+	s.Volume = vol
+	s.PlaybackSpeed = pitch or 1
+	s.Parent = SoundService
+	s:Play()
+	s.Ended:Once(function()
+		s:Destroy()
+	end)
+	task.delay(5, function()
+		if s.Parent then
+			s:Destroy()
+		end
+	end)
+end
+local SND_COIN = "rbxasset://sounds/electronicpingshort.wav"
+local SND_WHOOSH = "rbxasset://sounds/swoosh.wav"
 
--- Üstte: süre + kat
-local ust = Instance.new("Frame")
-ust.AnchorPoint = Vector2.new(0.5, 0)
-ust.Position = UDim2.new(0.5, 0, 0, 8)
-ust.Size = UDim2.fromOffset(230, 70)
-ust.BackgroundColor3 = KART
-ust.BackgroundTransparency = 0.15
-ust.Parent = ekran
-kose(ust, 16)
-local liste = Instance.new("UIListLayout")
-liste.HorizontalAlignment = Enum.HorizontalAlignment.Center
-liste.VerticalAlignment = Enum.VerticalAlignment.Center
-liste.Parent = ust
-local sure = yazi(ust, 26, Color3.new(1, 1, 1), true)
-local katYazi = yazi(ust, 13, Color3.fromRGB(180, 180, 200), false)
-local cubukArka = Instance.new("Frame")
-cubukArka.Size = UDim2.new(0.8, 0, 0, 5)
-cubukArka.BackgroundColor3 = Color3.fromRGB(45, 45, 60)
-cubukArka.Parent = ust
-kose(cubukArka, 3)
-local cubuk = Instance.new("Frame")
-cubuk.Size = UDim2.fromScale(0, 1)
-cubuk.BackgroundColor3 = ALTIN
-cubuk.Parent = cubukArka
-kose(cubuk, 3)
+-- ------------------------------------------------------------------ root
+local gui = Instance.new("ScreenGui")
+gui.Name = "TowerHUD"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.IgnoreGuiInset = true
+local scale = Instance.new("UIScale")
+scale.Parent = gui
 
--- Ortada: duyuru
-local mesaj = Instance.new("TextLabel")
-mesaj.AnchorPoint = Vector2.new(0.5, 0)
-mesaj.Position = UDim2.new(0.5, 0, 0, 90)
-mesaj.Size = UDim2.fromOffset(420, 44)
-mesaj.BackgroundColor3 = KART
-mesaj.BackgroundTransparency = 0.1
-mesaj.TextColor3 = ALTIN
-mesaj.Font = Enum.Font.GothamBold
-mesaj.TextSize = 18
-mesaj.TextWrapped = true
-mesaj.Visible = false
-mesaj.Parent = ekran
-kose(mesaj, 12)
+local camera = workspace.CurrentCamera
+local function rescale()
+	local v = camera.ViewportSize
+	scale.Scale = math.clamp(math.min(v.X / 1000, v.Y / 640), 0.62, 1.15)
+end
+camera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+rescale()
 
-local mesajNo = 0
-local function goster(metin: string, sn: number)
-	mesajNo += 1
-	local bu = mesajNo
-	mesaj.Text = metin
-	mesaj.Visible = true
-	mesaj.TextTransparency = 0
-	task.delay(sn, function()
-		if bu == mesajNo then
-			mesaj.Visible = false
+-- ------------------------------------------------------------------ top: timer + progress
+local top = Instance.new("Frame")
+top.AnchorPoint = Vector2.new(0.5, 0)
+top.Position = UDim2.new(0.5, 0, 0, 46)
+top.Size = UDim2.fromOffset(300, 84)
+top.BackgroundColor3 = BG
+top.BackgroundTransparency = 0.12
+top.Parent = gui
+corner(top, 20)
+stroke(top, PURPLE, 0.45, 2)
+gradient(top, Color3.fromRGB(40, 32, 70), Color3.fromRGB(14, 14, 22))
+local topScale = Instance.new("UIScale")
+topScale.Parent = top
+
+local timer = text(top, "⏱ 7:00", 30, WHITE, Enum.Font.GothamBlack)
+timer.Position = UDim2.fromOffset(0, 6)
+local floorLabel = text(top, "Floor 1/8", 13, MUTED, Enum.Font.GothamMedium)
+floorLabel.Position = UDim2.fromOffset(0, 40)
+local barBack = Instance.new("Frame")
+barBack.AnchorPoint = Vector2.new(0.5, 0)
+barBack.Position = UDim2.new(0.5, 0, 0, 64)
+barBack.Size = UDim2.new(0.86, 0, 0, 8)
+barBack.BackgroundColor3 = Color3.fromRGB(45, 45, 64)
+barBack.Parent = top
+corner(barBack, 4)
+local bar = Instance.new("Frame")
+bar.Size = UDim2.fromScale(0, 1)
+bar.BackgroundColor3 = WHITE
+bar.Parent = barBack
+corner(bar, 4)
+local barGrad = gradient(bar, CYAN, GOLD, 0)
+for i = 1, 7 do
+	local tick = Instance.new("Frame")
+	tick.Size = UDim2.new(0, 2, 1, 4)
+	tick.Position = UDim2.new(i / 8, -1, 0, -2)
+	tick.BackgroundColor3 = BG
+	tick.BorderSizePixel = 0
+	tick.Parent = barBack
+end
+-- climber marker on the bar
+local marker = Instance.new("TextLabel")
+marker.BackgroundTransparency = 1
+marker.Text = "🧗"
+marker.TextSize = 18
+marker.Size = UDim2.fromOffset(20, 20)
+marker.AnchorPoint = Vector2.new(0.5, 1)
+marker.Position = UDim2.new(0, 0, 0, -1)
+marker.Parent = barBack
+
+-- ------------------------------------------------------------------ top right: coins
+local coinPill = Instance.new("Frame")
+coinPill.Position = UDim2.new(0, 16, 0, 64)
+coinPill.Size = UDim2.fromOffset(170, 48)
+coinPill.BackgroundColor3 = BG
+coinPill.BackgroundTransparency = 0.12
+coinPill.Parent = gui
+corner(coinPill, 24)
+stroke(coinPill, GOLD, 0.3, 2)
+local coinScale = Instance.new("UIScale")
+coinScale.Parent = coinPill
+local coinIcon = text(coinPill, "🪙", 26, WHITE)
+coinIcon.Size = UDim2.fromOffset(44, 48)
+local coinText = text(coinPill, "0", 22, GOLD, Enum.Font.GothamBlack)
+coinText.Size = UDim2.new(1, -54, 1, 0)
+coinText.Position = UDim2.fromOffset(44, 0)
+coinText.TextXAlignment = Enum.TextXAlignment.Left
+
+local winsPill = coinPill:Clone()
+winsPill.Position = UDim2.new(0, 16, 0, 118)
+winsPill.Size = UDim2.fromOffset(170, 40)
+winsPill.Parent = gui
+for _, c in winsPill:GetChildren() do
+	if c:IsA("TextLabel") then
+		c:Destroy()
+	end
+end
+local winsLabel = text(winsPill, "🏆 0 wins", 16, WHITE, Enum.Font.GothamBold)
+winsLabel.Size = UDim2.fromScale(1, 1)
+
+local shown = 0
+local counter = Instance.new("NumberValue")
+counter.Changed:Connect(function(v)
+	coinText.Text = comma(v)
+end)
+local function setCoins(n: number, animate: boolean)
+	if animate and n &gt; shown then
+		tween(counter, 0.8, { Value = n }, Enum.EasingStyle.Quad)
+		coinScale.Scale = 1.18
+		tween(coinScale, 0.5, { Scale = 1 }, Enum.EasingStyle.Elastic)
+	else
+		counter.Value = n
+	end
+	shown = n
+end
+
+-- floating "+15" text that flies into the coin pill
+local function flyCoins(amount: number)
+	if amount &lt;= 0 then
+		return
+	end
+	local l = text(gui, "+" .. amount .. " 🪙", 30, GOLD, Enum.Font.GothamBlack)
+	l.Size = UDim2.fromOffset(200, 40)
+	l.AnchorPoint = Vector2.new(0.5, 0.5)
+	l.Position = UDim2.fromScale(0.5, 0.58)
+	l.TextStrokeTransparency = 0.4
+	l.ZIndex = 20
+	local s = Instance.new("UIScale")
+	s.Scale = 0.3
+	s.Parent = l
+	tween(s, 0.35, { Scale = 1.2 }, Enum.EasingStyle.Back)
+	task.delay(0.5, function()
+		tween(l, 0.6, { Position = UDim2.new(0, 110, 0, 88), TextTransparency = 0.2 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		tween(s, 0.6, { Scale = 0.5 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		task.delay(0.62, function()
+			l:Destroy()
+		end)
+	end)
+end
+
+-- ------------------------------------------------------------------ center banner
+local banner = Instance.new("Frame")
+banner.AnchorPoint = Vector2.new(0.5, 0.5)
+banner.Position = UDim2.fromScale(0.5, 0.3)
+banner.Size = UDim2.fromOffset(520, 110)
+banner.BackgroundTransparency = 1
+banner.Visible = false
+banner.ZIndex = 10
+banner.Parent = gui
+local bannerScale = Instance.new("UIScale")
+bannerScale.Parent = banner
+local bannerTitle = text(banner, "", 54, WHITE, Enum.Font.GothamBlack)
+bannerTitle.Size = UDim2.new(1, 0, 0, 64)
+bannerTitle.TextStrokeTransparency = 0.5
+bannerTitle.ZIndex = 10
+local bannerGrad = gradient(bannerTitle, WHITE, GOLD, 90)
+local bannerSub = text(banner, "", 20, WHITE, Enum.Font.GothamBold)
+bannerSub.Position = UDim2.fromOffset(0, 66)
+bannerSub.TextStrokeTransparency = 0.6
+bannerSub.ZIndex = 10
+
+local bannerId = 0
+local function showBanner(title: string, sub: string, a: Color3, b: Color3, hold: number)
+	bannerId += 1
+	local my = bannerId
+	bannerTitle.Text = title
+	bannerSub.Text = sub
+	bannerGrad.Color = ColorSequence.new(a, b)
+	banner.Visible = true
+	bannerTitle.TextTransparency = 0
+	bannerSub.TextTransparency = 0
+	bannerScale.Scale = 0.4
+	banner.Rotation = -6
+	tween(bannerScale, 0.55, { Scale = 1 }, Enum.EasingStyle.Back)
+	tween(banner, 0.55, { Rotation = 0 }, Enum.EasingStyle.Back)
+	task.delay(hold, function()
+		if my ~= bannerId then
+			return
+		end
+		tween(bannerScale, 0.35, { Scale = 1.3 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		tween(bannerTitle, 0.35, { TextTransparency = 1 })
+		tween(bannerSub, 0.35, { TextTransparency = 1 })
+		task.delay(0.36, function()
+			if my == bannerId then
+				banner.Visible = false
+			end
+		end)
+	end)
+end
+
+-- small toast (shop results etc.)
+local toast = Instance.new("TextLabel")
+toast.AnchorPoint = Vector2.new(0.5, 1)
+toast.Position = UDim2.new(0.5, 0, 1, 80)
+toast.Size = UDim2.fromOffset(440, 46)
+toast.BackgroundColor3 = CARD
+toast.TextColor3 = WHITE
+toast.Font = Enum.Font.GothamBold
+toast.TextSize = 16
+toast.TextWrapped = true
+toast.ZIndex = 30
+toast.Parent = gui
+corner(toast, 14)
+local toastStroke = Instance.new("UIStroke")
+toastStroke.Thickness = 2
+toastStroke.Parent = toast
+local toastId = 0
+local function showToast(msg: string, good: boolean)
+	toastId += 1
+	local my = toastId
+	toast.Text = msg
+	toastStroke.Color = if good then GREEN else RED
+	tween(toast, 0.4, { Position = UDim2.new(0.5, 0, 1, -24) }, Enum.EasingStyle.Back)
+	task.delay(2.8, function()
+		if my == toastId then
+			tween(toast, 0.3, { Position = UDim2.new(0.5, 0, 1, 80) })
 		end
 	end)
 end
 
-ekran.Parent = oyuncu:WaitForChild("PlayerGui")
-
-local function sureYaz(sn: number): string
-	sn = math.max(0, math.floor(sn))
-	return string.format("%d:%02d", sn // 60, sn % 60)
+-- confetti
+local CONFETTI = { GOLD, CYAN, PURPLE, Color3.fromRGB(255, 90, 160), GREEN, WHITE }
+local function confetti(n: number)
+	for i = 1, n do
+		local c = Instance.new("Frame")
+		c.Size = UDim2.fromOffset(math.random(8, 14), math.random(14, 22))
+		c.Position = UDim2.new(math.random(), 0, 0, -30)
+		c.BackgroundColor3 = CONFETTI[math.random(#CONFETTI)]
+		c.BorderSizePixel = 0
+		c.Rotation = math.random(0, 360)
+		c.ZIndex = 25
+		c.Parent = gui
+		local t = 1.8 + math.random() * 1.6
+		task.delay(math.random() * 0.6, function()
+			tween(c, t, {
+				Position = UDim2.new(c.Position.X.Scale + (math.random() - 0.5) * 0.3, 0, 1.1, 0),
+				Rotation = c.Rotation + math.random(-720, 720),
+			}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			task.delay(t, function()
+				c:Destroy()
+			end)
+		end)
+		if i % 20 == 0 then
+			task.wait()
+		end
+	end
 end
 
-duyuru.OnClientEvent:Connect(function(tur: unknown, ad: unknown, sn: unknown)
-	if tur == "bitti" and typeof(ad) == "string" and typeof(sn) == "number" then
-		if ad == oyuncu.DisplayName then
-			goster("🏆 Kuleyi bitirdin! Süre: " .. sureYaz(sn), 6)
-		else
-			goster("🏆 " .. ad .. " kuleyi bitirdi (" .. sureYaz(sn) .. ")", 5)
-		end
-	elseif tur == "yeni" then
-		goster("🔀 Süre bitti! Kule yeniden karıldı, baştan tırman.", 5)
+-- red flash on death
+local flash = Instance.new("Frame")
+flash.Size = UDim2.fromScale(1, 1)
+flash.BackgroundColor3 = RED
+flash.BackgroundTransparency = 1
+flash.ZIndex = 5
+flash.Parent = gui
+
+-- ------------------------------------------------------------------ left: shop button
+local shopButton = button(gui, "🛒 SHOP", Color3.fromRGB(255, 170, 40))
+shopButton.AnchorPoint = Vector2.new(0, 0.5)
+shopButton.Position = UDim2.new(0, 12, 0.5, -28)
+shopButton.Size = UDim2.fromOffset(128, 44)
+shopButton.TextSize = 17
+gradient(shopButton, Color3.fromRGB(255, 220, 120), Color3.fromRGB(255, 140, 30))
+stroke(shopButton, WHITE, 0.6, 2)
+-- gentle idle wiggle so people notice it
+task.spawn(function()
+	while true do
+		task.wait(6)
+		tween(shopButton, 0.12, { Rotation = -5 })
+		task.wait(0.12)
+		tween(shopButton, 0.12, { Rotation = 5 })
+		task.wait(0.12)
+		tween(shopButton, 0.2, { Rotation = 0 }, Enum.EasingStyle.Elastic)
 	end
 end)
 
--- Zıplatıcılar: yalnızca kendi karakterini iter (karakter fiziği zaten istemcide)
-local sonZiplama = 0
-local isin = RaycastParams.new()
-isin.FilterType = Enum.RaycastFilterType.Exclude
+-- ------------------------------------------------------------------ shop window
+local shade = Instance.new("TextButton")
+shade.Text = ""
+shade.AutoButtonColor = false
+shade.Size = UDim2.fromScale(1, 1)
+shade.BackgroundColor3 = Color3.new(0, 0, 0)
+shade.BackgroundTransparency = 1
+shade.Visible = false
+shade.ZIndex = 40
+shade.Parent = gui
 
-local sonGuncelleme = 0
-RunService.Heartbeat:Connect(function()
-	local simdi = os.clock()
-	local karakter = oyuncu.Character
-	local kok = karakter and karakter:FindFirstChild("HumanoidRootPart")
+local shop = Instance.new("Frame")
+shop.AnchorPoint = Vector2.new(0.5, 0.5)
+shop.Position = UDim2.fromScale(0.5, 0.52)
+shop.Size = UDim2.fromOffset(640, 440)
+shop.BackgroundColor3 = BG
+shop.Visible = false
+shop.ZIndex = 41
+shop.Parent = gui
+corner(shop, 24)
+stroke(shop, GOLD, 0.35, 2.5)
+gradient(shop, Color3.fromRGB(36, 28, 64), Color3.fromRGB(12, 12, 20))
+local shopScale = Instance.new("UIScale")
+shopScale.Parent = shop
+pad(shop, 18)
 
-	if kok and kok:IsA("BasePart") and karakter and simdi - sonZiplama &gt; 0.4 then
-		isin.FilterDescendantsInstances = { karakter }
-		local sonuc = workspace:Raycast(kok.Position, Vector3.new(0, -3.6, 0), isin)
-		local guc = sonuc and sonuc.Instance:GetAttribute("Ziplat")
-		if typeof(guc) == "number" then
-			sonZiplama = simdi
-			local v = kok.AssemblyLinearVelocity
-			kok.AssemblyLinearVelocity = Vector3.new(v.X, math.clamp(guc, 0, 90), v.Z)
+local head = text(shop, "🛒 TOWER SHOP", 30, WHITE, Enum.Font.GothamBlack)
+head.TextXAlignment = Enum.TextXAlignment.Left
+head.ZIndex = 42
+gradient(head, GOLD, Color3.fromRGB(255, 140, 60), 0)
+local shopCoins = text(shop, "🪙 0", 20, GOLD, Enum.Font.GothamBlack)
+shopCoins.TextXAlignment = Enum.TextXAlignment.Right
+shopCoins.Size = UDim2.new(1, -56, 0, 36)
+shopCoins.ZIndex = 42
+local close = button(shop, "✕", CARD2)
+close.Size = UDim2.fromOffset(40, 40)
+close.AnchorPoint = Vector2.new(1, 0)
+close.Position = UDim2.new(1, 0, 0, -2)
+close.ZIndex = 42
+
+local tabsRow = Instance.new("Frame")
+tabsRow.BackgroundTransparency = 1
+tabsRow.Position = UDim2.fromOffset(0, 48)
+tabsRow.Size = UDim2.new(1, 0, 0, 38)
+tabsRow.ZIndex = 42
+tabsRow.Parent = shop
+local tl = Instance.new("UIListLayout")
+tl.FillDirection = Enum.FillDirection.Horizontal
+tl.Padding = UDim.new(0, 8)
+tl.Parent = tabsRow
+
+local grid = Instance.new("ScrollingFrame")
+grid.Position = UDim2.fromOffset(0, 96)
+grid.Size = UDim2.new(1, 0, 1, -96)
+grid.BackgroundTransparency = 1
+grid.BorderSizePixel = 0
+grid.ScrollBarThickness = 5
+grid.ScrollBarImageColor3 = GOLD
+grid.AutomaticCanvasSize = Enum.AutomaticSize.Y
+grid.CanvasSize = UDim2.new()
+grid.ZIndex = 42
+grid.Parent = shop
+local gl = Instance.new("UIGridLayout")
+gl.CellSize = UDim2.fromOffset(190, 200)
+gl.CellPadding = UDim2.fromOffset(12, 12)
+gl.SortOrder = Enum.SortOrder.LayoutOrder
+gl.Parent = grid
+local gp = Instance.new("UIPadding")
+gp.PaddingTop = UDim.new(0, 4)
+gp.PaddingLeft = UDim.new(0, 4)
+gp.Parent = grid
+
+local TABS = { { "trail", "✨ Trails" }, { "aura", "🔮 Auras" }, { "perk", "⚡ Perks" } }
+local currentTab = "trail"
+local tabButtons: { [string]: TextButton } = {}
+local spinners: { UIGradient } = {}
+
+local function owns(id: string): boolean
+	local s = player:GetAttribute("Owned")
+	return typeof(s) == "string" and table.find(string.split(s, ","), id) ~= nil
+end
+local function perkOn(id: string): boolean
+	local s = player:GetAttribute("Perks")
+	return typeof(s) == "string" and table.find(string.split(s, ","), id) ~= nil
+end
+local function coinsNow(): number
+	local ls = player:FindFirstChild("leaderstats")
+	local c = ls and ls:FindFirstChild("Coins")
+	return if c and c:IsA("IntValue") then c.Value else 0
+end
+
+local function renderShop()
+	for _, c in grid:GetChildren() do
+		if c:IsA("GuiObject") then
+			c:Destroy()
 		end
 	end
+	table.clear(spinners)
+	for k, b in tabButtons do
+		b.BackgroundColor3 = if k == currentTab then PURPLE else CARD2
+	end
+	shopCoins.Text = "🪙 " .. comma(coinsNow())
+	local equippedTrail = player:GetAttribute("Trail")
+	local equippedAura = player:GetAttribute("Aura")
+	local list = {}
+	for _, it in Katalog.items do
+		if it.kind == currentTab then
+			table.insert(list, it)
+		end
+	end
+	table.sort(list, function(a, b)
+		return a.price &lt; b.price
+	end)
+	for i, it in list do
+		local card = Instance.new("Frame")
+		card.BackgroundColor3 = CARD
+		card.LayoutOrder = i
+		card.ZIndex = 43
+		card.Parent = grid
+		corner(card, 16)
+		local owned = owns(it.id)
+		local on = (it.kind == "trail" and equippedTrail == it.id) or (it.kind == "aura" and equippedAura == it.id) or (it.kind == "perk" and perkOn(it.id))
+		stroke(card, if on then GREEN elseif owned then CYAN else Color3.fromRGB(80, 80, 110), if on then 0 else 0.5, if on then 2.5 else 1.5)
 
-	if simdi - sonGuncelleme &lt; 0.2 then
+		local preview = Instance.new("Frame")
+		preview.Size = UDim2.new(1, -16, 0, 84)
+		preview.Position = UDim2.fromOffset(8, 8)
+		preview.BackgroundColor3 = WHITE
+		preview.ZIndex = 44
+		preview.Parent = card
+		corner(preview, 12)
+		local g = Instance.new("UIGradient")
+		local kp = {}
+		local cols = it.colors
+		if #cols == 1 then
+			cols = { cols[1], cols[1]:Lerp(Color3.new(0, 0, 0), 0.55) }
+		end
+		for j, col in cols do
+			table.insert(kp, ColorSequenceKeypoint.new((j - 1) / (#cols - 1), col))
+		end
+		g.Color = ColorSequence.new(kp)
+		g.Parent = preview
+		table.insert(spinners, g)
+		local icon = text(preview, it.icon, 44, WHITE)
+		icon.Size = UDim2.fromScale(1, 1)
+		icon.ZIndex = 45
+
+		local name = text(card, it.name, 17, WHITE, Enum.Font.GothamBlack)
+		name.Position = UDim2.fromOffset(0, 96)
+		name.ZIndex = 44
+		local desc = text(card, it.desc, 12, MUTED, Enum.Font.GothamMedium)
+		desc.Position = UDim2.fromOffset(8, 118)
+		desc.Size = UDim2.new(1, -16, 0, 30)
+		desc.TextWrapped = true
+		desc.ZIndex = 44
+
+		local label: string
+		local color: Color3
+		if not owned then
+			label = if it.price == 0 then "FREE" else "🪙 " .. comma(it.price)
+			color = if coinsNow() &gt;= it.price then Color3.fromRGB(255, 170, 40) else Color3.fromRGB(90, 80, 70)
+		elseif it.kind == "perk" then
+			label = if on then "✓ ON" else "OFF"
+			color = if on then GREEN else CARD2
+		elseif on then
+			label = if it.kind == "aura" then "✓ EQUIPPED (tap to remove)" else "✓ EQUIPPED"
+			color = GREEN
+		else
+			label = "EQUIP"
+			color = CYAN
+		end
+		local b = button(card, label, color)
+		b.Size = UDim2.new(1, -16, 0, 38)
+		b.Position = UDim2.new(0, 8, 1, -46)
+		b.TextSize = if #label &gt; 14 then 11 else 15
+		b.ZIndex = 44
+		b.Activated:Connect(function()
+			tween(b, 0.08, { Size = UDim2.new(1, -24, 0, 34), Position = UDim2.new(0, 12, 1, -44) })
+			task.delay(0.08, function()
+				tween(b, 0.3, { Size = UDim2.new(1, -16, 0, 38), Position = UDim2.new(0, 8, 1, -46) }, Enum.EasingStyle.Elastic)
+			end)
+			if not owned then
+				shopRequest:FireServer("buy", it.id)
+			else
+				shopRequest:FireServer("equip", it.id)
+			end
+		end)
+	end
+end
+
+for i, t in TABS do
+	local b = button(tabsRow, t[2], CARD2)
+	b.Size = UDim2.fromOffset(130, 36)
+	b.LayoutOrder = i
+	b.ZIndex = 43
+	tabButtons[t[1]] = b
+	b.Activated:Connect(function()
+		currentTab = t[1]
+		sound(SND_WHOOSH, 0.3, 1.4)
+		renderShop()
+	end)
+end
+
+local shopOpen = false
+local function setShop(open: boolean)
+	if open == shopOpen then
 		return
 	end
-	sonGuncelleme = simdi
-	local bitis = kule:GetAttribute("Bitis")
-	if typeof(bitis) == "number" then
-		local kalan = bitis - workspace:GetServerTimeNow()
-		sure.Text = "⏱ " .. sureYaz(kalan)
-		sure.TextColor3 = if kalan &lt; 30 then Color3.fromRGB(255, 90, 90) else Color3.new(1, 1, 1)
+	shopOpen = open
+	if open then
+		renderShop()
+		shop.Visible = true
+		shade.Visible = true
+		shopScale.Scale = 0.6
+		shop.Position = UDim2.fromScale(0.5, 0.62)
+		tween(shopScale, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
+		tween(shop, 0.45, { Position = UDim2.fromScale(0.5, 0.52) }, Enum.EasingStyle.Back)
+		tween(shade, 0.3, { BackgroundTransparency = 0.45 })
+		sound(SND_WHOOSH, 0.4)
+	else
+		tween(shopScale, 0.2, { Scale = 0.7 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		tween(shade, 0.2, { BackgroundTransparency = 1 })
+		task.delay(0.2, function()
+			if not shopOpen then
+				shop.Visible = false
+				shade.Visible = false
+			end
+		end)
 	end
-	local katSayi = kule:GetAttribute("KatSayisi")
-	local katBoy = kule:GetAttribute("KatYukseklik")
-	local adlar = kule:GetAttribute("Katlar")
-	if kok and kok:IsA("BasePart") and typeof(katSayi) == "number" and typeof(katBoy) == "number" then
-		local oran = math.clamp(kok.Position.Y / (katSayi * katBoy), 0, 1)
-		local kat = math.clamp(math.floor((kok.Position.Y - 1) / katBoy) + 1, 1, katSayi)
-		local ad = ""
-		if typeof(adlar) == "string" then
-			ad = string.split(adlar, "|")[kat] or ""
-		end
-		katYazi.Text = string.format("Kat %d/%d · %s", kat, katSayi, ad)
-		TweenService:Create(cubuk, TweenInfo.new(0.2), { Size = UDim2.fromScale(oran, 1) }):Play()
+end
+shopButton.Activated:Connect(function()
+	setShop(not shopOpen)
+end)
+close.Activated:Connect(function()
+	setShop(false)
+end)
+shade.Activated:Connect(function()
+	setShop(false)
+end)
+ProximityPromptService.PromptTriggered:Connect(function(prompt)
+	if CollectionService:HasTag(prompt, "TowerShopPrompt") then
+		setShop(true)
 	end
 end)
-</ProtectedString></Properties></Item></Item><Item class="StarterCharacterScripts" referent="RBX00000005"><Properties><string name="Name">StarterCharacterScripts</string></Properties></Item></Item><Item class="Players" referent="RBX0000000E"><Properties><string name="Name">Players</string></Properties></Item><Item class="SoundService" referent="RBX0000000F"><Properties><string name="Name">SoundService</string></Properties></Item><Item class="Chat" referent="RBX00000010"><Properties><string name="Name">Chat</string></Properties></Item><Item class="TextChatService" referent="RBX00000011"><Properties><string name="Name">TextChatService</string></Properties></Item></roblox>
+
+shopResult.OnClientEvent:Connect(function(ok: unknown, msg: unknown)
+	if typeof(msg) == "string" then
+		showToast(msg, ok == true)
+	end
+	if ok == true then
+		confetti(40)
+		sound(SND_COIN, 0.6, 0.8)
+	end
+end)
+for _, a in { "Owned", "Perks", "Trail", "Aura" } do
+	player:GetAttributeChangedSignal(a):Connect(function()
+		if shopOpen then
+			renderShop()
+		end
+	end)
+end
+
+gui.Parent = player:WaitForChild("PlayerGui")
+
+-- ------------------------------------------------------------------ stats binding
+task.spawn(function()
+	local ls = player:WaitForChild("leaderstats")
+	local c = ls:WaitForChild("Coins") :: IntValue
+	local w = ls:WaitForChild("Wins") :: IntValue
+	setCoins(c.Value, false)
+	c.Changed:Connect(function()
+		setCoins(c.Value, true)
+		if shopOpen then
+			shopCoins.Text = "🪙 " .. comma(c.Value)
+		end
+	end)
+	local function wins()
+		local best = player:GetAttribute("Best")
+		winsLabel.Text = "🏆 " .. comma(w.Value) .. " wins" .. (if typeof(best) == "number" and best &gt; 0 then "  ·  ⚡ " .. mmss(best) else "")
+	end
+	w.Changed:Connect(wins)
+	player:GetAttributeChangedSignal("Best"):Connect(wins)
+	wins()
+end)
+
+-- ------------------------------------------------------------------ server events
+local collected: { [string]: boolean } = {}
+duyuru.OnClientEvent:Connect(function(kind: unknown, a: unknown, b: unknown, c: unknown)
+	if kind == "floor" and typeof(a) == "number" then
+		local names = net:GetAttribute("Katlar")
+		local name = if typeof(names) == "string" then (string.split(names, "|")[a] or "") else ""
+		showBanner("FLOOR " .. a, name, WHITE, CYAN, 1.6)
+		if typeof(b) == "number" then
+			flyCoins(b)
+		end
+		sound(SND_WHOOSH, 0.4, 1.2)
+	elseif kind == "coin" and typeof(a) == "string" then
+		collected[a] = true
+		for _, co in CollectionService:GetTagged("TowerCoin") do
+			if co:GetAttribute("CoinId") == a and co:IsA("BasePart") then
+				tween(co, 0.3, { Size = co.Size * 2, Transparency = 1 })
+			end
+		end
+		if typeof(b) == "number" then
+			flyCoins(b)
+		end
+		sound(SND_COIN, 0.7, 1.2)
+	elseif kind == "finish" and typeof(a) == "string" and typeof(b) == "number" then
+		if a == player.DisplayName then
+			showBanner("TOWER COMPLETE!", "Time " .. mmss(b) .. (if typeof(c) == "number" then "  ·  +" .. c .. " 🪙" else ""), GOLD, Color3.fromRGB(255, 120, 60), 3.5)
+			confetti(140)
+			if typeof(c) == "number" then
+				flyCoins(c)
+			end
+		else
+			showToast("🏆 " .. a .. " beat the tower in " .. mmss(b) .. "!", true)
+		end
+	elseif kind == "round" then
+		table.clear(collected)
+		showBanner("NEW TOWER!", "Time's up — the floors have been shuffled", CYAN, PURPLE, 3)
+		sound(SND_WHOOSH, 0.6, 0.8)
+	end
+end)
+
+-- ------------------------------------------------------------------ death effect
+local function hookCharacter(ch: Model)
+	local h = ch:WaitForChild("Humanoid", 10)
+	if h and h:IsA("Humanoid") then
+		h.Died:Connect(function()
+			flash.BackgroundTransparency = 0.35
+			tween(flash, 0.9, { BackgroundTransparency = 1 })
+			showBanner("OOF!", "Back to the bottom. Try again!", RED, Color3.fromRGB(255, 160, 80), 1.8)
+		end)
+	end
+end
+player.CharacterAdded:Connect(hookCharacter)
+if player.Character then
+	task.spawn(hookCharacter, player.Character)
+end
+
+-- ------------------------------------------------------------------ per frame: HUD, coins, bounce pads, decorations
+local lastBounce = 0
+local ray = RaycastParams.new()
+ray.FilterType = Enum.RaycastFilterType.Exclude
+local slow = 0
+
+RunService.RenderStepped:Connect(function(dt)
+	local now = os.clock()
+	local ch = player.Character
+	local root = ch and ch:FindFirstChild("HumanoidRootPart")
+
+	-- spinning, bobbing coins
+	for _, co in CollectionService:GetTagged("TowerCoin") do
+		if co:IsA("BasePart") and not collected[co:GetAttribute("CoinId") :: string] then
+			local base = co:GetAttribute("BaseY")
+			if typeof(base) ~= "number" then
+				base = co.Position.Y
+				co:SetAttribute("BaseY", base)
+			end
+			local p = co.Position
+			co.CFrame = CFrame.new(p.X, (base :: number) + math.sin(now * 2.5) * 0.4, p.Z) * CFrame.Angles(0, now * 3, 0)
+		end
+	end
+	for _, s in CollectionService:GetTagged("TowerSpin") do
+		if s:IsA("BasePart") then
+			s.CFrame = s.CFrame * CFrame.Angles(0, dt * 1.5, 0)
+		end
+	end
+	-- spinning preview gradients in the shop
+	if shopOpen then
+		for _, g in spinners do
+			g.Rotation = (g.Rotation + dt * 60) % 360
+		end
+	end
+
+	-- bounce pads (only moves your own character)
+	if root and root:IsA("BasePart") and ch and now - lastBounce &gt; 0.4 then
+		ray.FilterDescendantsInstances = { ch }
+		local hit = workspace:Raycast(root.Position, Vector3.new(0, -3.6, 0), ray)
+		local power = hit and hit.Instance:GetAttribute("Ziplat")
+		if typeof(power) == "number" then
+			lastBounce = now
+			local v = root.AssemblyLinearVelocity
+			root.AssemblyLinearVelocity = Vector3.new(v.X, math.clamp(power, 0, 90), v.Z)
+			sound(SND_WHOOSH, 0.5, 1.6)
+		end
+	end
+
+	slow += dt
+	if slow &lt; 0.1 then
+		return
+	end
+	slow = 0
+	-- blinking tree lights
+	for i, o in CollectionService:GetTagged("TowerBlink") do
+		if o:IsA("BasePart") then
+			o.Transparency = if math.floor(now * 2 + i * 0.37) % 3 == 0 then 0.6 else 0
+		end
+	end
+	-- timer
+	local fin = net:GetAttribute("Bitis")
+	if typeof(fin) == "number" then
+		local left = fin - workspace:GetServerTimeNow()
+		timer.Text = "⏱ " .. mmss(left)
+		if left &lt; 30 then
+			timer.TextColor3 = RED
+			topScale.Scale = 1 + math.abs(math.sin(now * 4)) * 0.06
+		else
+			timer.TextColor3 = WHITE
+			topScale.Scale = 1
+		end
+	end
+	-- progress
+	local floors = net:GetAttribute("KatSayisi")
+	local fh = net:GetAttribute("KatYukseklik")
+	local names = net:GetAttribute("Katlar")
+	if root and root:IsA("BasePart") and typeof(floors) == "number" and typeof(fh) == "number" then
+		local r = math.clamp(root.Position.Y / (floors * fh), 0, 1)
+		local fl = math.clamp(math.floor((root.Position.Y - 1) / fh) + 1, 1, floors)
+		local name = if typeof(names) == "string" then (string.split(names, "|")[fl] or "") else ""
+		floorLabel.Text = string.format("FLOOR %d/%d  ·  %s", fl, floors, string.upper(name))
+		bar.Size = bar.Size:Lerp(UDim2.fromScale(r, 1), 0.35)
+		marker.Position = UDim2.new(bar.Size.X.Scale, 0, 0, -1)
+		barGrad.Offset = Vector2.new(math.sin(now) * 0.2, 0)
+	end
+end)
+</ProtectedString></Properties></Item></Item><Item class="StarterCharacterScripts" referent="RBX00000005"><Properties><string name="Name">StarterCharacterScripts</string></Properties></Item></Item><Item class="Players" referent="RBX00000011"><Properties><string name="Name">Players</string></Properties></Item><Item class="SoundService" referent="RBX00000012"><Properties><string name="Name">SoundService</string></Properties></Item><Item class="Chat" referent="RBX00000013"><Properties><string name="Name">Chat</string></Properties></Item><Item class="TextChatService" referent="RBX00000014"><Properties><string name="Name">TextChatService</string></Properties></Item></roblox>
