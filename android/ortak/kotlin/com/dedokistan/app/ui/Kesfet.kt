@@ -63,7 +63,8 @@ enum class KesfetOgesi(
     Deprem("Deprem", "🌍", Kirmizi, "Son depremler", Icons.Rounded.Public),
     Haber("Haber", "📰", Color(0xFFB4B4BE), "Gündem", Icons.Rounded.Newspaper),
     Roblox("Roblox", "🎮", Color(0xFF4FD18B), "Limitedlar, avatarda dene, oyunlar", Icons.Rounded.SportsEsports, logoAd = "roblox"),
-    Valorant("Valorant", "🔫", Color(0xFFFF5A64), "Skin fiyatları ve videolar", Icons.Rounded.SportsEsports, logoAd = "valorant");
+    Valorant("Valorant", "🔫", Color(0xFFFF5A64), "Skin fiyatları ve videolar", Icons.Rounded.SportsEsports, logoAd = "valorant"),
+    Kukla("Stres Kuklası", "🥊", Color(0xFFE5484D), "Döv, kes, patlat (+18)", Icons.Rounded.SportsMma);
 
     val logo: androidx.compose.ui.graphics.vector.ImageVector?
         get() = when (logoAd) { "roblox" -> RobloxLogo; "valorant" -> ValorantLogo; else -> null }
@@ -94,6 +95,7 @@ fun KesfetEkrani(detay: KesfetOgesi?, sec: (KesfetOgesi?) -> Unit) {
                 KesfetOgesi.Haber -> HaberEkrani()
                 KesfetOgesi.Roblox -> RobloxEkrani()
                 KesfetOgesi.Valorant -> ValorantEkrani()
+                KesfetOgesi.Kukla -> KuklaEkrani()
             }
         }
     }
