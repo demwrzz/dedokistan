@@ -46,14 +46,18 @@ def main() -> None:
     starter_player = (f'<Item class="StarterPlayer" referent="{ref()}"><Properties>'
                       f'<string name="Name">StarterPlayer</string></Properties>'
                       + servis("StarterPlayerScripts", betik("LocalScript", "Dolap", "Dolap.client.luau")
-                                               + betik("LocalScript", "Kule", "Kule.client.luau"))
+                                               + betik("LocalScript", "Kule", "Kule.client.luau")
+                                               + betik("LocalScript", "Forge", "Forge.client.luau"))
                       + servis("StarterCharacterScripts") + "</Item>")
     govde = "".join([
         servis("Workspace", ozellik='<bool name="FilteringEnabled">true</bool>'),
         servis("Lighting"),
-        servis("ReplicatedStorage", modul("Katalog", "Katalog.module.luau")),
+        servis("ReplicatedStorage", modul("Katalog", "Katalog.module.luau")
+                                          + modul("Silahlar", "Silahlar.module.luau")),
         servis("ServerScriptService", modul("Veri", "Veri.module.luau")
+               + betik("Script", "Karakter", "Karakter.server.luau")
                + betik("Script", "Magaza", "Magaza.server.luau")
+               + betik("Script", "Savas", "Savas.server.luau")
                + betik("Script", "Dunya", "Dunya.server.luau")
                + betik("Script", "DenemeOdasi", "DenemeOdasi.server.luau")),
         servis("ServerStorage"),

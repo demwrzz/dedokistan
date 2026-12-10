@@ -171,6 +171,22 @@ istek.OnServerEvent:Connect(function(p: Player, islem: unknown, deger: unknown)
 		return
 	end
 
+	if islem == "daily" then
+		local odul, seri = Veri.gunluk(p)
+		if odul > 0 then
+			sonuc:FireClient(p, true, "Day " .. seri .. " reward: +" .. odul .. " 🪙", "daily")
+			task.spawn(Veri.kaydet, p)
+		end
+		return
+	elseif islem == "quest" then
+		local odul = Veri.gorevAl(p, deger)
+		if odul > 0 then
+			sonuc:FireClient(p, true, "Quest complete! +" .. odul .. " 🪙", "quest")
+			task.spawn(Veri.kaydet, p)
+		end
+		return
+	end
+
 	if islem == "unequip" then
 		Veri.degistir(p, function(x)
 			if deger == "aura" then
@@ -206,6 +222,8 @@ istek.OnServerEvent:Connect(function(p: Player, islem: unknown, deger: unknown)
 				x.trail = it.id
 			elseif it.kind == "aura" then
 				x.aura = it.id
+			elseif it.kind == "weapon" then
+				x.weapon = it.id
 			else
 				x.perks[it.id] = true
 			end
@@ -222,6 +240,8 @@ istek.OnServerEvent:Connect(function(p: Player, islem: unknown, deger: unknown)
 				x.trail = it.id
 			elseif it.kind == "aura" then
 				x.aura = if x.aura == it.id then nil else it.id
+			elseif it.kind == "weapon" then
+				x.weapon = if x.weapon == it.id then nil else it.id
 			else
 				x.perks[it.id] = if x.perks[it.id] then nil else true
 			end

@@ -234,6 +234,43 @@ do
 	CollectionService:AddTag(prompt, "TowerShopPrompt")
 end
 
+-- Forge (anvil + lava + sign)
+do
+	local base = CFrame.new(22, 0, 62) * CFrame.Angles(0, math.rad(-150), 0)
+	local DARK = Color3.fromRGB(45, 42, 48)
+	part("AnvilBase", Vector3.new(3, 2.4, 2.4), base * CFrame.new(0, 1.2, 0), DARK, Enum.Material.Metal, lobby)
+	part("AnvilWaist", Vector3.new(2, 1, 1.6), base * CFrame.new(0, 2.9, 0), DARK, Enum.Material.Metal, lobby)
+	part("AnvilTop", Vector3.new(5, 1, 2.2), base * CFrame.new(0.4, 3.9, 0), Color3.fromRGB(70, 68, 76), Enum.Material.Metal, lobby)
+	local horn = part("AnvilHorn", Vector3.new(1.6, 0.8, 0.8), base * CFrame.new(-2.7, 3.9, 0), Color3.fromRGB(70, 68, 76), Enum.Material.Metal, lobby)
+	horn.Shape = Enum.PartType.Cylinder
+	local sword = part("DisplaySword", Vector3.new(0.3, 4, 0.1), base * CFrame.new(0.6, 6.6, 0) * CFrame.Angles(0, 0, math.rad(10)), Color3.fromRGB(240, 248, 255), Enum.Material.Neon, lobby)
+	CollectionService:AddTag(sword, "TowerSpin")
+	local pot = part("LavaPot", Vector3.new(2.2, 4, 4), base * CFrame.new(5.5, 1.1, 0) * CFrame.Angles(0, 0, math.rad(90)), DARK, Enum.Material.Metal, lobby)
+	pot.Shape = Enum.PartType.Cylinder
+	local lava = part("Lava", Vector3.new(0.2, 3.4, 3.4), base * CFrame.new(5.5, 2.25, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(255, 110, 20), Enum.Material.Neon, lobby)
+	lava.Shape = Enum.PartType.Cylinder
+	light(lava, Color3.fromRGB(255, 120, 30), 22, 3)
+	local fire = Instance.new("Fire")
+	fire.Heat = 8
+	fire.Size = 4
+	fire.Color = Color3.fromRGB(255, 120, 30)
+	fire.SecondaryColor = Color3.fromRGB(255, 220, 80)
+	fire.Parent = lava
+	local s = part("ForgeSign", Vector3.new(10, 3, 0.4), base * CFrame.new(0, 10.5, 1), Color3.fromRGB(14, 14, 22), nil, lobby)
+	label(sign(s, Enum.NormalId.Back, 40), "⚔️ FORGE", 1, Color3.fromRGB(255, 140, 60), Enum.Font.GothamBlack)
+	for _, x in { -4.5, 4.5 } do
+		part("ForgePole", Vector3.new(0.6, 10, 0.6), base * CFrame.new(x, 5, 1), DARK, Enum.Material.Metal, lobby)
+	end
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = "Open Forge"
+	prompt.ObjectText = "The Forge"
+	prompt.MaxActivationDistance = 14
+	prompt.HoldDuration = 0
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = s
+	CollectionService:AddTag(prompt, "TowerForgePrompt")
+end
+
 -- Global leaderboard
 local boardList: Frame
 do
@@ -711,6 +748,7 @@ local function finish(p: Player, s: State)
 	end)
 	duyuru:FireAllClients("finish", p.DisplayName, secs, got)
 	duyuru:FireClient(p, "reward", got, "Tower complete!")
+	Veri.gorev(p, "finish", 1)
 	local tf = towerFolder
 	local fw = tf and tf:FindFirstChild("Burst", true)
 	for _, name in { "Rocket", "Cheer" } do
@@ -768,6 +806,8 @@ RunService.Heartbeat:Connect(function(dt)
 			if s.best > 0 then
 				local got = Veri.paraEkle(p, 5 * fl)
 				duyuru:FireClient(p, "floor", fl, got)
+				Veri.gorev(p, "floors", fl - s.best)
+				Veri.gorev(p, "floor", fl)
 			end
 			s.best = fl
 		end
@@ -777,6 +817,7 @@ RunService.Heartbeat:Connect(function(dt)
 				s.got[co.id] = true
 				local got = Veri.paraEkle(p, 15)
 				duyuru:FireClient(p, "coin", co.id, got)
+				Veri.gorev(p, "coin", 1)
 			end
 		end
 		-- finish
@@ -793,6 +834,9 @@ task.spawn(function()
 		task.wait(1)
 		local left = (net:GetAttribute("Bitis") :: number) - workspace:GetServerTimeNow()
 		if left <= 0 then
+			for _, p in Players:GetPlayers() do
+				Veri.gorev(p, "round", 1)
+			end
 			buildTower()
 			duyuru:FireAllClients("round", round)
 			for _, p in Players:GetPlayers() do

@@ -1,14 +1,18 @@
-<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><External>null</External><External>nil</External><Item class="Workspace" referent="RBX00000006"><Properties><string name="Name">Workspace</string><bool name="FilteringEnabled">true</bool></Properties></Item><Item class="Lighting" referent="RBX00000007"><Properties><string name="Name">Lighting</string></Properties></Item><Item class="ReplicatedStorage" referent="RBX00000009"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="ModuleScript" referent="RBX00000008"><Properties><string name="Name">Katalog</string><ProtectedString name="Source">--!strict
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><External>null</External><External>nil</External><Item class="Workspace" referent="RBX00000007"><Properties><string name="Name">Workspace</string><bool name="FilteringEnabled">true</bool></Properties></Item><Item class="Lighting" referent="RBX00000008"><Properties><string name="Name">Lighting</string></Properties></Item><Item class="ReplicatedStorage" referent="RBX0000000B"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="ModuleScript" referent="RBX00000009"><Properties><string name="Name">Katalog</string><ProtectedString name="Source">--!strict
 -- Shop catalog (shared). Prices live here and are ONLY trusted on the server.
 
 export type Item = {
 	id: string,
 	name: string,
-	kind: "trail" | "aura" | "perk",
+	kind: "trail" | "aura" | "perk" | "weapon",
 	price: number,
 	colors: { Color3 },
 	desc: string,
 	icon: string,
+	-- weapons only
+	cooldown: number?,
+	range: number?,
+	rarity: string?,
 }
 
 local function c(r: number, g: number, b: number): Color3
@@ -35,6 +39,21 @@ local items: { Item } = {
 	{ id = "perk_speed", name = "Speed Coil", kind = "perk", price = 1000, colors = { c(80, 200, 255) }, desc = "+4 walk speed.", icon = "⚡" },
 	{ id = "perk_jump", name = "Spring Shoes", kind = "perk", price = 1500, colors = { c(120, 255, 140) }, desc = "Jump a little higher.", icon = "🦘" },
 	{ id = "perk_coins", name = "Coin Magnet", kind = "perk", price = 2000, colors = { c(255, 214, 90) }, desc = "Earn 2x coins from everything.", icon = "🧲" },
+	-- Weapons (Forge). One hit eliminates; better blades recharge faster and reach further.
+	{ id = "w_thunderfang", name = "Thunderfang Dagger", kind = "weapon", price = 600, colors = { c(255, 240, 80), c(255, 170, 20) }, desc = "Quick, crackling and cheap.", icon = "⚡", cooldown = 5, range = 7, rarity = "Rare" },
+	{ id = "w_frostbite", name = "Frostbite Katana", kind = "weapon", price = 1200, colors = { c(200, 240, 255), c(60, 150, 255) }, desc = "Forged from glacier ice.", icon = "❄️", cooldown = 4.5, range = 9, rarity = "Rare" },
+	{ id = "w_inferno", name = "Inferno Cleaver", kind = "weapon", price = 2000, colors = { c(255, 170, 40), c(200, 30, 10) }, desc = "Heavy blade, burning edge.", icon = "🔥", cooldown = 4, range = 10, rarity = "Epic" },
+	{ id = "w_huzurlus", name = "Huzurlus Blade", kind = "weapon", price = 3500, colors = { c(255, 255, 255), c(80, 230, 255) }, desc = "A holy blade that brings eternal peace.", icon = "🗡️", cooldown = 3.2, range = 11, rarity = "Legendary" },
+	{ id = "w_emox", name = "Emox Scythe", kind = "weapon", price = 5000, colors = { c(255, 60, 200), c(30, 10, 40) }, desc = "Dark, dramatic and deadly. Huge reach.", icon = "🖤", cooldown = 3, range = 13, rarity = "Legendary" },
+	{ id = "w_voidreaper", name = "Void Reaper", kind = "weapon", price = 7500, colors = { c(170, 80, 255), c(10, 5, 25) }, desc = "Swallows light. And players.", icon = "🌑", cooldown = 2.6, range = 12, rarity = "Mythic" },
+	{ id = "w_celestial", name = "Celestial Saber", kind = "weapon", price = 10000, colors = { c(255, 250, 220), c(255, 200, 60) }, desc = "Forged in a dying star.", icon = "🌟", cooldown = 2.2, range = 12, rarity = "Mythic" },
+}
+
+local RARITY: { [string]: Color3 } = {
+	Rare = c(80, 170, 255),
+	Epic = c(190, 90, 255),
+	Legendary = c(255, 190, 40),
+	Mythic = c(255, 70, 120),
 }
 
 local byId: { [string]: Item } = {}
@@ -46,8 +65,308 @@ return {
 	items = items,
 	byId = byId,
 	defaultTrail = "trail_frost",
+	rarity = RARITY,
 }
-</ProtectedString></Properties></Item></Item><Item class="ServerScriptService" referent="RBX0000000E"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="ModuleScript" referent="RBX0000000A"><Properties><string name="Name">Veri</string><ProtectedString name="Source">--!strict
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX0000000A"><Properties><string name="Name">Silahlar</string><ProtectedString name="Source">--!strict
+-- Weapon models, built from parts so the place stays a single file.
+-- build(id) returns a Model whose PrimaryPart "Handle" is the grip (blade points up +Y).
+-- Used by the server (inside a Tool) and by the Forge (3D preview in a ViewportFrame).
+
+local Silahlar = {}
+
+type Ctx = { model: Model, handle: BasePart }
+
+local function c(r: number, g: number, b: number): Color3
+	return Color3.fromRGB(r, g, b)
+end
+
+local function p(x: Ctx, name: string, size: Vector3, cf: CFrame, color: Color3, mat: Enum.Material, shape: Enum.PartType?): Part
+	local q = Instance.new("Part")
+	q.Name = name
+	q.Size = size
+	q.CFrame = x.handle.CFrame * cf
+	q.Color = color
+	q.Material = mat
+	q.Shape = shape or Enum.PartType.Block
+	q.CanCollide = false
+	q.CanTouch = false
+	q.CanQuery = false
+	q.Massless = true
+	q.TopSurface = Enum.SurfaceType.Smooth
+	q.BottomSurface = Enum.SurfaceType.Smooth
+	q.Parent = x.model
+	return q
+end
+
+local function ball(x: Ctx, name: string, d: number, pos: Vector3, color: Color3, mat: Enum.Material): Part
+	return p(x, name, Vector3.new(d, d, d), CFrame.new(pos), color, mat, Enum.PartType.Ball)
+end
+
+-- flat disc lying in the XZ plane (cylinder axis is X, so rotate it upright)
+local function disc(x: Ctx, name: string, d: number, thick: number, y: number, color: Color3, mat: Enum.Material): Part
+	return p(x, name, Vector3.new(thick, d, d), CFrame.new(0, y, 0) * CFrame.Angles(0, 0, math.rad(90)), color, mat, Enum.PartType.Cylinder)
+end
+
+-- diamond tip: a square turned 45° on top of a blade
+local function tip(x: Ctx, w: number, thick: number, y: number, color: Color3, mat: Enum.Material): Part
+	local s = w / math.sqrt(2)
+	return p(x, "Tip", Vector3.new(s, s, thick), CFrame.new(0, y, 0) * CFrame.Angles(0, 0, math.rad(45)), color, mat)
+end
+
+local function particles(at: BasePart, tex: string, color: Color3, rate: number, size: number, speed: number, accel: Vector3)
+	local e = Instance.new("ParticleEmitter")
+	e.Texture = tex
+	e.Rate = rate
+	e.Lifetime = NumberRange.new(0.4, 0.9)
+	e.Speed = NumberRange.new(speed * 0.5, speed)
+	e.SpreadAngle = Vector2.new(180, 180)
+	e.Acceleration = accel
+	e.LightEmission = 1
+	e.Color = ColorSequence.new(color)
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size), NumberSequenceKeypoint.new(1, 0) })
+	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
+	e.Parent = at
+end
+
+local function glow(at: BasePart, color: Color3, range: number)
+	local l = Instance.new("PointLight")
+	l.Color = color
+	l.Range = range
+	l.Brightness = 1.5
+	l.Parent = at
+end
+
+-- swing trail between blade base and tip
+local function trail(x: Ctx, base: number, top: number, a: Color3, b: Color3)
+	local a0 = Instance.new("Attachment")
+	a0.Name = "TrailBase"
+	a0.Position = Vector3.new(0, base, 0)
+	a0.Parent = x.handle
+	local a1 = Instance.new("Attachment")
+	a1.Name = "TrailTip"
+	a1.Position = Vector3.new(0, top, 0)
+	a1.Parent = x.handle
+	local t = Instance.new("Trail")
+	t.Name = "SwingTrail"
+	t.Attachment0 = a0
+	t.Attachment1 = a1
+	t.Lifetime = 0.25
+	t.LightEmission = 1
+	t.Color = ColorSequence.new(a, b)
+	t.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+	t.Parent = x.handle
+end
+
+local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
+local FIRE = "rbxasset://textures/particles/fire_main.dds"
+local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
+
+local function grip(x: Ctx, color: Color3, wrap: Color3)
+	-- the Handle itself is the grip; add wraps and a pommel
+	for i = -2, 2 do
+		p(x, "Wrap", Vector3.new(0.42, 0.12, 0.42), CFrame.new(0, i * 0.26, 0) * CFrame.Angles(0, math.rad(45), 0), wrap, Enum.Material.Fabric)
+	end
+	local _ = color
+end
+
+local BUILD: { [string]: (Ctx) -&gt; () } = {}
+
+BUILD.w_huzurlus = function(x)
+	grip(x, c(45, 32, 26), c(230, 200, 120))
+	ball(x, "Pommel", 0.55, Vector3.new(0, -0.8, 0), c(255, 205, 80), Enum.Material.Metal)
+	ball(x, "PommelGem", 0.3, Vector3.new(0, -1.05, 0), c(80, 230, 255), Enum.Material.Neon)
+	p(x, "Guard", Vector3.new(2.1, 0.28, 0.45), CFrame.new(0, 0.75, 0), c(255, 205, 80), Enum.Material.Metal)
+	for _, s in { -1, 1 } do
+		ball(x, "GuardEnd", 0.42, Vector3.new(s * 1.08, 0.82, 0), c(255, 220, 120), Enum.Material.Metal)
+		p(x, "GuardWing", Vector3.new(0.5, 0.18, 0.3), CFrame.new(s * 0.75, 0.95, 0) * CFrame.Angles(0, 0, math.rad(s * 25)), c(255, 225, 140), Enum.Material.Metal)
+	end
+	p(x, "GuardGem", Vector3.new(0.42, 0.42, 0.55), CFrame.new(0, 0.75, 0) * CFrame.Angles(0, 0, math.rad(45)), c(80, 230, 255), Enum.Material.Neon)
+	local blade = p(x, "Blade", Vector3.new(0.52, 4.3, 0.12), CFrame.new(0, 3.05, 0), c(240, 248, 255), Enum.Material.Metal)
+	blade.Reflectance = 0.35
+	for _, s in { -1, 1 } do
+		p(x, "Edge", Vector3.new(0.07, 4.2, 0.14), CFrame.new(s * 0.27, 3.05, 0), c(120, 240, 255), Enum.Material.Neon)
+	end
+	p(x, "Fuller", Vector3.new(0.1, 3.4, 0.14), CFrame.new(0, 2.8, 0), c(160, 245, 255), Enum.Material.Neon).Transparency = 0.25
+	tip(x, 0.52, 0.12, 5.2, c(240, 248, 255), Enum.Material.Metal)
+	particles(blade, SPARK, c(160, 245, 255), 8, 0.35, 1.5, Vector3.new(0, 1, 0))
+	glow(blade, c(120, 240, 255), 8)
+	trail(x, 1.2, 5.3, c(255, 255, 255), c(80, 230, 255))
+end
+
+BUILD.w_emox = function(x)
+	local BLACK = c(18, 12, 22)
+	local PINK = c(255, 60, 200)
+	p(x, "Shaft", Vector3.new(0.24, 5.4, 0.24), CFrame.new(0, 2.1, 0), BLACK, Enum.Material.Metal)
+	for _, y in { -0.6, 1.4, 3.2, 4.7 } do
+		p(x, "Ring", Vector3.new(0.34, 0.12, 0.34), CFrame.new(0, y, 0), PINK, Enum.Material.Neon)
+	end
+	p(x, "Spike", Vector3.new(0.18, 0.5, 0.18), CFrame.new(0, -0.95, 0) * CFrame.Angles(0, math.rad(45), 0), PINK, Enum.Material.Neon)
+	ball(x, "Skull", 0.6, Vector3.new(0, 4.95, 0), c(235, 230, 240), Enum.Material.SmoothPlastic)
+	for _, s in { -1, 1 } do
+		ball(x, "Eye", 0.16, Vector3.new(s * 0.12, 5.0, -0.27), PINK, Enum.Material.Neon)
+	end
+	-- curved blade: segments along an arc, growing thinner towards the point
+	local center = Vector3.new(0, 3.0, 0)
+	local R = 2.1
+	local n = 9
+	for k = 0, n - 1 do
+		local th = math.rad(95 - k * 10)
+		local pos = center + Vector3.new(0, math.sin(th) * R, -math.cos(th) * R)
+		local h = 0.95 - k * 0.09
+		local seg = p(x, "Blade", Vector3.new(0.12, h, 0.5), CFrame.new(pos) * CFrame.Angles(th - math.rad(90), 0, 0) * CFrame.new(0, -h / 2 + 0.15, 0), BLACK, Enum.Material.Metal)
+		seg.Reflectance = 0.15
+		p(x, "BladeEdge", Vector3.new(0.14, 0.09, 0.52), seg.CFrame * CFrame.new(0, -h / 2, 0), PINK, Enum.Material.Neon)
+	end
+	local tipPart = ball(x, "Point", 0.22, center + Vector3.new(0, math.sin(math.rad(5)) * R - 0.4, -math.cos(math.rad(5)) * R), PINK, Enum.Material.Neon)
+	particles(tipPart, SPARK, PINK, 10, 0.4, 1, Vector3.new(0, -2, 0))
+	glow(tipPart, PINK, 10)
+	trail(x, 3, 5.6, PINK, c(60, 0, 80))
+end
+
+BUILD.w_frostbite = function(x)
+	grip(x, c(240, 240, 255), c(70, 140, 230))
+	disc(x, "Tsuba", 1.05, 0.14, 0.78, c(150, 220, 255), Enum.Material.Glass)
+	disc(x, "TsubaRim", 1.15, 0.08, 0.78, c(230, 250, 255), Enum.Material.Neon)
+	ball(x, "Pommel", 0.42, Vector3.new(0, -0.75, 0), c(150, 220, 255), Enum.Material.Glass)
+	local blade = p(x, "Blade", Vector3.new(0.34, 4.7, 0.1), CFrame.new(0, 3.2, 0), c(185, 230, 255), Enum.Material.Ice)
+	blade.Transparency = 0.15
+	p(x, "Edge", Vector3.new(0.06, 4.6, 0.12), CFrame.new(0.18, 3.2, 0), c(240, 255, 255), Enum.Material.Neon)
+	tip(x, 0.34, 0.1, 5.55, c(220, 245, 255), Enum.Material.Ice)
+	for i = 0, 3 do
+		local y = 1.8 + i * 0.9
+		p(x, "Crystal", Vector3.new(0.18, 0.5, 0.18), CFrame.new(-0.2, y, 0) * CFrame.Angles(0, 0, math.rad(35 + i * 8)), c(200, 240, 255), Enum.Material.Glass).Transparency = 0.2
+	end
+	particles(blade, SPARK, c(220, 245, 255), 10, 0.25, 1, Vector3.new(0, -3, 0))
+	glow(blade, c(150, 220, 255), 8)
+	trail(x, 1.2, 5.6, c(255, 255, 255), c(60, 150, 255))
+end
+
+BUILD.w_inferno = function(x)
+	grip(x, c(30, 25, 25), c(120, 30, 20))
+	ball(x, "Pommel", 0.5, Vector3.new(0, -0.8, 0), c(60, 50, 50), Enum.Material.CorrodedMetal)
+	p(x, "Guard", Vector3.new(1.5, 0.4, 0.55), CFrame.new(0.2, 0.8, 0), c(55, 45, 45), Enum.Material.CorrodedMetal)
+	local blade = p(x, "Blade", Vector3.new(1.4, 3.3, 0.16), CFrame.new(0.35, 2.65, 0), c(60, 55, 58), Enum.Material.Metal)
+	p(x, "Spine", Vector3.new(0.2, 3.3, 0.22), CFrame.new(-0.3, 2.65, 0), c(35, 30, 32), Enum.Material.Metal)
+	p(x, "Edge", Vector3.new(0.16, 3.4, 0.2), CFrame.new(1.08, 2.65, 0), c(255, 130, 20), Enum.Material.Neon)
+	p(x, "TopCut", Vector3.new(1.6, 0.3, 0.17), CFrame.new(0.4, 4.35, 0) * CFrame.Angles(0, 0, math.rad(-12)), c(255, 90, 10), Enum.Material.Neon)
+	for i = 0, 2 do
+		disc(x, "Hole", 0.28, 0.18, 0, c(255, 170, 40), Enum.Material.Neon).CFrame = blade.CFrame * CFrame.new(-0.05, -0.9 + i * 0.9, 0) * CFrame.Angles(0, math.rad(90), 0)
+	end
+	particles(blade, FIRE, c(255, 140, 30), 22, 0.9, 2, Vector3.new(0, 4, 0))
+	glow(blade, c(255, 120, 30), 12)
+	trail(x, 1.2, 4.4, c(255, 220, 80), c(200, 30, 10))
+end
+
+BUILD.w_voidreaper = function(x)
+	local VOID = c(15, 10, 28)
+	local PURPLE = c(170, 80, 255)
+	grip(x, VOID, c(90, 40, 160))
+	ball(x, "Pommel", 0.55, Vector3.new(0, -0.82, 0), PURPLE, Enum.Material.Neon)
+	p(x, "Guard", Vector3.new(1.2, 0.35, 0.5), CFrame.new(0, 0.8, 0), VOID, Enum.Material.Slate)
+	for _, s in { -1, 1 } do
+		p(x, "Wing", Vector3.new(1.1, 0.22, 0.3), CFrame.new(s * 0.95, 1.05, 0) * CFrame.Angles(0, 0, math.rad(s * 35)), VOID, Enum.Material.Slate)
+		p(x, "WingGlow", Vector3.new(1.0, 0.07, 0.32), CFrame.new(s * 0.95, 1.18, 0) * CFrame.Angles(0, 0, math.rad(s * 35)), PURPLE, Enum.Material.Neon)
+	end
+	local blade = p(x, "Blade", Vector3.new(0.75, 5, 0.15), CFrame.new(0, 3.45, 0), VOID, Enum.Material.Slate)
+	for _, s in { -1, 1 } do
+		p(x, "Edge", Vector3.new(0.07, 4.9, 0.17), CFrame.new(s * 0.38, 3.45, 0), PURPLE, Enum.Material.Neon)
+	end
+	for i = 0, 5 do
+		p(x, "Rune", Vector3.new(0.18, 0.18, 0.17), CFrame.new(0, 1.5 + i * 0.7, 0) * CFrame.Angles(0, 0, math.rad(45)), PURPLE, Enum.Material.Neon)
+	end
+	tip(x, 0.75, 0.15, 5.95, VOID, Enum.Material.Slate)
+	particles(blade, SMOKE, PURPLE, 14, 1.1, 0.8, Vector3.new(0, 1, 0))
+	glow(blade, PURPLE, 12)
+	trail(x, 1.2, 6.1, PURPLE, c(10, 0, 30))
+end
+
+BUILD.w_celestial = function(x)
+	local GOLD = c(255, 205, 70)
+	grip(x, c(250, 250, 255), GOLD)
+	ball(x, "Pommel", 0.5, Vector3.new(0, -0.8, 0), GOLD, Enum.Material.Neon)
+	disc(x, "Halo", 1.5, 0.1, 0.85, GOLD, Enum.Material.Neon)
+	disc(x, "HaloInner", 1.1, 0.14, 0.85, c(255, 250, 230), Enum.Material.Glass)
+	for i = 0, 3 do
+		local a = math.rad(i * 90 + 45)
+		p(x, "Ray", Vector3.new(0.12, 0.12, 0.9), CFrame.new(math.cos(a) * 0.95, 0.85, math.sin(a) * 0.95) * CFrame.Angles(0, -a + math.rad(90), 0), GOLD, Enum.Material.Neon)
+	end
+	local blade = p(x, "Blade", Vector3.new(0.48, 4.8, 0.1), CFrame.new(0, 3.3, 0), c(255, 252, 235), Enum.Material.Neon)
+	for _, s in { -1, 1 } do
+		p(x, "Edge", Vector3.new(0.06, 4.7, 0.12), CFrame.new(s * 0.25, 3.3, 0), GOLD, Enum.Material.Neon)
+	end
+	tip(x, 0.48, 0.1, 5.7, c(255, 252, 235), Enum.Material.Neon)
+	ball(x, "Star", 0.35, Vector3.new(0, 6.15, 0), GOLD, Enum.Material.Neon)
+	particles(blade, SPARK, GOLD, 16, 0.45, 2, Vector3.new(0, 2, 0))
+	glow(blade, c(255, 230, 150), 14)
+	trail(x, 1.2, 5.9, c(255, 255, 255), GOLD)
+end
+
+BUILD.w_thunderfang = function(x)
+	local Y = c(255, 230, 60)
+	grip(x, c(40, 40, 50), c(255, 200, 30))
+	ball(x, "Pommel", 0.4, Vector3.new(0, -0.72, 0), Y, Enum.Material.Neon)
+	p(x, "Guard", Vector3.new(1.1, 0.22, 0.35), CFrame.new(0, 0.72, 0), c(60, 60, 70), Enum.Material.Metal)
+	-- zig-zag lightning blade
+	local parts = {
+		{ 0.0, 1.25, 15 },
+		{ 0.08, 1.95, -20 },
+		{ -0.02, 2.6, 15 },
+	}
+	local last: Part? = nil
+	for _, s in parts do
+		last = p(x, "Blade", Vector3.new(0.4, 0.8, 0.1), CFrame.new(s[1], s[2], 0) * CFrame.Angles(0, 0, math.rad(s[3])), Y, Enum.Material.Neon)
+	end
+	tip(x, 0.4, 0.1, 3.05, Y, Enum.Material.Neon)
+	if last then
+		particles(last, SPARK, c(255, 255, 180), 18, 0.3, 4, Vector3.new())
+		glow(last, Y, 8)
+	end
+	trail(x, 0.9, 3.1, c(255, 255, 255), c(255, 170, 20))
+end
+
+function Silahlar.build(id: string): Model?
+	local f = BUILD[id]
+	if not f then
+		return nil
+	end
+	local m = Instance.new("Model")
+	m.Name = id
+	local h = Instance.new("Part")
+	h.Name = "Handle"
+	h.Size = Vector3.new(0.34, 1.35, 0.34)
+	h.CFrame = CFrame.new()
+	h.Color = Color3.fromRGB(40, 30, 28)
+	h.Material = Enum.Material.Wood
+	h.CanCollide = false
+	h.CanTouch = false
+	h.CanQuery = false
+	h.Massless = true
+	h.Parent = m
+	m.PrimaryPart = h
+	f({ model = m, handle = h })
+	return m
+end
+
+-- Weld every part to the Handle (for tools). Call after build().
+function Silahlar.weld(m: Model)
+	local h = m.PrimaryPart
+	if not h then
+		return
+	end
+	for _, d in m:GetDescendants() do
+		if d:IsA("BasePart") and d ~= h then
+			local w = Instance.new("WeldConstraint")
+			w.Part0 = h
+			w.Part1 = d
+			w.Parent = d
+			d.Anchored = false
+		end
+	end
+	h.Anchored = false
+end
+
+return Silahlar
+</ProtectedString></Properties></Item></Item><Item class="ServerScriptService" referent="RBX00000012"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="ModuleScript" referent="RBX0000000C"><Properties><string name="Name">Veri</string><ProtectedString name="Source">--!strict
 -- Player data (server only): coins, wins, owned shop items, equipped cosmetics, best time.
 -- Loaded once on join, autosaved, saved on leave and on shutdown.
 -- If loading fails we never save over the old data (prevents wiping progress).
@@ -55,9 +374,12 @@ return {
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Katalog = require(ReplicatedStorage:WaitForChild("Katalog"))
+
+export type Gorev = { id: string, p: number, al: boolean }
 
 export type Profil = {
 	coins: number,
@@ -67,6 +389,12 @@ export type Profil = {
 	trail: string?,
 	aura: string?,
 	perks: { [string]: boolean },
+	weapon: string?,
+	kills: number,
+	gunlukGun: number, -- last UTC day the daily reward was claimed
+	seri: number, -- daily streak
+	gorevGun: number,
+	gorevler: { Gorev },
 	yuklendi: boolean,
 	kirli: boolean,
 }
@@ -77,6 +405,52 @@ local siralama = DataStoreService:GetOrderedDataStore("DedokistanTowerWins_v2")
 
 local profiller: { [Player]: Profil } = {}
 local Veri = {}
+
+-- Daily quests: 3 random ones every UTC day.
+-- kind "max" = progress is the best value reached, otherwise it adds up.
+local GOREVLER: { [string]: { text: string, kind: string, hedef: number, odul: number, max: boolean? } } = {
+	floor5 = { text = "Reach floor 5", kind = "floor", hedef = 5, odul = 80, max = true },
+	floor8 = { text = "Reach the top floor", kind = "floor", hedef = 8, odul = 150, max = true },
+	coins5 = { text = "Grab 5 floating coins", kind = "coin", hedef = 5, odul = 100 },
+	coins12 = { text = "Grab 12 floating coins", kind = "coin", hedef = 12, odul = 200 },
+	finish1 = { text = "Beat the tower", kind = "finish", hedef = 1, odul = 200 },
+	finish3 = { text = "Beat the tower 3 times", kind = "finish", hedef = 3, odul = 500 },
+	kills3 = { text = "Eliminate 3 players", kind = "kill", hedef = 3, odul = 150 },
+	kills10 = { text = "Eliminate 10 players", kind = "kill", hedef = 10, odul = 400 },
+	floors25 = { text = "Climb 25 floors in total", kind = "floors", hedef = 25, odul = 150 },
+	rounds3 = { text = "Play 3 full rounds", kind = "round", hedef = 3, odul = 90 },
+}
+local GOREV_IDS = {}
+for id in GOREVLER do
+	table.insert(GOREV_IDS, id)
+end
+table.sort(GOREV_IDS)
+local GUNLUK = { 50, 75, 100, 150, 200, 300, 500 } -- 7 day streak cycle
+
+local function bugun(): number
+	return os.time() // 86400
+end
+
+local function gorevleriYenile(pr: Profil)
+	local g = bugun()
+	if pr.gorevGun == g and #pr.gorevler == 3 then
+		return
+	end
+	pr.gorevGun = g
+	pr.gorevler = {}
+	local rng = Random.new(g * 7919 + #GOREV_IDS)
+	local havuz = table.clone(GOREV_IDS)
+	local turler: { [string]: boolean } = {}
+	while #pr.gorevler &lt; 3 and #havuz &gt; 0 do
+		local id = table.remove(havuz, rng:NextInteger(1, #havuz)) :: string
+		local kind = GOREVLER[id].kind
+		if not turler[kind] then
+			turler[kind] = true
+			table.insert(pr.gorevler, { id = id, p = 0, al = false })
+		end
+	end
+	pr.kirli = true
+end
 
 local function dene&lt;T&gt;(f: () -&gt; T): (boolean, T?)
 	for i = 1, 3 do
@@ -119,6 +493,19 @@ local function yansit(p: Player, pr: Profil)
 	p:SetAttribute("Trail", pr.trail or "")
 	p:SetAttribute("Aura", pr.aura or "")
 	p:SetAttribute("Best", pr.best)
+	p:SetAttribute("Weapon", pr.weapon or "")
+	p:SetAttribute("Kills", pr.kills)
+	local g = bugun()
+	p:SetAttribute("DailyReady", pr.gunlukGun ~= g)
+	p:SetAttribute("DailyStreak", if pr.gunlukGun &gt;= g - 1 then pr.seri else 0)
+	local liste = {}
+	for _, q in pr.gorevler do
+		local d = GOREVLER[q.id]
+		if d then
+			table.insert(liste, { id = q.id, text = d.text, p = math.min(q.p, d.hedef), goal = d.hedef, reward = d.odul, claimed = q.al })
+		end
+	end
+	p:SetAttribute("Quests", HttpService:JSONEncode(liste))
 	p:SetAttribute("DataLoaded", pr.yuklendi)
 end
 
@@ -132,6 +519,7 @@ end
 local function coz(ham: unknown): Profil
 	local pr: Profil = {
 		coins = 0, wins = 0, best = 0, owned = {}, trail = nil, aura = nil, perks = {},
+		weapon = nil, kills = 0, gunlukGun = 0, seri = 0, gorevGun = 0, gorevler = {},
 		yuklendi = true, kirli = false,
 	}
 	if typeof(ham) == "table" then
@@ -151,6 +539,20 @@ local function coz(ham: unknown): Profil
 		end
 		if typeof(t.a) == "string" and pr.owned[t.a] then
 			pr.aura = t.a
+		end
+		if typeof(t.wp) == "string" and pr.owned[t.wp] then
+			pr.weapon = t.wp
+		end
+		pr.kills = sayi(t.k, 1e8)
+		pr.gunlukGun = sayi(t.dd, 1e7)
+		pr.seri = sayi(t.ds, 1e6)
+		pr.gorevGun = sayi(t.qd, 1e7)
+		if typeof(t.q) == "table" then
+			for _, q in t.q do
+				if typeof(q) == "table" and typeof(q.i) == "string" and GOREVLER[q.i] and #pr.gorevler &lt; 3 then
+					table.insert(pr.gorevler, { id = q.i, p = sayi(q.p, 1e6), al = q.a == true })
+				end
+			end
 		end
 		if typeof(t.p) == "table" then
 			for _, id in t.p do
@@ -173,7 +575,14 @@ local function paketle(pr: Profil): { [string]: any }
 	for id in pr.perks do
 		table.insert(ps, id)
 	end
-	return { c = pr.coins, w = pr.wins, b = pr.best, o = o, t = pr.trail, a = pr.aura, p = ps }
+	local q = {}
+	for _, g in pr.gorevler do
+		table.insert(q, { i = g.id, p = g.p, a = g.al })
+	end
+	return {
+		c = pr.coins, w = pr.wins, b = pr.best, o = o, t = pr.trail, a = pr.aura, p = ps,
+		wp = pr.weapon, k = pr.kills, dd = pr.gunlukGun, ds = pr.seri, qd = pr.gorevGun, q = q,
+	}
 end
 
 function Veri.al(p: Player): Profil?
@@ -226,6 +635,66 @@ function Veri.paraEkle(p: Player, miktar: number): number
 	return miktar
 end
 
+-- Quest progress. kind: floor | coin | finish | kill | floors | round
+function Veri.gorev(p: Player, kind: string, deger: number)
+	local pr = profiller[p]
+	if not pr then
+		return
+	end
+	gorevleriYenile(pr)
+	local degisti = false
+	for _, q in pr.gorevler do
+		local d = GOREVLER[q.id]
+		if d and d.kind == kind and not q.al and q.p &lt; d.hedef then
+			q.p = if d.max then math.max(q.p, deger) else q.p + deger
+			degisti = true
+		end
+	end
+	if degisti then
+		pr.kirli = true
+		yansit(p, pr)
+	end
+end
+
+-- Claim a finished quest. Returns the reward (0 = nothing).
+function Veri.gorevAl(p: Player, id: string): number
+	local pr = profiller[p]
+	if not pr or not pr.yuklendi then
+		return 0
+	end
+	gorevleriYenile(pr)
+	for _, q in pr.gorevler do
+		local d = GOREVLER[q.id]
+		if q.id == id and d and not q.al and q.p &gt;= d.hedef then
+			q.al = true
+			pr.coins += d.odul
+			pr.kirli = true
+			yansit(p, pr)
+			return d.odul
+		end
+	end
+	return 0
+end
+
+-- Claim the daily reward. Returns (reward, streak) or (0, 0).
+function Veri.gunluk(p: Player): (number, number)
+	local pr = profiller[p]
+	if not pr or not pr.yuklendi then
+		return 0, 0
+	end
+	local g = bugun()
+	if pr.gunlukGun == g then
+		return 0, 0
+	end
+	pr.seri = if pr.gunlukGun == g - 1 then pr.seri + 1 else 1
+	pr.gunlukGun = g
+	local odul = GUNLUK[(pr.seri - 1) % #GUNLUK + 1]
+	pr.coins += odul
+	pr.kirli = true
+	yansit(p, pr)
+	return odul, pr.seri
+end
+
 function Veri.siralama(): OrderedDataStore
 	return siralama
 end
@@ -270,6 +739,7 @@ local function yukle(p: Player)
 		pr = coz(nil)
 		pr.yuklendi = false -- play normally, but never save
 	end
+	gorevleriYenile(pr)
 	profiller[p] = pr
 	yansit(p, pr)
 	p:SetAttribute("ProfileReady", true)
@@ -289,6 +759,12 @@ end)
 task.spawn(function()
 	while true do
 		task.wait(90)
+		for p, pr in profiller do
+			if pr.gorevGun ~= bugun() then
+				gorevleriYenile(pr)
+				yansit(p, pr)
+			end
+		end
 		for _, p in Players:GetPlayers() do
 			task.spawn(Veri.kaydet, p)
 		end
@@ -314,7 +790,117 @@ game:BindToClose(function()
 end)
 
 return Veri
-</ProtectedString></Properties></Item><Item class="Script" referent="RBX0000000B"><Properties><string name="Name">Magaza</string><ProtectedString name="Source">--!strict
+</ProtectedString></Properties></Item><Item class="Script" referent="RBX0000000D"><Properties><string name="Name">Karakter</string><ProtectedString name="Source">--!strict
+-- Everyone plays as R6. We build each character ourselves from the player's own avatar
+-- (HumanoidDescription) with the R6 rig, so this works regardless of the game's avatar setting.
+-- If that ever fails, we fall back to a normal spawn so nobody gets stuck.
+
+local Players = game:GetService("Players")
+
+Players.CharacterAutoLoads = false
+
+local SPAWN = Vector3.new(0, 3.6, 40)
+local PROTECT = 4 -- seconds of spawn protection (ForceField)
+
+local descCache: { [Player]: HumanoidDescription } = {}
+local spawning: { [Player]: boolean } = {}
+
+local function description(p: Player): HumanoidDescription
+	local cached = descCache[p]
+	if cached then
+		return cached
+	end
+	for i = 1, 3 do
+		local ok, d = pcall(function()
+			return Players:GetHumanoidDescriptionFromUserId(math.max(1, p.UserId))
+		end)
+		if ok and d then
+			descCache[p] = d
+			return d
+		end
+		task.wait(i)
+	end
+	return Instance.new("HumanoidDescription")
+end
+
+local spawnCharacter: (Player) -&gt; ()
+
+local function hook(p: Player, ch: Model)
+	if ch:GetAttribute("TowerHooked") then
+		return
+	end
+	ch:SetAttribute("TowerHooked", true)
+	local h = ch:WaitForChild("Humanoid", 10)
+	if not h or not h:IsA("Humanoid") then
+		return
+	end
+	local ff = Instance.new("ForceField")
+	ff.Visible = true
+	ff.Parent = ch
+	task.delay(PROTECT, function()
+		ff:Destroy()
+	end)
+	h.Died:Connect(function()
+		task.wait(Players.RespawnTime)
+		if p.Parent and p.Character == ch then
+			spawnCharacter(p)
+		end
+	end)
+end
+
+spawnCharacter = function(p: Player)
+	if spawning[p] or not p.Parent then
+		return
+	end
+	spawning[p] = true
+	local old = p.Character
+	local pos = SPAWN + Vector3.new(math.random(-5, 5), 0, math.random(-5, 5))
+	local desc = description(p)
+	local ok, model = pcall(function()
+		return Players:CreateHumanoidModelFromDescription(desc:Clone(), Enum.HumanoidRigType.R6)
+	end)
+	if ok and model and model:FindFirstChild("Animate") and model:FindFirstChild("HumanoidRootPart") then
+		model.Name = p.Name
+		model:PivotTo(CFrame.new(pos) * CFrame.Angles(0, math.pi, 0))
+		p.Character = model
+		model.Parent = workspace
+		if old and old ~= model then
+			old:Destroy()
+		end
+		hook(p, model)
+	else
+		warn("[Character] R6 build failed, using a normal spawn:", if ok then "missing parts" else model)
+		p:LoadCharacter()
+	end
+	spawning[p] = nil
+end
+
+Players.PlayerAdded:Connect(function(p)
+	-- normal spawns (fallback) also get spawn protection + respawning
+	p.CharacterAdded:Connect(function(ch)
+		task.defer(hook, p, ch)
+	end)
+	spawnCharacter(p)
+end)
+for _, p in Players:GetPlayers() do
+	if not p.Character then
+		task.spawn(spawnCharacter, p)
+	end
+end
+
+Players.PlayerRemoving:Connect(function(p)
+	local ch = p.Character
+	if ch then
+		ch:Destroy()
+	end
+	local d = descCache[p]
+	if d then
+		d:Destroy()
+	end
+	descCache[p] = nil
+	spawning[p] = nil
+end)
+</ProtectedString></Properties></Item><Item class="Script" referent="RBX0000000E"><Properties><string name="Name">Magaza</string><ProtectedString name="Source">--!strict
 -- Shop (server): buying and equipping trails, auras and perks.
 -- The client only REQUESTS; prices, balances and ownership are checked here.
 
@@ -487,6 +1073,22 @@ istek.OnServerEvent:Connect(function(p: Player, islem: unknown, deger: unknown)
 		return
 	end
 
+	if islem == "daily" then
+		local odul, seri = Veri.gunluk(p)
+		if odul &gt; 0 then
+			sonuc:FireClient(p, true, "Day " .. seri .. " reward: +" .. odul .. " 🪙", "daily")
+			task.spawn(Veri.kaydet, p)
+		end
+		return
+	elseif islem == "quest" then
+		local odul = Veri.gorevAl(p, deger)
+		if odul &gt; 0 then
+			sonuc:FireClient(p, true, "Quest complete! +" .. odul .. " 🪙", "quest")
+			task.spawn(Veri.kaydet, p)
+		end
+		return
+	end
+
 	if islem == "unequip" then
 		Veri.degistir(p, function(x)
 			if deger == "aura" then
@@ -522,6 +1124,8 @@ istek.OnServerEvent:Connect(function(p: Player, islem: unknown, deger: unknown)
 				x.trail = it.id
 			elseif it.kind == "aura" then
 				x.aura = it.id
+			elseif it.kind == "weapon" then
+				x.weapon = it.id
 			else
 				x.perks[it.id] = true
 			end
@@ -538,6 +1142,8 @@ istek.OnServerEvent:Connect(function(p: Player, islem: unknown, deger: unknown)
 				x.trail = it.id
 			elseif it.kind == "aura" then
 				x.aura = if x.aura == it.id then nil else it.id
+			elseif it.kind == "weapon" then
+				x.weapon = if x.weapon == it.id then nil else it.id
 			else
 				x.perks[it.id] = if x.perks[it.id] then nil else true
 			end
@@ -545,7 +1151,223 @@ istek.OnServerEvent:Connect(function(p: Player, islem: unknown, deger: unknown)
 		giydir(p)
 	end
 end)
-</ProtectedString></Properties></Item><Item class="Script" referent="RBX0000000C"><Properties><string name="Name">Dunya</string><ProtectedString name="Source">--!strict
+</ProtectedString></Properties></Item><Item class="Script" referent="RBX0000000F"><Properties><string name="Name">Savas</string><ProtectedString name="Source">--!strict
+-- Sword combat (server). Owning a Forge weapon lets you eliminate other players, with a cooldown.
+-- The client only says "I swung"; the server checks the weapon, cooldown, distance, facing,
+-- safe zone and spawn protection, then picks the target itself.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local Katalog = require(ReplicatedStorage:WaitForChild("Katalog"))
+local Silahlar = require(ReplicatedStorage:WaitForChild("Silahlar"))
+local Veri = require(ServerScriptService:WaitForChild("Veri"))
+
+local SHAFT = 44
+local KILL_REWARD = 10
+
+local net = Instance.new("Folder")
+net.Name = "Combat"
+local swing = Instance.new("RemoteEvent")
+swing.Name = "Swing"
+swing.Parent = net
+local feed = Instance.new("RemoteEvent") -- server -&gt; clients: kill feed + your cooldown
+feed.Name = "Feed"
+feed.Parent = net
+net.Parent = ReplicatedStorage
+
+local lastSwing: { [Player]: number } = {}
+local spam: { [Player]: number } = {}
+
+local function sound(parent: Instance, id: string, vol: number)
+	local s = Instance.new("Sound")
+	s.SoundId = id
+	s.Volume = vol
+	s.RollOffMaxDistance = 120
+	s.Parent = parent
+	s:Play()
+	s.Ended:Once(function()
+		s:Destroy()
+	end)
+end
+
+-- PvP only inside the tower shaft; the lobby is a safe zone
+local function inArena(pos: Vector3): boolean
+	return math.abs(pos.X) &lt; SHAFT / 2 and math.abs(pos.Z) &lt; SHAFT / 2
+end
+
+local function rootOf(ch: Model?): (BasePart?, Humanoid?)
+	if not ch then
+		return nil, nil
+	end
+	local r = ch:FindFirstChild("HumanoidRootPart")
+	local h = ch:FindFirstChildOfClass("Humanoid")
+	if r and r:IsA("BasePart") and h and h.Health &gt; 0 then
+		return r, h
+	end
+	return nil, nil
+end
+
+-- ------------------------------------------------------------------ give the equipped weapon as a Tool
+local function giveWeapon(p: Player)
+	local pr = Veri.al(p)
+	local ch = p.Character
+	local backpack = p:FindFirstChildOfClass("Backpack")
+	if not pr or not ch or not backpack then
+		return
+	end
+	for _, where in { backpack, ch } do
+		for _, t in where:GetChildren() do
+			if t:IsA("Tool") and t:GetAttribute("WeaponId") then
+				t:Destroy()
+			end
+		end
+	end
+	local id = pr.weapon
+	local it = id and Katalog.byId[id]
+	if not id or not it then
+		return
+	end
+	local model = Silahlar.build(id)
+	if not model then
+		return
+	end
+	local tool = Instance.new("Tool")
+	tool.Name = it.name
+	tool.ToolTip = it.name .. " · " .. tostring(it.cooldown) .. "s cooldown"
+	tool.CanBeDropped = false
+	tool.RequiresHandle = true
+	tool:SetAttribute("WeaponId", id)
+	tool:SetAttribute("Cooldown", it.cooldown)
+	-- hold the blade pointing forward and a bit up
+	tool.Grip = CFrame.Angles(math.rad(60), 0, 0)
+	Silahlar.weld(model)
+	for _, d in model:GetChildren() do
+		d.Parent = tool
+	end
+	model:Destroy()
+	tool.Equipped:Connect(function()
+		local h = tool:FindFirstChild("Handle")
+		if h then
+			sound(h, "rbxasset://sounds/unsheath.wav", 0.8)
+		end
+	end)
+	tool.Parent = backpack
+end
+
+local function watch(p: Player)
+	p.CharacterAdded:Connect(function()
+		task.wait(0.5)
+		giveWeapon(p)
+	end)
+	p:GetAttributeChangedSignal("Weapon"):Connect(function()
+		giveWeapon(p)
+	end)
+	p:GetAttributeChangedSignal("ProfileReady"):Connect(function()
+		giveWeapon(p)
+	end)
+end
+Players.PlayerAdded:Connect(watch)
+for _, p in Players:GetPlayers() do
+	watch(p)
+end
+Players.PlayerRemoving:Connect(function(p)
+	lastSwing[p] = nil
+	spam[p] = nil
+end)
+
+-- ------------------------------------------------------------------ swings
+swing.OnServerEvent:Connect(function(p: Player)
+	-- crude flood guard (on top of the weapon cooldown)
+	local now = os.clock()
+	if spam[p] and now - spam[p] &lt; 0.15 then
+		return
+	end
+	spam[p] = now
+
+	local ch = p.Character
+	local root, hum = rootOf(ch)
+	local pr = Veri.al(p)
+	if not root or not hum or not ch or not pr or not pr.weapon then
+		return
+	end
+	local tool = ch:FindFirstChildOfClass("Tool")
+	if not tool or tool:GetAttribute("WeaponId") ~= pr.weapon then
+		return
+	end
+	local it = Katalog.byId[pr.weapon]
+	if not it or not it.cooldown or not it.range then
+		return
+	end
+	local last = lastSwing[p] or 0
+	if now - last &lt; it.cooldown - 0.15 then
+		feed:FireClient(p, "cooldown", it.cooldown - (now - last))
+		return
+	end
+	lastSwing[p] = now
+	feed:FireClient(p, "swung", it.cooldown)
+
+	-- animation (the R6 Animate script plays a slash when it sees this) + sound
+	local anim = Instance.new("StringValue")
+	anim.Name = "toolanim"
+	anim.Value = "Slash"
+	anim.Parent = tool
+	local handle = tool:FindFirstChild("Handle")
+	if handle then
+		sound(handle, "rbxasset://sounds/swordslash.wav", 0.9)
+	end
+
+	if not inArena(root.Position) or ch:FindFirstChildOfClass("ForceField") then
+		return
+	end
+
+	-- find the closest valid target in front of you
+	local look = root.CFrame.LookVector
+	local best: Player? = nil
+	local bestDist = math.huge
+	for _, other in Players:GetPlayers() do
+		if other ~= p then
+			local orRoot, _ = rootOf(other.Character)
+			if orRoot and other.Character and not other.Character:FindFirstChildOfClass("ForceField") and inArena(orRoot.Position) then
+				local off = orRoot.Position - root.Position
+				local dist = off.Magnitude
+				local facing = dist &lt; 4 or (off.Unit:Dot(look) &gt; 0.35)
+				if dist &lt;= it.range and facing and dist &lt; bestDist then
+					best = other
+					bestDist = dist
+				end
+			end
+		end
+	end
+	if not best then
+		return
+	end
+	local vRoot, vHum = rootOf(best.Character)
+	if not vRoot or not vHum then
+		return
+	end
+	-- the hit: knock them back, boom, eliminate
+	vRoot.AssemblyLinearVelocity = (vRoot.Position - root.Position).Unit * 60 + Vector3.new(0, 40, 0)
+	local boom = Instance.new("Explosion")
+	boom.Position = vRoot.Position
+	boom.BlastPressure = 0
+	boom.BlastRadius = 2
+	boom.DestroyJointRadiusPercent = 0
+	boom.ExplosionType = Enum.ExplosionType.NoCraters
+	boom.Parent = workspace
+	sound(vRoot, "rbxasset://sounds/swordlunge.wav", 1)
+	vHum.Health = 0
+
+	local got = Veri.paraEkle(p, KILL_REWARD)
+	Veri.degistir(p, function(x)
+		x.kills += 1
+	end)
+	Veri.gorev(p, "kill", 1)
+	feed:FireAllClients("kill", p.DisplayName, best.DisplayName, it.name, it.icon)
+	feed:FireClient(p, "reward", got)
+end)
+</ProtectedString></Properties></Item><Item class="Script" referent="RBX00000010"><Properties><string name="Name">Dunya</string><ProtectedString name="Source">--!strict
 -- DEDOKISTAN TOWER (server)
 -- A tower built from random floors. No checkpoints: fall and you start over.
 -- Every round is timed; when time runs out the tower is reshuffled.
@@ -779,6 +1601,43 @@ do
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = s
 	CollectionService:AddTag(prompt, "TowerShopPrompt")
+end
+
+-- Forge (anvil + lava + sign)
+do
+	local base = CFrame.new(22, 0, 62) * CFrame.Angles(0, math.rad(-150), 0)
+	local DARK = Color3.fromRGB(45, 42, 48)
+	part("AnvilBase", Vector3.new(3, 2.4, 2.4), base * CFrame.new(0, 1.2, 0), DARK, Enum.Material.Metal, lobby)
+	part("AnvilWaist", Vector3.new(2, 1, 1.6), base * CFrame.new(0, 2.9, 0), DARK, Enum.Material.Metal, lobby)
+	part("AnvilTop", Vector3.new(5, 1, 2.2), base * CFrame.new(0.4, 3.9, 0), Color3.fromRGB(70, 68, 76), Enum.Material.Metal, lobby)
+	local horn = part("AnvilHorn", Vector3.new(1.6, 0.8, 0.8), base * CFrame.new(-2.7, 3.9, 0), Color3.fromRGB(70, 68, 76), Enum.Material.Metal, lobby)
+	horn.Shape = Enum.PartType.Cylinder
+	local sword = part("DisplaySword", Vector3.new(0.3, 4, 0.1), base * CFrame.new(0.6, 6.6, 0) * CFrame.Angles(0, 0, math.rad(10)), Color3.fromRGB(240, 248, 255), Enum.Material.Neon, lobby)
+	CollectionService:AddTag(sword, "TowerSpin")
+	local pot = part("LavaPot", Vector3.new(2.2, 4, 4), base * CFrame.new(5.5, 1.1, 0) * CFrame.Angles(0, 0, math.rad(90)), DARK, Enum.Material.Metal, lobby)
+	pot.Shape = Enum.PartType.Cylinder
+	local lava = part("Lava", Vector3.new(0.2, 3.4, 3.4), base * CFrame.new(5.5, 2.25, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(255, 110, 20), Enum.Material.Neon, lobby)
+	lava.Shape = Enum.PartType.Cylinder
+	light(lava, Color3.fromRGB(255, 120, 30), 22, 3)
+	local fire = Instance.new("Fire")
+	fire.Heat = 8
+	fire.Size = 4
+	fire.Color = Color3.fromRGB(255, 120, 30)
+	fire.SecondaryColor = Color3.fromRGB(255, 220, 80)
+	fire.Parent = lava
+	local s = part("ForgeSign", Vector3.new(10, 3, 0.4), base * CFrame.new(0, 10.5, 1), Color3.fromRGB(14, 14, 22), nil, lobby)
+	label(sign(s, Enum.NormalId.Back, 40), "⚔️ FORGE", 1, Color3.fromRGB(255, 140, 60), Enum.Font.GothamBlack)
+	for _, x in { -4.5, 4.5 } do
+		part("ForgePole", Vector3.new(0.6, 10, 0.6), base * CFrame.new(x, 5, 1), DARK, Enum.Material.Metal, lobby)
+	end
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = "Open Forge"
+	prompt.ObjectText = "The Forge"
+	prompt.MaxActivationDistance = 14
+	prompt.HoldDuration = 0
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = s
+	CollectionService:AddTag(prompt, "TowerForgePrompt")
 end
 
 -- Global leaderboard
@@ -1258,6 +2117,7 @@ local function finish(p: Player, s: State)
 	end)
 	duyuru:FireAllClients("finish", p.DisplayName, secs, got)
 	duyuru:FireClient(p, "reward", got, "Tower complete!")
+	Veri.gorev(p, "finish", 1)
 	local tf = towerFolder
 	local fw = tf and tf:FindFirstChild("Burst", true)
 	for _, name in { "Rocket", "Cheer" } do
@@ -1315,6 +2175,8 @@ RunService.Heartbeat:Connect(function(dt)
 			if s.best &gt; 0 then
 				local got = Veri.paraEkle(p, 5 * fl)
 				duyuru:FireClient(p, "floor", fl, got)
+				Veri.gorev(p, "floors", fl - s.best)
+				Veri.gorev(p, "floor", fl)
 			end
 			s.best = fl
 		end
@@ -1324,6 +2186,7 @@ RunService.Heartbeat:Connect(function(dt)
 				s.got[co.id] = true
 				local got = Veri.paraEkle(p, 15)
 				duyuru:FireClient(p, "coin", co.id, got)
+				Veri.gorev(p, "coin", 1)
 			end
 		end
 		-- finish
@@ -1340,6 +2203,9 @@ task.spawn(function()
 		task.wait(1)
 		local left = (net:GetAttribute("Bitis") :: number) - workspace:GetServerTimeNow()
 		if left &lt;= 0 then
+			for _, p in Players:GetPlayers() do
+				Veri.gorev(p, "round", 1)
+			end
 			buildTower()
 			duyuru:FireAllClients("round", round)
 			for _, p in Players:GetPlayers() do
@@ -1385,7 +2251,7 @@ sun.Parent = Lighting
 TweenService:Create(shaftFloor, TweenInfo.new(3, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
 	Color = Color3.fromRGB(30, 60, 90),
 }):Play()
-</ProtectedString></Properties></Item><Item class="Script" referent="RBX0000000D"><Properties><string name="Name">DenemeOdasi</string><ProtectedString name="Source">--!strict
+</ProtectedString></Properties></Item><Item class="Script" referent="RBX00000011"><Properties><string name="Name">DenemeOdasi</string><ProtectedString name="Source">--!strict
 -- DEDOKİSTAN · Deneme Odası (sunucu)
 -- Uygulamadan gelen limitedları oyuncunun GERÇEK avatarına giydirir.
 -- Uygulama şu linki açar: https://www.roblox.com/games/start?placeId=&lt;yer&gt;&amp;launchData=&lt;id,id,...&gt;
@@ -1615,6 +2481,13 @@ local function kur(oyuncu: Player)
 	oyuncu.CharacterAppearanceLoaded:Connect(function()
 		task.defer(giydir, oyuncu)
 	end)
+	-- characters built by script (R6) never fire CharacterAppearanceLoaded
+	oyuncu.CharacterAdded:Connect(function()
+		task.wait(0.8)
+		if #d.esyalar &gt; 0 then
+			giydir(oyuncu)
+		end
+	end)
 
 	-- Uygulamadan gelen liste: "123,456,789"
 	local ok, katilim = pcall(function()
@@ -1701,7 +2574,7 @@ for _, oyuncu in Players:GetPlayers() do
 		task.spawn(kur, oyuncu)
 	end
 end
-</ProtectedString></Properties></Item></Item><Item class="ServerStorage" referent="RBX0000000F"><Properties><string name="Name">ServerStorage</string></Properties></Item><Item class="StarterGui" referent="RBX00000010"><Properties><string name="Name">StarterGui</string></Properties></Item><Item class="StarterPlayer" referent="RBX00000001"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX00000004"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX00000002"><Properties><string name="Name">Dolap</string><ProtectedString name="Source">--!strict
+</ProtectedString></Properties></Item></Item><Item class="ServerStorage" referent="RBX00000013"><Properties><string name="Name">ServerStorage</string></Properties></Item><Item class="StarterGui" referent="RBX00000014"><Properties><string name="Name">StarterGui</string></Properties></Item><Item class="StarterPlayer" referent="RBX00000001"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX00000005"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX00000002"><Properties><string name="Name">Dolap</string><ProtectedString name="Source">--!strict
 -- DEDOKİSTAN · Deneme Odası arayüzü (istemci)
 -- Yalnızca gösterir ve istek yollar; neyin giyileceğine sunucu karar verir.
 
@@ -1774,7 +2647,7 @@ ekran.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 local ac = dugme("👕 WARDROBE", MOR)
 ac.Size = UDim2.fromOffset(128, 44)
 ac.AnchorPoint = Vector2.new(0, 0.5)
-ac.Position = UDim2.new(0, 12, 0.5, 28)
+ac.Position = UDim2.new(0, 12, 0.5, 44)
 ac.Parent = ekran
 
 -- Panel
@@ -2381,7 +3254,7 @@ flash.Parent = gui
 -- ------------------------------------------------------------------ left: shop button
 local shopButton = button(gui, "🛒 SHOP", Color3.fromRGB(255, 170, 40))
 shopButton.AnchorPoint = Vector2.new(0, 0.5)
-shopButton.Position = UDim2.new(0, 12, 0.5, -28)
+shopButton.Position = UDim2.new(0, 12, 0.5, -112)
 shopButton.Size = UDim2.fromOffset(128, 44)
 shopButton.TextSize = 17
 gradient(shopButton, Color3.fromRGB(255, 220, 120), Color3.fromRGB(255, 140, 30))
@@ -2769,7 +3642,7 @@ end
 
 local musicButton = button(gui, "🔊 MUSIC", Color3.fromRGB(60, 50, 110))
 musicButton.AnchorPoint = Vector2.new(0, 0.5)
-musicButton.Position = UDim2.new(0, 12, 0.5, 84)
+musicButton.Position = UDim2.new(0, 12, 0.5, 96)
 musicButton.Size = UDim2.fromOffset(128, 40)
 musicButton.TextSize = 14
 stroke(musicButton, WHITE, 0.7, 1.5)
@@ -2967,4 +3840,857 @@ RunService.RenderStepped:Connect(function(dt)
 		barGrad.Offset = Vector2.new(math.sin(now) * 0.2, 0)
 	end
 end)
-</ProtectedString></Properties></Item></Item><Item class="StarterCharacterScripts" referent="RBX00000005"><Properties><string name="Name">StarterCharacterScripts</string></Properties></Item></Item><Item class="Players" referent="RBX00000011"><Properties><string name="Name">Players</string></Properties></Item><Item class="SoundService" referent="RBX00000012"><Properties><string name="Name">SoundService</string></Properties></Item><Item class="Chat" referent="RBX00000013"><Properties><string name="Name">Chat</string></Properties></Item><Item class="TextChatService" referent="RBX00000014"><Properties><string name="Name">TextChatService</string></Properties></Item></roblox>
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX00000004"><Properties><string name="Name">Forge</string><ProtectedString name="Source">--!strict
+-- DEDOKISTAN TOWER (client): Forge (weapons with live 3D previews), daily reward + quests,
+-- weapon cooldown HUD and the kill feed. Only displays and sends requests; the server decides.
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local HttpService = game:GetService("HttpService")
+local SoundService = game:GetService("SoundService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Katalog = require(ReplicatedStorage:WaitForChild("Katalog"))
+local Silahlar = require(ReplicatedStorage:WaitForChild("Silahlar"))
+local player = Players.LocalPlayer
+local shopNet = ReplicatedStorage:WaitForChild("Shop") :: Folder
+local shopRequest = shopNet:WaitForChild("Request") :: RemoteEvent
+local combat = ReplicatedStorage:WaitForChild("Combat") :: Folder
+local swingRemote = combat:WaitForChild("Swing") :: RemoteEvent
+local feed = combat:WaitForChild("Feed") :: RemoteEvent
+
+local BG = Color3.fromRGB(16, 16, 24)
+local CARD = Color3.fromRGB(28, 28, 40)
+local CARD2 = Color3.fromRGB(40, 40, 56)
+local MUTED = Color3.fromRGB(170, 170, 195)
+local GOLD = Color3.fromRGB(255, 214, 90)
+local CYAN = Color3.fromRGB(60, 220, 255)
+local GREEN = Color3.fromRGB(60, 220, 120)
+local RED = Color3.fromRGB(255, 70, 90)
+local ORANGE = Color3.fromRGB(255, 120, 40)
+local WHITE = Color3.new(1, 1, 1)
+
+-- ------------------------------------------------------------------ helpers
+local function sfx(name: string, pitch: number?)
+	local base = SoundService:FindFirstChild("SFX_" .. name)
+	if base and base:IsA("Sound") then
+		local s = base:Clone()
+		s.PlaybackSpeed = pitch or 1
+		s.Parent = SoundService
+		s:Play()
+		s.Ended:Once(function()
+			s:Destroy()
+		end)
+	end
+end
+local function corner(o: GuiObject, r: number)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r)
+	c.Parent = o
+end
+local function stroke(o: GuiObject, color: Color3, t: number, thick: number?): UIStroke
+	local s = Instance.new("UIStroke")
+	s.Color = color
+	s.Transparency = t
+	s.Thickness = thick or 1.5
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = o
+	return s
+end
+local function gradient(o: GuiObject, a: Color3, b: Color3, rot: number?): UIGradient
+	local g = Instance.new("UIGradient")
+	g.Color = ColorSequence.new(a, b)
+	g.Rotation = rot or 90
+	g.Parent = o
+	return g
+end
+local function text(parent: Instance, t: string, size: number, color: Color3, font: Enum.Font?): TextLabel
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Text = t
+	l.TextSize = size
+	l.TextColor3 = color
+	l.Font = font or Enum.Font.GothamBold
+	l.Size = UDim2.new(1, 0, 0, size + 6)
+	l.Parent = parent
+	return l
+end
+local function button(parent: Instance, t: string, color: Color3): TextButton
+	local b = Instance.new("TextButton")
+	b.Text = t
+	b.TextSize = 15
+	b.Font = Enum.Font.GothamBlack
+	b.TextColor3 = WHITE
+	b.BackgroundColor3 = color
+	b.AutoButtonColor = true
+	corner(b, 12)
+	b.Parent = parent
+	b.Activated:Connect(function()
+		sfx("click")
+	end)
+	return b
+end
+local function tween(o: Instance, t: number, props: { [string]: any }, style: Enum.EasingStyle?, dir: Enum.EasingDirection?): Tween
+	local tw = TweenService:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out), props)
+	tw:Play()
+	return tw
+end
+local function comma(n: number): string
+	local s = tostring(math.floor(n))
+	local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	return (out:gsub("^,", ""))
+end
+local function coinsNow(): number
+	local ls = player:FindFirstChild("leaderstats")
+	local c = ls and ls:FindFirstChild("Coins")
+	return if c and c:IsA("IntValue") then c.Value else 0
+end
+local function owns(id: string): boolean
+	local s = player:GetAttribute("Owned")
+	return typeof(s) == "string" and table.find(string.split(s, ","), id) ~= nil
+end
+
+-- ------------------------------------------------------------------ root
+local gui = Instance.new("ScreenGui")
+gui.Name = "TowerForge"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.DisplayOrder = 2
+local uiScale = Instance.new("UIScale")
+uiScale.Parent = gui
+local camera = workspace.CurrentCamera
+local function rescale()
+	local v = camera.ViewportSize
+	uiScale.Scale = math.clamp(math.min(v.X / 1000, v.Y / 640), 0.62, 1.15)
+end
+camera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+rescale()
+
+local function sideButton(label: string, y: number, a: Color3, b: Color3): TextButton
+	local btn = button(gui, label, a)
+	btn.AnchorPoint = Vector2.new(0, 0.5)
+	btn.Position = UDim2.new(0, 12, 0.5, y)
+	btn.Size = UDim2.fromOffset(128, 44)
+	btn.TextSize = 16
+	gradient(btn, a, b)
+	stroke(btn, WHITE, 0.6, 2)
+	return btn
+end
+local forgeButton = sideButton("⚔️ FORGE", -60, Color3.fromRGB(255, 110, 90), Color3.fromRGB(170, 30, 60))
+local questButton = sideButton("📜 QUESTS", -8, Color3.fromRGB(90, 200, 255), Color3.fromRGB(40, 90, 220))
+local badge = Instance.new("Frame")
+badge.Size = UDim2.fromOffset(16, 16)
+badge.Position = UDim2.new(1, -10, 0, -6)
+badge.BackgroundColor3 = RED
+badge.Visible = false
+badge.Parent = questButton
+corner(badge, 8)
+stroke(badge, WHITE, 0, 2)
+
+-- modal helpers
+local shade = Instance.new("TextButton")
+shade.Text = ""
+shade.AutoButtonColor = false
+shade.Size = UDim2.fromScale(1, 1)
+shade.BackgroundColor3 = Color3.new(0, 0, 0)
+shade.BackgroundTransparency = 1
+shade.Visible = false
+shade.ZIndex = 40
+shade.Parent = gui
+
+local function window(w: number, h: number, accent: Color3, top: Color3): (Frame, UIScale)
+	local f = Instance.new("Frame")
+	f.AnchorPoint = Vector2.new(0.5, 0.5)
+	f.Position = UDim2.fromScale(0.5, 0.52)
+	f.Size = UDim2.fromOffset(w, h)
+	f.BackgroundColor3 = BG
+	f.Visible = false
+	f.ZIndex = 41
+	f.Parent = gui
+	corner(f, 24)
+	stroke(f, accent, 0.3, 2.5)
+	gradient(f, top, Color3.fromRGB(12, 12, 20))
+	local s = Instance.new("UIScale")
+	s.Parent = f
+	local pad = Instance.new("UIPadding")
+	for _, k in { "PaddingLeft", "PaddingRight", "PaddingTop", "PaddingBottom" } do
+		(pad :: any)[k] = UDim.new(0, 18)
+	end
+	pad.Parent = f
+	return f, s
+end
+
+local openWindow: Frame? = nil
+local function close()
+	local w = openWindow
+	if not w then
+		return
+	end
+	openWindow = nil
+	sfx("close")
+	local s = w:FindFirstChildOfClass("UIScale")
+	if s then
+		tween(s, 0.2, { Scale = 0.7 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	end
+	tween(shade, 0.2, { BackgroundTransparency = 1 })
+	task.delay(0.2, function()
+		if openWindow ~= w then
+			w.Visible = false
+		end
+		if not openWindow then
+			shade.Visible = false
+		end
+	end)
+end
+local function open(w: Frame)
+	if openWindow == w then
+		close()
+		return
+	end
+	if openWindow then
+		openWindow.Visible = false
+	end
+	openWindow = w
+	w.Visible = true
+	shade.Visible = true
+	local s = w:FindFirstChildOfClass("UIScale")
+	if s then
+		s.Scale = 0.6
+		tween(s, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
+	end
+	w.Position = UDim2.fromScale(0.5, 0.62)
+	tween(w, 0.45, { Position = UDim2.fromScale(0.5, 0.52) }, Enum.EasingStyle.Back)
+	tween(shade, 0.3, { BackgroundTransparency = 0.45 })
+	sfx("open")
+end
+shade.Activated:Connect(close)
+
+local function header(w: Frame, title: string, a: Color3, b: Color3)
+	local t = text(w, title, 30, WHITE, Enum.Font.GothamBlack)
+	t.TextXAlignment = Enum.TextXAlignment.Left
+	t.ZIndex = 42
+	gradient(t, a, b, 0)
+	local x = button(w, "✕", CARD2)
+	x.Size = UDim2.fromOffset(40, 40)
+	x.AnchorPoint = Vector2.new(1, 0)
+	x.Position = UDim2.new(1, 0, 0, -2)
+	x.ZIndex = 43
+	x.Activated:Connect(close)
+end
+
+-- ------------------------------------------------------------------ FORGE
+local forge, _ = window(720, 450, ORANGE, Color3.fromRGB(60, 22, 30))
+header(forge, "⚔️ THE FORGE", GOLD, ORANGE)
+local forgeCoins = text(forge, "🪙 0", 20, GOLD, Enum.Font.GothamBlack)
+forgeCoins.TextXAlignment = Enum.TextXAlignment.Right
+forgeCoins.Size = UDim2.new(1, -56, 0, 36)
+forgeCoins.ZIndex = 42
+
+local list = Instance.new("ScrollingFrame")
+list.Position = UDim2.fromOffset(0, 50)
+list.Size = UDim2.new(0, 230, 1, -50)
+list.BackgroundTransparency = 1
+list.BorderSizePixel = 0
+list.ScrollBarThickness = 4
+list.ScrollBarImageColor3 = ORANGE
+list.AutomaticCanvasSize = Enum.AutomaticSize.Y
+list.CanvasSize = UDim2.new()
+list.ZIndex = 42
+list.Parent = forge
+local ll = Instance.new("UIListLayout")
+ll.Padding = UDim.new(0, 8)
+ll.SortOrder = Enum.SortOrder.LayoutOrder
+ll.Parent = list
+
+local stage = Instance.new("Frame")
+stage.Position = UDim2.fromOffset(246, 50)
+stage.Size = UDim2.new(1, -246, 1, -50)
+stage.BackgroundColor3 = CARD
+stage.ZIndex = 42
+stage.Parent = forge
+corner(stage, 18)
+local stageStroke = stroke(stage, GOLD, 0.4, 2)
+local stageGrad = gradient(stage, Color3.fromRGB(70, 40, 20), Color3.fromRGB(20, 16, 26))
+
+local vp = Instance.new("ViewportFrame")
+vp.Size = UDim2.new(0.55, 0, 1, -20)
+vp.Position = UDim2.fromOffset(10, 10)
+vp.BackgroundTransparency = 1
+vp.Ambient = Color3.fromRGB(150, 150, 170)
+vp.LightColor = Color3.new(1, 1, 1)
+vp.LightDirection = Vector3.new(-1, -1, -1)
+vp.ZIndex = 43
+vp.Parent = stage
+local vpCam = Instance.new("Camera")
+vpCam.FieldOfView = 40
+vpCam.Parent = vp
+vp.CurrentCamera = vpCam
+-- glowing pedestal behind the model
+local halo = Instance.new("Frame")
+halo.AnchorPoint = Vector2.new(0.5, 0.5)
+halo.Position = UDim2.fromScale(0.5, 0.5)
+halo.Size = UDim2.fromScale(0.8, 0.8)
+halo.BackgroundColor3 = GOLD
+halo.BackgroundTransparency = 0.75
+halo.ZIndex = 42
+halo.Parent = vp
+corner(halo, 999)
+local haloGrad = Instance.new("UIGradient")
+haloGrad.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) })
+haloGrad.Parent = halo
+
+local info = Instance.new("Frame")
+info.BackgroundTransparency = 1
+info.Position = UDim2.new(0.55, 14, 0, 14)
+info.Size = UDim2.new(0.45, -28, 1, -28)
+info.ZIndex = 43
+info.Parent = stage
+local rarityLabel = text(info, "LEGENDARY", 13, GOLD, Enum.Font.GothamBlack)
+rarityLabel.TextXAlignment = Enum.TextXAlignment.Left
+rarityLabel.ZIndex = 44
+local nameLabel = text(info, "", 24, WHITE, Enum.Font.GothamBlack)
+nameLabel.Position = UDim2.fromOffset(0, 20)
+nameLabel.Size = UDim2.new(1, 0, 0, 56)
+nameLabel.TextWrapped = true
+nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+nameLabel.TextYAlignment = Enum.TextYAlignment.Top
+nameLabel.ZIndex = 44
+local descLabel = text(info, "", 13, MUTED, Enum.Font.GothamMedium)
+descLabel.Position = UDim2.fromOffset(0, 80)
+descLabel.Size = UDim2.new(1, 0, 0, 40)
+descLabel.TextWrapped = true
+descLabel.TextXAlignment = Enum.TextXAlignment.Left
+descLabel.TextYAlignment = Enum.TextYAlignment.Top
+descLabel.ZIndex = 44
+
+local function statBar(y: number, label: string): (Frame, TextLabel)
+	local l = text(info, label, 12, MUTED, Enum.Font.GothamBold)
+	l.Position = UDim2.fromOffset(0, y)
+	l.TextXAlignment = Enum.TextXAlignment.Left
+	l.ZIndex = 44
+	local v = text(info, "", 12, WHITE, Enum.Font.GothamBlack)
+	v.Position = UDim2.fromOffset(0, y)
+	v.TextXAlignment = Enum.TextXAlignment.Right
+	v.ZIndex = 44
+	local back = Instance.new("Frame")
+	back.Position = UDim2.fromOffset(0, y + 20)
+	back.Size = UDim2.new(1, 0, 0, 8)
+	back.BackgroundColor3 = CARD2
+	back.ZIndex = 44
+	back.Parent = info
+	corner(back, 4)
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.fromScale(0, 1)
+	fill.BackgroundColor3 = WHITE
+	fill.ZIndex = 45
+	fill.Parent = back
+	corner(fill, 4)
+	gradient(fill, CYAN, GOLD, 0)
+	return fill, v
+end
+local speedFill, speedValue = statBar(128, "ATTACK SPEED")
+local reachFill, reachValue = statBar(166, "REACH")
+local actionButton = button(info, "", ORANGE)
+actionButton.Size = UDim2.new(1, 0, 0, 46)
+actionButton.Position = UDim2.new(0, 0, 1, -46)
+actionButton.TextSize = 17
+actionButton.ZIndex = 44
+local hint = text(info, "Equip it, then click / tap to swing. One hit eliminates!", 11, MUTED, Enum.Font.GothamMedium)
+hint.Position = UDim2.new(0, 0, 1, -82)
+hint.Size = UDim2.new(1, 0, 0, 30)
+hint.TextWrapped = true
+hint.ZIndex = 44
+
+local weapons = {}
+for _, it in Katalog.items do
+	if it.kind == "weapon" then
+		table.insert(weapons, it)
+	end
+end
+table.sort(weapons, function(a, b)
+	return a.price &lt; b.price
+end)
+local selected = weapons[1] and weapons[1].id or ""
+local preview: Model? = nil
+local previewCenter = Vector3.new()
+local previewDist = 8
+local rows: { [string]: TextButton } = {}
+
+local function showPreview(id: string)
+	if preview then
+		preview:Destroy()
+		preview = nil
+	end
+	local m = Silahlar.build(id)
+	if not m then
+		return
+	end
+	for _, d in m:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+		elseif d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("PointLight") then
+			d:Destroy() -- not rendered in viewports anyway
+		end
+	end
+	m.Parent = vp
+	local cf, size = m:GetBoundingBox()
+	previewCenter = cf.Position
+	previewDist = math.max(size.X, size.Y, size.Z) * 1.7 + 1.5
+	preview = m
+end
+
+local function renderForge()
+	forgeCoins.Text = "🪙 " .. comma(coinsNow())
+	local equipped = player:GetAttribute("Weapon")
+	for i, it in weapons do
+		local row = rows[it.id]
+		if not row then
+			row = button(list, "", CARD)
+			row.Size = UDim2.new(1, -8, 0, 58)
+			row.LayoutOrder = i
+			row.ZIndex = 43
+			row.AutoButtonColor = false
+			local ic = text(row, it.icon, 26, WHITE)
+			ic.Size = UDim2.fromOffset(50, 58)
+			ic.ZIndex = 44
+			local n = text(row, it.name, 14, WHITE, Enum.Font.GothamBlack)
+			n.Name = "N"
+			n.Position = UDim2.fromOffset(52, 9)
+			n.Size = UDim2.new(1, -58, 0, 20)
+			n.TextXAlignment = Enum.TextXAlignment.Left
+			n.TextTruncate = Enum.TextTruncate.AtEnd
+			n.ZIndex = 44
+			local r = text(row, "", 11, WHITE, Enum.Font.GothamBold)
+			r.Name = "R"
+			r.Position = UDim2.fromOffset(52, 31)
+			r.Size = UDim2.new(1, -58, 0, 16)
+			r.TextXAlignment = Enum.TextXAlignment.Left
+			r.ZIndex = 44
+			stroke(row, Katalog.rarity[it.rarity or "Rare"] or WHITE, 0.6, 1.5).Name = "S"
+			row.Activated:Connect(function()
+				selected = it.id
+				sfx("tab")
+				renderForge()
+			end)
+			rows[it.id] = row
+		end
+		local rc = Katalog.rarity[it.rarity or "Rare"] or WHITE
+		local r = row:FindFirstChild("R") :: TextLabel
+		r.TextColor3 = rc
+		r.Text = string.upper(it.rarity or "") .. "  ·  " .. (if equipped == it.id then "EQUIPPED" elseif owns(it.id) then "OWNED" else "🪙 " .. comma(it.price))
+		row.BackgroundColor3 = if selected == it.id then CARD2 else CARD
+		local s = row:FindFirstChild("S") :: UIStroke
+		s.Transparency = if selected == it.id then 0 else 0.6
+		s.Thickness = if selected == it.id then 2.5 else 1.5
+	end
+	local it = Katalog.byId[selected]
+	if not it then
+		return
+	end
+	local rc = Katalog.rarity[it.rarity or "Rare"] or WHITE
+	rarityLabel.Text = "★ " .. string.upper(it.rarity or "")
+	rarityLabel.TextColor3 = rc
+	nameLabel.Text = it.name
+	descLabel.Text = it.desc
+	stageStroke.Color = rc
+	stageGrad.Color = ColorSequence.new(rc:Lerp(Color3.new(0, 0, 0), 0.65), Color3.fromRGB(16, 14, 24))
+	halo.BackgroundColor3 = it.colors[1]
+	local cd = it.cooldown or 5
+	local rg = it.range or 8
+	tween(speedFill, 0.5, { Size = UDim2.fromScale(math.clamp((6 - cd) / 4, 0.05, 1), 1) })
+	tween(reachFill, 0.5, { Size = UDim2.fromScale(math.clamp(rg / 14, 0.05, 1), 1) })
+	speedValue.Text = string.format("%.1fs cooldown", cd)
+	reachValue.Text = rg .. " studs"
+	if not owns(it.id) then
+		actionButton.Text = "FORGE IT  ·  🪙 " .. comma(it.price)
+		actionButton.BackgroundColor3 = if coinsNow() &gt;= it.price then ORANGE else Color3.fromRGB(90, 80, 70)
+	elseif equipped == it.id then
+		actionButton.Text = "✓ EQUIPPED (tap to put away)"
+		actionButton.BackgroundColor3 = GREEN
+	else
+		actionButton.Text = "EQUIP"
+		actionButton.BackgroundColor3 = Color3.fromRGB(40, 150, 220)
+	end
+	if not preview or preview.Name ~= it.id then
+		showPreview(it.id)
+	end
+end
+actionButton.Activated:Connect(function()
+	local it = Katalog.byId[selected]
+	if not it then
+		return
+	end
+	shopRequest:FireServer(if owns(it.id) then "equip" else "buy", it.id)
+end)
+forgeButton.Activated:Connect(function()
+	renderForge()
+	open(forge)
+end)
+game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt)
+	if game:GetService("CollectionService"):HasTag(prompt, "TowerForgePrompt") then
+		renderForge()
+		if openWindow ~= forge then
+			open(forge)
+		end
+	end
+end)
+for _, a in { "Owned", "Weapon" } do
+	player:GetAttributeChangedSignal(a):Connect(function()
+		if openWindow == forge then
+			renderForge()
+		end
+	end)
+end
+
+-- ------------------------------------------------------------------ QUESTS + DAILY
+local quests, _ = window(560, 470, CYAN, Color3.fromRGB(20, 40, 70))
+header(quests, "📜 QUESTS", WHITE, CYAN)
+
+local daily = Instance.new("Frame")
+daily.Position = UDim2.fromOffset(0, 50)
+daily.Size = UDim2.new(1, 0, 0, 132)
+daily.BackgroundColor3 = CARD
+daily.ZIndex = 42
+daily.Parent = quests
+corner(daily, 16)
+stroke(daily, GOLD, 0.4, 2)
+gradient(daily, Color3.fromRGB(80, 60, 20), Color3.fromRGB(30, 26, 30))
+local dTitle = text(daily, "🎁 DAILY REWARD", 16, GOLD, Enum.Font.GothamBlack)
+dTitle.Position = UDim2.fromOffset(14, 8)
+dTitle.Size = UDim2.new(1, -28, 0, 22)
+dTitle.TextXAlignment = Enum.TextXAlignment.Left
+dTitle.ZIndex = 43
+local dSub = text(daily, "", 12, MUTED, Enum.Font.GothamMedium)
+dSub.Position = UDim2.fromOffset(14, 8)
+dSub.Size = UDim2.new(1, -28, 0, 22)
+dSub.TextXAlignment = Enum.TextXAlignment.Right
+dSub.ZIndex = 43
+local days = Instance.new("Frame")
+days.BackgroundTransparency = 1
+days.Position = UDim2.fromOffset(14, 36)
+days.Size = UDim2.new(1, -150, 0, 80)
+days.ZIndex = 43
+days.Parent = daily
+local dl = Instance.new("UIGridLayout")
+dl.CellSize = UDim2.new(1 / 7, -6, 1, 0)
+dl.CellPadding = UDim2.fromOffset(6, 0)
+dl.Parent = days
+local DAILY = { 50, 75, 100, 150, 200, 300, 500 }
+local dayBoxes = {}
+for i, v in DAILY do
+	local b = Instance.new("Frame")
+	b.BackgroundColor3 = CARD2
+	b.ZIndex = 44
+	b.LayoutOrder = i
+	b.Parent = days
+	corner(b, 10)
+	local t = text(b, "DAY " .. i, 10, MUTED, Enum.Font.GothamBold)
+	t.Position = UDim2.fromOffset(0, 6)
+	t.ZIndex = 45
+	local ic = text(b, if i == 7 then "💰" else "🪙", 20, WHITE)
+	ic.Position = UDim2.fromOffset(0, 22)
+	ic.ZIndex = 45
+	local val = text(b, tostring(v), 13, GOLD, Enum.Font.GothamBlack)
+	val.Position = UDim2.fromOffset(0, 52)
+	val.ZIndex = 45
+	dayBoxes[i] = b
+end
+local claimDaily = button(daily, "CLAIM", GREEN)
+claimDaily.AnchorPoint = Vector2.new(1, 0)
+claimDaily.Position = UDim2.new(1, -14, 0, 44)
+claimDaily.Size = UDim2.fromOffset(118, 64)
+claimDaily.TextSize = 18
+claimDaily.ZIndex = 44
+claimDaily.Activated:Connect(function()
+	shopRequest:FireServer("daily", "x")
+end)
+
+local qList = Instance.new("Frame")
+qList.BackgroundTransparency = 1
+qList.Position = UDim2.fromOffset(0, 196)
+qList.Size = UDim2.new(1, 0, 1, -230)
+qList.ZIndex = 42
+qList.Parent = quests
+local ql = Instance.new("UIListLayout")
+ql.Padding = UDim.new(0, 8)
+ql.Parent = qList
+local resetLabel = text(quests, "", 12, MUTED, Enum.Font.GothamMedium)
+resetLabel.Position = UDim2.new(0, 0, 1, -22)
+resetLabel.ZIndex = 42
+
+type Quest = { id: string, text: string, p: number, goal: number, reward: number, claimed: boolean }
+local function questData(): { Quest }
+	local raw = player:GetAttribute("Quests")
+	if typeof(raw) ~= "string" then
+		return {}
+	end
+	local ok, data = pcall(function()
+		return HttpService:JSONDecode(raw)
+	end)
+	return if ok and typeof(data) == "table" then data :: any else {}
+end
+
+local function renderQuests()
+	local ready = player:GetAttribute("DailyReady") == true
+	local raw = player:GetAttribute("DailyStreak")
+	local streak: number = if typeof(raw) == "number" then raw else 0
+	-- ready: the next claim is day streak+1; claimed today: today was day streak
+	local nextDay = (if ready then streak else math.max(streak - 1, 0)) % 7 + 1
+	for i, b in dayBoxes do
+		local done = (ready and i &lt; nextDay) or (not ready and streak &gt; 0 and i &lt;= nextDay)
+		local today = ready and i == nextDay
+		b.BackgroundColor3 = if today then Color3.fromRGB(255, 170, 40) elseif done then Color3.fromRGB(40, 90, 60) else CARD2
+	end
+	dSub.Text = if streak &gt; 0 then "🔥 " .. tostring(streak) .. " day streak" else "Come back every day!"
+	claimDaily.Text = if ready then "CLAIM\n🪙 " .. DAILY[nextDay] else "✓ CLAIMED"
+	claimDaily.Active = ready
+	claimDaily.AutoButtonColor = ready
+	claimDaily.BackgroundColor3 = if ready then GREEN else CARD2
+
+	for _, c in qList:GetChildren() do
+		if c:IsA("Frame") then
+			c:Destroy()
+		end
+	end
+	local anyReady = ready
+	for _, q in questData() do
+		local row = Instance.new("Frame")
+		row.Size = UDim2.new(1, 0, 0, 64)
+		row.BackgroundColor3 = CARD
+		row.ZIndex = 43
+		row.Parent = qList
+		corner(row, 14)
+		local complete = q.p &gt;= q.goal
+		stroke(row, if q.claimed then GREEN elseif complete then GOLD else Color3.fromRGB(80, 80, 110), 0.4, 1.5)
+		local t = text(row, (if q.claimed then "✅ " else "") .. q.text, 15, WHITE, Enum.Font.GothamBlack)
+		t.Position = UDim2.fromOffset(14, 8)
+		t.Size = UDim2.new(1, -150, 0, 20)
+		t.TextXAlignment = Enum.TextXAlignment.Left
+		t.ZIndex = 44
+		local back = Instance.new("Frame")
+		back.Position = UDim2.fromOffset(14, 38)
+		back.Size = UDim2.new(1, -230, 0, 10)
+		back.BackgroundColor3 = CARD2
+		back.ZIndex = 44
+		back.Parent = row
+		corner(back, 5)
+		local fill = Instance.new("Frame")
+		fill.Size = UDim2.fromScale(0, 1)
+		fill.BackgroundColor3 = WHITE
+		fill.ZIndex = 45
+		fill.Parent = back
+		corner(fill, 5)
+		gradient(fill, CYAN, GREEN, 0)
+		tween(fill, 0.6, { Size = UDim2.fromScale(math.clamp(q.p / q.goal, 0, 1), 1) })
+		local pv = text(row, q.p .. " / " .. q.goal, 12, MUTED, Enum.Font.GothamBold)
+		pv.AnchorPoint = Vector2.new(1, 0)
+		pv.Position = UDim2.new(1, -140, 0, 33)
+		pv.Size = UDim2.fromOffset(70, 20)
+		pv.ZIndex = 44
+		local b = button(row, if q.claimed then "DONE" elseif complete then "CLAIM 🪙 " .. q.reward else "🪙 " .. q.reward, if complete and not q.claimed then GREEN else CARD2)
+		b.AnchorPoint = Vector2.new(1, 0.5)
+		b.Position = UDim2.new(1, -10, 0.5, 0)
+		b.Size = UDim2.fromOffset(122, 42)
+		b.TextSize = 13
+		b.ZIndex = 44
+		if complete and not q.claimed then
+			anyReady = true
+			b.Activated:Connect(function()
+				shopRequest:FireServer("quest", q.id)
+			end)
+		end
+	end
+	badge.Visible = anyReady
+end
+questButton.Activated:Connect(function()
+	renderQuests()
+	open(quests)
+end)
+for _, a in { "Quests", "DailyReady", "DailyStreak" } do
+	player:GetAttributeChangedSignal(a):Connect(renderQuests)
+end
+
+-- ------------------------------------------------------------------ weapon cooldown HUD
+local hud = Instance.new("Frame")
+hud.AnchorPoint = Vector2.new(0.5, 1)
+hud.Position = UDim2.new(0.5, 0, 1, -90)
+hud.Size = UDim2.fromOffset(240, 46)
+hud.BackgroundColor3 = BG
+hud.BackgroundTransparency = 0.15
+hud.Visible = false
+hud.Parent = gui
+corner(hud, 23)
+local hudStroke = stroke(hud, GREEN, 0.2, 2)
+local hudFill = Instance.new("Frame")
+hudFill.Size = UDim2.fromScale(1, 1)
+hudFill.BackgroundColor3 = GREEN
+hudFill.BackgroundTransparency = 0.6
+hudFill.Parent = hud
+corner(hudFill, 23)
+local hudText = text(hud, "⚔ READY", 18, WHITE, Enum.Font.GothamBlack)
+hudText.Size = UDim2.fromScale(1, 1)
+hudText.ZIndex = 2
+
+local readyAt = 0
+local cooldown = 5
+local equippedTool: Tool? = nil
+
+local function hookTool(t: Instance)
+	if not t:IsA("Tool") or not t:GetAttribute("WeaponId") then
+		return
+	end
+	t.Equipped:Connect(function()
+		equippedTool = t
+		local cd = t:GetAttribute("Cooldown")
+		cooldown = if typeof(cd) == "number" then cd else 5
+		hud.Visible = true
+	end)
+	t.Unequipped:Connect(function()
+		if equippedTool == t then
+			equippedTool = nil
+			hud.Visible = false
+		end
+	end)
+	t.Activated:Connect(function()
+		if os.clock() &gt;= readyAt - 0.1 then
+			swingRemote:FireServer()
+		end
+	end)
+end
+local function watchContainer(c: Instance)
+	for _, t in c:GetChildren() do
+		hookTool(t)
+	end
+	c.ChildAdded:Connect(hookTool)
+end
+task.spawn(function()
+	watchContainer(player:WaitForChild("Backpack"))
+end)
+player.CharacterAdded:Connect(function()
+	hud.Visible = false
+	equippedTool = nil
+	task.spawn(function()
+		watchContainer(player:WaitForChild("Backpack"))
+	end)
+end)
+
+-- ------------------------------------------------------------------ kill feed
+local feedFrame = Instance.new("Frame")
+feedFrame.AnchorPoint = Vector2.new(1, 0)
+feedFrame.Position = UDim2.new(1, -16, 0.32, 0)
+feedFrame.Size = UDim2.fromOffset(300, 220)
+feedFrame.BackgroundTransparency = 1
+feedFrame.Parent = gui
+local fl = Instance.new("UIListLayout")
+fl.Padding = UDim.new(0, 6)
+fl.HorizontalAlignment = Enum.HorizontalAlignment.Right
+fl.SortOrder = Enum.SortOrder.LayoutOrder
+fl.Parent = feedFrame
+local feedNo = 0
+
+local function popup(msg: string, color: Color3)
+	local l = text(gui, msg, 28, color, Enum.Font.GothamBlack)
+	l.AnchorPoint = Vector2.new(0.5, 0.5)
+	l.Position = UDim2.fromScale(0.5, 0.66)
+	l.Size = UDim2.fromOffset(400, 40)
+	l.TextStrokeTransparency = 0.4
+	local s = Instance.new("UIScale")
+	s.Scale = 0.3
+	s.Parent = l
+	tween(s, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
+	task.delay(1.2, function()
+		tween(l, 0.5, { Position = UDim2.fromScale(0.5, 0.58), TextTransparency = 1, TextStrokeTransparency = 1 })
+		task.delay(0.5, function()
+			l:Destroy()
+		end)
+	end)
+end
+
+feed.OnClientEvent:Connect(function(kind: unknown, a: unknown, b: unknown, c: unknown, d: unknown)
+	if kind == "swung" and typeof(a) == "number" then
+		cooldown = a
+		readyAt = os.clock() + a
+	elseif kind == "cooldown" and typeof(a) == "number" then
+		readyAt = os.clock() + a
+		sfx("error")
+	elseif kind == "reward" and typeof(a) == "number" then
+		popup("💀 ELIMINATED  +" .. a .. " 🪙", RED)
+		sfx("coin")
+	elseif kind == "kill" and typeof(a) == "string" and typeof(b) == "string" then
+		feedNo += 1
+		local row = Instance.new("TextLabel")
+		row.AutomaticSize = Enum.AutomaticSize.X
+		row.Size = UDim2.fromOffset(0, 30)
+		row.BackgroundColor3 = BG
+		row.BackgroundTransparency = 0.2
+		row.TextColor3 = WHITE
+		row.Font = Enum.Font.GothamBold
+		row.TextSize = 14
+		row.RichText = true
+		local mine = a == player.DisplayName or b == player.DisplayName
+		row.Text = string.format("  &lt;font color=\"#FFD65A\"&gt;%s&lt;/font&gt;  %s  &lt;font color=\"#FF6A7A\"&gt;%s&lt;/font&gt;  ", a, (if typeof(d) == "string" then d else "⚔") .. " ⚔", b)
+		row.LayoutOrder = -feedNo
+		row.Parent = feedFrame
+		corner(row, 10)
+		stroke(row, if mine then RED else Color3.fromRGB(80, 80, 110), 0.3, if mine then 2 else 1)
+		local _ = c
+		task.delay(6, function()
+			tween(row, 0.5, { BackgroundTransparency = 1, TextTransparency = 1 })
+			task.delay(0.5, function()
+				row:Destroy()
+			end)
+		end)
+	end
+end)
+
+gui.Parent = player:WaitForChild("PlayerGui")
+
+-- open the quests window once on join if the daily reward is waiting
+task.spawn(function()
+	local t0 = os.clock()
+	while player:GetAttribute("ProfileReady") ~= true and os.clock() - t0 &lt; 30 do
+		task.wait(0.5)
+	end
+	task.wait(3)
+	renderQuests()
+	if player:GetAttribute("DailyReady") == true and not openWindow then
+		open(quests)
+	end
+end)
+
+-- ------------------------------------------------------------------ per frame
+local reset = 0
+RunService.RenderStepped:Connect(function(dt)
+	local now = os.clock()
+	if preview and openWindow == forge then
+		local tilt = CFrame.Angles(0, 0, math.rad(-35))
+		preview:PivotTo(CFrame.new(previewCenter) * CFrame.Angles(0, now * 1.1, 0) * tilt * CFrame.new(-previewCenter))
+		vpCam.CFrame = CFrame.lookAt(previewCenter + Vector3.new(0, previewDist * 0.15, previewDist), previewCenter)
+		haloGrad.Rotation = (haloGrad.Rotation + dt * 40) % 360
+		halo.BackgroundTransparency = 0.7 + math.sin(now * 2) * 0.08
+	end
+	if hud.Visible then
+		local left = readyAt - now
+		if left &gt; 0 then
+			hudFill.Size = UDim2.fromScale(1 - left / cooldown, 1)
+			hudFill.BackgroundColor3 = ORANGE
+			hudStroke.Color = ORANGE
+			hudText.Text = string.format("⏳ %.1fs", left)
+		else
+			hudFill.Size = UDim2.fromScale(1, 1)
+			hudFill.BackgroundColor3 = GREEN
+			hudStroke.Color = GREEN
+			hudText.Text = "⚔ READY — CLICK TO SWING"
+			hudText.TextSize = 15
+		end
+	end
+	reset += dt
+	if reset &gt; 1 and openWindow == quests then
+		reset = 0
+		local secs = 86400 - (os.time() % 86400)
+		resetLabel.Text = string.format("New quests in %02d:%02d:%02d", secs // 3600, secs % 3600 // 60, secs % 60)
+	end
+end)
+</ProtectedString></Properties></Item></Item><Item class="StarterCharacterScripts" referent="RBX00000006"><Properties><string name="Name">StarterCharacterScripts</string></Properties></Item></Item><Item class="Players" referent="RBX00000015"><Properties><string name="Name">Players</string></Properties></Item><Item class="SoundService" referent="RBX00000016"><Properties><string name="Name">SoundService</string></Properties></Item><Item class="Chat" referent="RBX00000017"><Properties><string name="Name">Chat</string></Properties></Item><Item class="TextChatService" referent="RBX00000018"><Properties><string name="Name">TextChatService</string></Properties></Item></roblox>

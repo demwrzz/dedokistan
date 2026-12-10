@@ -416,7 +416,7 @@ flash.Parent = gui
 -- ------------------------------------------------------------------ left: shop button
 local shopButton = button(gui, "🛒 SHOP", Color3.fromRGB(255, 170, 40))
 shopButton.AnchorPoint = Vector2.new(0, 0.5)
-shopButton.Position = UDim2.new(0, 12, 0.5, -28)
+shopButton.Position = UDim2.new(0, 12, 0.5, -112)
 shopButton.Size = UDim2.fromOffset(128, 44)
 shopButton.TextSize = 17
 gradient(shopButton, Color3.fromRGB(255, 220, 120), Color3.fromRGB(255, 140, 30))
@@ -804,7 +804,7 @@ end
 
 local musicButton = button(gui, "🔊 MUSIC", Color3.fromRGB(60, 50, 110))
 musicButton.AnchorPoint = Vector2.new(0, 0.5)
-musicButton.Position = UDim2.new(0, 12, 0.5, 84)
+musicButton.Position = UDim2.new(0, 12, 0.5, 96)
 musicButton.Size = UDim2.fromOffset(128, 40)
 musicButton.TextSize = 14
 stroke(musicButton, WHITE, 0.7, 1.5)

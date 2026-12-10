@@ -71,7 +71,7 @@ ekran.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 local ac = dugme("👕 WARDROBE", MOR)
 ac.Size = UDim2.fromOffset(128, 44)
 ac.AnchorPoint = Vector2.new(0, 0.5)
-ac.Position = UDim2.new(0, 12, 0.5, 28)
+ac.Position = UDim2.new(0, 12, 0.5, 44)
 ac.Parent = ekran
 
 -- Panel

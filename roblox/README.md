@@ -1,6 +1,6 @@
 # DEDOKİSTAN · Deneme Odası (Roblox)
 
-> Oyun artık **Dedokistan Tower** (İngilizce): 13 kat türünden rastgele 8 kat, kontrol noktası yok, 7 dakikalık turlar, coin sistemi, mağaza (iz, aura, perk), global liderlik tablosu. Kayıt: `Veri.module.luau` (DataStore). Limited giydirme (launchData + 👕 Wardrobe) aynen çalışır.
+> Oyun artık **Dedokistan Tower** (İngilizce): 13 kat türünden rastgele 8 kat, kontrol noktası yok, 7 dakikalık turlar, coin sistemi, mağaza (iz, aura, perk), global liderlik tablosu, günlük ödül + görevler, Forge (7 kılıç, PvP, cooldown), herkes R6 (`Karakter.server.luau`). Kayıt: `Veri.module.luau` (DataStore). Limited giydirme (launchData + 👕 Wardrobe) aynen çalışır.
 
 Uygulamadaki **"Roblox'ta giy ve yürü"** butonu bu Roblox oyununu açar. Seçtiğin limitedlar
 oyuna `launchData` ile gider; sunucu her ID'yi Roblox kataloğundan doğrular ve

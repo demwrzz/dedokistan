@@ -228,6 +228,13 @@ local function kur(oyuncu: Player)
 	oyuncu.CharacterAppearanceLoaded:Connect(function()
 		task.defer(giydir, oyuncu)
 	end)
+	-- characters built by script (R6) never fire CharacterAppearanceLoaded
+	oyuncu.CharacterAdded:Connect(function()
+		task.wait(0.8)
+		if #d.esyalar > 0 then
+			giydir(oyuncu)
+		end
+	end)
 
 	-- Uygulamadan gelen liste: "123,456,789"
 	local ok, katilim = pcall(function()
