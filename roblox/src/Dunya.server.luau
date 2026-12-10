@@ -643,6 +643,16 @@ local function buildTower()
 		ColorSequenceKeypoint.new(1, CYAN),
 	})
 	e.Parent = fw
+	-- 3D sounds at the top: rocket launch + bang for the fireworks (everyone nearby hears them)
+	for name, id in { Rocket = 12222095, Cheer = 12222253 } do
+		local s = Instance.new("Sound")
+		s.Name = name
+		s.SoundId = "rbxassetid://" .. id
+		s.Volume = 1.2
+		s.RollOffMaxDistance = 260
+		s.RollOffMinDistance = 20
+		s.Parent = top
+	end
 
 	tf.Parent = workspace
 	towerFolder = tf
@@ -703,6 +713,12 @@ local function finish(p: Player, s: State)
 	duyuru:FireClient(p, "reward", got, "Tower complete!")
 	local tf = towerFolder
 	local fw = tf and tf:FindFirstChild("Burst", true)
+	for _, name in { "Rocket", "Cheer" } do
+		local s = tf and tf:FindFirstChild(name, true)
+		if s and s:IsA("Sound") then
+			s:Play()
+		end
+	end
 	if fw and fw:IsA("ParticleEmitter") then
 		fw:Emit(120)
 		task.delay(0.4, function()

@@ -1190,6 +1190,16 @@ local function buildTower()
 		ColorSequenceKeypoint.new(1, CYAN),
 	})
 	e.Parent = fw
+	-- 3D sounds at the top: rocket launch + bang for the fireworks (everyone nearby hears them)
+	for name, id in { Rocket = 12222095, Cheer = 12222253 } do
+		local s = Instance.new("Sound")
+		s.Name = name
+		s.SoundId = "rbxassetid://" .. id
+		s.Volume = 1.2
+		s.RollOffMaxDistance = 260
+		s.RollOffMinDistance = 20
+		s.Parent = top
+	end
 
 	tf.Parent = workspace
 	towerFolder = tf
@@ -1250,6 +1260,12 @@ local function finish(p: Player, s: State)
 	duyuru:FireClient(p, "reward", got, "Tower complete!")
 	local tf = towerFolder
 	local fw = tf and tf:FindFirstChild("Burst", true)
+	for _, name in { "Rocket", "Cheer" } do
+		local s = tf and tf:FindFirstChild(name, true)
+		if s and s:IsA("Sound") then
+			s:Play()
+		end
+	end
 	if fw and fw:IsA("ParticleEmitter") then
 		fw:Emit(120)
 		task.delay(0.4, function()
@@ -1978,6 +1994,8 @@ local GREEN = Color3.fromRGB(60, 220, 120)
 local RED = Color3.fromRGB(255, 70, 90)
 local WHITE = Color3.new(1, 1, 1)
 
+local sfx: (string, number?) -&gt; () -- defined in the audio section below
+
 -- ------------------------------------------------------------------ ui helpers
 local function corner(o: GuiObject, r: number)
 	local c = Instance.new("UICorner")
@@ -2028,6 +2046,9 @@ local function button(parent: Instance, t: string, color: Color3): TextButton
 	b.AutoButtonColor = true
 	corner(b, 12)
 	b.Parent = parent
+	b.Activated:Connect(function()
+		sfx("click")
+	end)
 	return b
 end
 local function tween(o: Instance, t: number, props: { [string]: any }, style: Enum.EasingStyle?, dir: Enum.EasingDirection?): Tween
@@ -2045,24 +2066,65 @@ local function mmss(sec: number): string
 	return string.format("%d:%02d", sec // 60, sec % 60)
 end
 
-local function sound(id: string, vol: number, pitch: number?)
-	local s = Instance.new("Sound")
-	s.SoundId = id
-	s.Volume = vol
+-- ------------------------------------------------------------------ audio
+-- All ids are public Roblox / APM library audio, usable in any experience.
+local musicGroup = Instance.new("SoundGroup")
+musicGroup.Name = "TowerMusic"
+musicGroup.Volume = 0.45
+musicGroup.Parent = SoundService
+local sfxGroup = Instance.new("SoundGroup")
+sfxGroup.Name = "TowerSFX"
+sfxGroup.Volume = 0.8
+sfxGroup.Parent = SoundService
+
+local setHurry: (boolean) -&gt; ()
+local duckMusic: (number) -&gt; ()
+local SFX: { [string]: { id: number, vol: number } } = {
+	click = { id = 15675059323, vol = 0.5 },
+	tab = { id = 15675028888, vol = 0.5 },
+	open = { id = 15675046931, vol = 0.6 },
+	close = { id = 15674975792, vol = 0.4 },
+	coin = { id = 127645268874265, vol = 0.8 },
+	floor = { id = 15675043410, vol = 0.7 },
+	purchase = { id = 10066947742, vol = 0.8 },
+	error = { id = 15675075163, vol = 0.6 },
+	spring = { id = 12222124, vol = 0.7 },
+	victory = { id = 12222253, vol = 0.8 },
+	winner = { id = 9041812129, vol = 0.9 },
+	death = { id = 1844442622, vol = 0.7 },
+	round = { id = 15675085146, vol = 0.8 },
+	pop = { id = 15675055424, vol = 0.6 },
+	tick = { id = 15675032796, vol = 0.6 },
+}
+local sfxPool: { [string]: Sound } = {}
+for name, s in SFX do
+	local snd = Instance.new("Sound")
+	snd.Name = "SFX_" .. name
+	snd.SoundId = "rbxassetid://" .. s.id
+	snd.Volume = s.vol
+	snd.SoundGroup = sfxGroup
+	snd.Parent = SoundService
+	sfxPool[name] = snd
+end
+sfx = function(name: string, pitch: number?)
+	local base = sfxPool[name]
+	if not base then
+		return
+	end
+	-- clone so overlapping plays don't cut each other off
+	local s = base:Clone()
 	s.PlaybackSpeed = pitch or 1
 	s.Parent = SoundService
 	s:Play()
 	s.Ended:Once(function()
 		s:Destroy()
 	end)
-	task.delay(5, function()
+	task.delay(8, function()
 		if s.Parent then
 			s:Destroy()
 		end
 	end)
 end
-local SND_COIN = "rbxasset://sounds/electronicpingshort.wav"
-local SND_WHOOSH = "rbxasset://sounds/swoosh.wav"
 
 -- ------------------------------------------------------------------ root
 local gui = Instance.new("ScreenGui")
@@ -2534,7 +2596,7 @@ for i, t in TABS do
 	tabButtons[t[1]] = b
 	b.Activated:Connect(function()
 		currentTab = t[1]
-		sound(SND_WHOOSH, 0.3, 1.4)
+		sfx("tab")
 		renderShop()
 	end)
 end
@@ -2554,8 +2616,9 @@ local function setShop(open: boolean)
 		tween(shopScale, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
 		tween(shop, 0.45, { Position = UDim2.fromScale(0.5, 0.52) }, Enum.EasingStyle.Back)
 		tween(shade, 0.3, { BackgroundTransparency = 0.45 })
-		sound(SND_WHOOSH, 0.4)
+		sfx("open")
 	else
+		sfx("close")
 		tween(shopScale, 0.2, { Scale = 0.7 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 		tween(shade, 0.2, { BackgroundTransparency = 1 })
 		task.delay(0.2, function()
@@ -2587,7 +2650,9 @@ shopResult.OnClientEvent:Connect(function(ok: unknown, msg: unknown)
 	end
 	if ok == true then
 		confetti(40)
-		sound(SND_COIN, 0.6, 0.8)
+		sfx("purchase")
+	else
+		sfx("error")
 	end
 end)
 for _, a in { "Owned", "Perks", "Trail", "Aura" } do
@@ -2597,6 +2662,134 @@ for _, a in { "Owned", "Perks", "Trail", "Aura" } do
 		end
 	end)
 end
+
+-- ------------------------------------------------------------------ music: shuffled playlist with crossfades
+local PLAYLIST = {
+	{ id = 9046954223, name = "Jingle Bells (Club Mix)" },
+	{ id = 1837301807, name = "Outrun Arcade" },
+	{ id = 72710061789341, name = "Hyperdrive" },
+	{ id = 9038477351, name = "Reindeer Express" },
+	{ id = 1847692770, name = "EDM Party Time" },
+	{ id = 1839931160, name = "8 Bit Dubstep" },
+	{ id = 9046753811, name = "Sleigh Ride" },
+}
+local musicOn = true
+local hurry = false
+local current: Sound? = nil
+local trackNo = 0
+local order = {}
+for i = 1, #PLAYLIST do
+	order[i] = i
+end
+Random.new():Shuffle(order)
+
+local nowPlaying = Instance.new("TextLabel")
+nowPlaying.AnchorPoint = Vector2.new(0, 1)
+nowPlaying.Position = UDim2.new(0, 16, 1, -16)
+nowPlaying.Size = UDim2.fromOffset(260, 34)
+nowPlaying.BackgroundColor3 = BG
+nowPlaying.BackgroundTransparency = 1
+nowPlaying.TextTransparency = 1
+nowPlaying.TextColor3 = WHITE
+nowPlaying.Font = Enum.Font.GothamBold
+nowPlaying.TextSize = 14
+nowPlaying.Parent = gui
+corner(nowPlaying, 17)
+
+local function announce(name: string)
+	nowPlaying.Text = "🎵  " .. name
+	tween(nowPlaying, 0.5, { BackgroundTransparency = 0.2, TextTransparency = 0 })
+	task.delay(4, function()
+		tween(nowPlaying, 0.8, { BackgroundTransparency = 1, TextTransparency = 1 })
+	end)
+end
+
+local playNext: () -&gt; ()
+playNext = function()
+	trackNo = trackNo % #order + 1
+	local t = PLAYLIST[order[trackNo]]
+	local old = current
+	local s = Instance.new("Sound")
+	s.Name = "Music"
+	s.SoundId = "rbxassetid://" .. t.id
+	s.Volume = 0
+	s.PlaybackSpeed = if hurry then 1.06 else 1
+	s.SoundGroup = musicGroup
+	s.Parent = SoundService
+	current = s
+	s:Play()
+	tween(s, 2, { Volume = 1 }, Enum.EasingStyle.Sine)
+	if old then
+		tween(old, 2, { Volume = 0 }, Enum.EasingStyle.Sine)
+		task.delay(2.1, function()
+			old:Destroy()
+		end)
+	end
+	if musicOn then
+		announce(t.name)
+	end
+	-- start the next song a little before this one ends (crossfade)
+	task.spawn(function()
+		local waited = 0
+		while s.TimeLength == 0 and waited &lt; 10 do
+			waited += task.wait(0.25)
+		end
+		if s.TimeLength == 0 then
+			-- failed to load: skip
+			if current == s then
+				playNext()
+			end
+			return
+		end
+		while current == s and s.TimePosition &lt; s.TimeLength - 2.5 do
+			task.wait(0.5)
+		end
+		if current == s then
+			playNext()
+		end
+	end)
+end
+
+setHurry = function(on: boolean)
+	if on == hurry then
+		return
+	end
+	hurry = on
+	if current then
+		tween(current, 1, { PlaybackSpeed = if on then 1.06 else 1 })
+	end
+end
+
+duckMusic = function(seconds: number)
+	tween(musicGroup, 0.3, { Volume = 0.08 })
+	task.delay(seconds, function()
+		tween(musicGroup, 1.5, { Volume = if musicOn then 0.45 else 0 })
+	end)
+end
+
+local musicButton = button(gui, "🔊 MUSIC", Color3.fromRGB(60, 50, 110))
+musicButton.AnchorPoint = Vector2.new(0, 0.5)
+musicButton.Position = UDim2.new(0, 12, 0.5, 84)
+musicButton.Size = UDim2.fromOffset(128, 40)
+musicButton.TextSize = 14
+stroke(musicButton, WHITE, 0.7, 1.5)
+musicButton.Activated:Connect(function()
+	musicOn = not musicOn
+	musicButton.Text = if musicOn then "🔊 MUSIC" else "🔇 MUSIC"
+	tween(musicGroup, 0.6, { Volume = if musicOn then 0.45 else 0 })
+end)
+
+task.spawn(function()
+	-- preload effects so the first coin/jump sounds instantly
+	local list = {}
+	for _, s in sfxPool do
+		table.insert(list, s)
+	end
+	pcall(function()
+		game:GetService("ContentProvider"):PreloadAsync(list)
+	end)
+end)
+playNext()
 
 gui.Parent = player:WaitForChild("PlayerGui")
 
@@ -2631,7 +2824,7 @@ duyuru.OnClientEvent:Connect(function(kind: unknown, a: unknown, b: unknown, c: 
 		if typeof(b) == "number" then
 			flyCoins(b)
 		end
-		sound(SND_WHOOSH, 0.4, 1.2)
+		sfx("floor")
 	elseif kind == "coin" and typeof(a) == "string" then
 		collected[a] = true
 		for _, co in CollectionService:GetTagged("TowerCoin") do
@@ -2642,21 +2835,25 @@ duyuru.OnClientEvent:Connect(function(kind: unknown, a: unknown, b: unknown, c: 
 		if typeof(b) == "number" then
 			flyCoins(b)
 		end
-		sound(SND_COIN, 0.7, 1.2)
+		sfx("coin", 0.95 + math.random() * 0.15)
 	elseif kind == "finish" and typeof(a) == "string" and typeof(b) == "number" then
 		if a == player.DisplayName then
 			showBanner("TOWER COMPLETE!", "Time " .. mmss(b) .. (if typeof(c) == "number" then "  ·  +" .. c .. " 🪙" else ""), GOLD, Color3.fromRGB(255, 120, 60), 3.5)
 			confetti(140)
+			sfx("victory")
+			duckMusic(6)
+			task.delay(0.5, sfx, "winner")
 			if typeof(c) == "number" then
 				flyCoins(c)
 			end
 		else
 			showToast("🏆 " .. a .. " beat the tower in " .. mmss(b) .. "!", true)
+			sfx("pop")
 		end
 	elseif kind == "round" then
 		table.clear(collected)
 		showBanner("NEW TOWER!", "Time's up — the floors have been shuffled", CYAN, PURPLE, 3)
-		sound(SND_WHOOSH, 0.6, 0.8)
+		sfx("round")
 	end
 end)
 
@@ -2665,6 +2862,7 @@ local function hookCharacter(ch: Model)
 	local h = ch:WaitForChild("Humanoid", 10)
 	if h and h:IsA("Humanoid") then
 		h.Died:Connect(function()
+			sfx("death")
 			flash.BackgroundTransparency = 0.35
 			tween(flash, 0.9, { BackgroundTransparency = 1 })
 			showBanner("OOF!", "Back to the bottom. Try again!", RED, Color3.fromRGB(255, 160, 80), 1.8)
@@ -2681,6 +2879,7 @@ local lastBounce = 0
 local ray = RaycastParams.new()
 ray.FilterType = Enum.RaycastFilterType.Exclude
 local slow = 0
+local lastTick = -1
 
 RunService.RenderStepped:Connect(function(dt)
 	local now = os.clock()
@@ -2720,7 +2919,7 @@ RunService.RenderStepped:Connect(function(dt)
 			lastBounce = now
 			local v = root.AssemblyLinearVelocity
 			root.AssemblyLinearVelocity = Vector3.new(v.X, math.clamp(power, 0, 90), v.Z)
-			sound(SND_WHOOSH, 0.5, 1.6)
+			sfx("spring", 0.9 + math.random() * 0.2)
 		end
 	end
 
@@ -2740,6 +2939,12 @@ RunService.RenderStepped:Connect(function(dt)
 	if typeof(fin) == "number" then
 		local left = fin - workspace:GetServerTimeNow()
 		timer.Text = "⏱ " .. mmss(left)
+		local sec = math.floor(left)
+		if left &lt; 10.5 and left &gt; 0 and sec ~= lastTick then
+			lastTick = sec
+			sfx("tick", 1 + (10 - sec) * 0.05)
+		end
+		setHurry(left &lt; 30)
 		if left &lt; 30 then
 			timer.TextColor3 = RED
 			topScale.Scale = 1 + math.abs(math.sin(now * 4)) * 0.06
