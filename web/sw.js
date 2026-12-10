@@ -1,5 +1,5 @@
 // Dedokistan web uygulaması: sayfa kabuğunu önbelleğe alır, /api isteklerine hiç dokunmaz.
-const KABUK = "dedokistan-v8";
+const KABUK = "dedokistan-v9";
 const DOSYALAR = ["/", "/manifest.webmanifest", "/ikon-180.png", "/ikon-192.png", "/ikon-512.png"];
 
 self.addEventListener("install", e => {
