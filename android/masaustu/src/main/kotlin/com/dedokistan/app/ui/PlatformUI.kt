@@ -9,6 +9,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.dedokistan.app.*
 import java.io.File
+import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import kotlin.system.exitProcess
 
 /** PC'de geri tuşu yok; ekrandaki geri okları kullanılıyor. */
@@ -76,4 +78,46 @@ fun RobloxTarayici(url: String, kapat: () -> Unit) {
         runCatching { uri.openUri(url) }
         kapat()
     }
+}
+
+private fun resimKlasoru() = File(System.getProperty("user.home"), ".dedokistan").also { it.mkdirs() }
+
+/** Kukla yüzü için bilgisayardan fotoğraf seçer. */
+@Composable
+fun rememberResimSecici(sonuc: (androidx.compose.ui.graphics.ImageBitmap?) -> Unit): () -> Unit {
+    val guncel = rememberUpdatedState(sonuc)
+    return remember {
+        {
+            val yol = System.getenv("DEDO_TEST_FOTO") ?: run {
+                val d = java.awt.FileDialog(null as java.awt.Frame?, "Yüz fotoğrafı seç", java.awt.FileDialog.LOAD)
+                d.setFilenameFilter { _, n -> n.lowercase().let { it.endsWith(".png") || it.endsWith(".jpg") || it.endsWith(".jpeg") || it.endsWith(".webp") || it.endsWith(".bmp") || it.endsWith(".gif") } }
+                d.isVisible = true
+                d.file?.let { File(d.directory, it).path }
+            }
+            guncel.value(yol?.let { runCatching { resimCoz(File(it).readBytes()) }.getOrNull() })
+        }
+    }
+}
+
+private fun resimCoz(b: ByteArray): androidx.compose.ui.graphics.ImageBitmap {
+    val img = org.jetbrains.skia.Image.makeFromEncoded(b)
+    val m = maxOf(img.width, img.height)
+    if (m <= 1600) return img.toComposeImageBitmap()
+    val w = img.width * 1600 / m; val h = img.height * 1600 / m
+    val yuzey = org.jetbrains.skia.Surface.makeRasterN32Premul(w, h)
+    yuzey.canvas.drawImageRect(img, org.jetbrains.skia.Rect.makeWH(img.width.toFloat(), img.height.toFloat()), org.jetbrains.skia.Rect.makeWH(w.toFloat(), h.toFloat()), org.jetbrains.skia.SamplingMode.LINEAR, null, true)
+    return yuzey.makeImageSnapshot().toComposeImageBitmap()
+}
+
+fun resimKaydet(ad: String, img: androidx.compose.ui.graphics.ImageBitmap?) {
+    val f = File(resimKlasoru(), "$ad.png")
+    if (img == null) { f.delete(); return }
+    val veri = org.jetbrains.skia.Image.makeFromBitmap(img.asSkiaBitmap()).encodeToData(org.jetbrains.skia.EncodedImageFormat.PNG) ?: return
+    f.writeBytes(veri.bytes)
+}
+
+fun resimYukle(ad: String): androidx.compose.ui.graphics.ImageBitmap? {
+    val f = File(resimKlasoru(), "$ad.png")
+    if (!f.exists()) return null
+    return runCatching { resimCoz(f.readBytes()) }.getOrNull()
 }

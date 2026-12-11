@@ -32,6 +32,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.dedokistan.app.*
 import java.io.File
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 
 @Composable
 fun GeriTusu(aktif: Boolean, f: () -> Unit) = BackHandler(aktif, f)
@@ -246,4 +248,45 @@ fun RobloxTarayici(url: String, kapat: () -> Unit) {
         )
     }
     }
+}
+
+/** Kukla yüzü için galeriden fotoğraf seçer (yazılım bitmap'i olarak, en fazla ~1600 px). */
+@Composable
+fun rememberResimSecici(sonuc: (androidx.compose.ui.graphics.ImageBitmap?) -> Unit): () -> Unit {
+    val ctx = LocalContext.current
+    val guncel = rememberUpdatedState(sonuc)
+    val l = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        guncel.value(uri?.let { u -> runCatching { resimOku(ctx, u) }.getOrNull() })
+    }
+    return remember(l) { { l.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } }
+}
+
+private fun resimOku(ctx: Context, uri: Uri): androidx.compose.ui.graphics.ImageBitmap {
+    val bmp = if (Build.VERSION.SDK_INT >= 28) {
+        android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(ctx.contentResolver, uri)) { d, info, _ ->
+            d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+            val m = maxOf(info.size.width, info.size.height)
+            if (m > 1600) d.setTargetSize(info.size.width * 1600 / m, info.size.height * 1600 / m)
+        }
+    } else {
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        ctx.contentResolver.openInputStream(uri)!!.use { android.graphics.BitmapFactory.decodeStream(it, null, o) }
+        var ornek = 1
+        while (maxOf(o.outWidth, o.outHeight) / ornek > 1600) ornek *= 2
+        ctx.contentResolver.openInputStream(uri)!!.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = ornek }) }!!
+    }
+    return bmp.copy(android.graphics.Bitmap.Config.ARGB_8888, false).asImageBitmap()
+}
+
+/** Küçük resimleri uygulamanın kendi klasörüne PNG olarak kaydeder (null: siler). */
+fun resimKaydet(ad: String, img: androidx.compose.ui.graphics.ImageBitmap?) {
+    val f = File(Platform.ctx.filesDir, "$ad.png")
+    if (img == null) { f.delete(); return }
+    f.outputStream().use { img.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+}
+
+fun resimYukle(ad: String): androidx.compose.ui.graphics.ImageBitmap? {
+    val f = File(Platform.ctx.filesDir, "$ad.png")
+    if (!f.exists()) return null
+    return android.graphics.BitmapFactory.decodeFile(f.path)?.asImageBitmap()
 }
