@@ -201,41 +201,42 @@ export class Ragdoll {
   // ---------------------------------------------------------------- kemik sürme
   // ana model: kopan alt ağaçlar eklem noktasında yok edilir; kopya: yalnız kopan alt ağaç görünür
   sur(model, kemikler, dinlenme, secim) {
-    const M = new THREE.Matrix4(), dunyaHesap = {}, S0 = new THREE.Vector3(1e-4, 1e-4, 1e-4);
-    const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), olc = new THREE.Vector3();
-    const govdeM = (g) => M.compose(t3(g.position), new THREE.Quaternion(g.quaternion.x, g.quaternion.y, g.quaternion.z, g.quaternion.w), new THREE.Vector3(1, 1, 1));
+    // her karede çağrıldığı için geçici nesneler havuzdan (çöp toplayıcı takılması olmasın)
+    const T = this._t ||= { havuz: [], M: new THREE.Matrix4(), ters: new THREE.Matrix4(), pos: new THREE.Vector3(), quat: new THREE.Quaternion(), olc: new THREE.Vector3(), bir: new THREE.Vector3(1, 1, 1), S0: new THREE.Vector3(1e-4, 1e-4, 1e-4), q0: new THREE.Quaternion(), kq: new THREE.Quaternion(), yer: new THREE.Quaternion(), K: new THREE.Matrix4() };
+    let hi = 0;
+    const yeniM = () => T.havuz[hi] || (T.havuz[hi] = new THREE.Matrix4());
+    const govdeM = (g, hedef) => hedef.compose(T.pos.set(g.position.x, g.position.y, g.position.z), T.quat.set(g.quaternion.x, g.quaternion.y, g.quaternion.z, g.quaternion.w), T.bir);
     const kok = model.children.find(c => c.name === "insan") || model;
     kok.updateMatrixWorld(false);
     const isle = (b, ebDunya) => {
       const ad = b.name, p = this.p[ad];
-      let d;
-      const gizli = secim.gizli(ad);
-      if (gizli) {
-        d = new THREE.Matrix4().compose(secim.gizliNokta(ad, ebDunya), new THREE.Quaternion(), S0);
+      const d = yeniM(); hi++;
+      const dis = secim.dunya?.(ad);
+      if (secim.gizli(ad)) {
+        d.compose(secim.gizliNokta(ad, ebDunya), T.q0, T.S0);
+      } else if (dis) {
+        d.copy(dis);
       } else if (p) {
-        d = govdeM(p.govde).clone().multiply(p.ofset);
+        govdeM(p.govde, d).multiply(p.ofset);
       } else if (ad === "boyun" && this.p.kafa && !secim.gizli("kafa")) {
         // boyun: göğüs ile kafa arasında yarı yarıya döner
-        d = ebDunya.clone().multiply(dinlenme[ad].yerel);
-        d.decompose(pos, quat, olc);
-        const kq = new THREE.Quaternion().setFromRotationMatrix(govdeM(this.p.kafa.govde).clone().multiply(this.p.kafa.ofset));
-        const yer = new THREE.Quaternion().setFromRotationMatrix(dinlenme.kafa.yerel);
-        kq.multiply(yer.invert());
-        quat.slerp(kq, .5);
-        d.compose(pos, quat, olc);
+        d.multiplyMatrices(ebDunya, dinlenme[ad].yerel);
+        d.decompose(T.pos, T.quat, T.olc);
+        T.kq.setFromRotationMatrix(govdeM(this.p.kafa.govde, T.K).multiply(this.p.kafa.ofset));
+        T.yer.setFromRotationMatrix(dinlenme.kafa.yerel).invert();
+        T.kq.multiply(T.yer);
+        T.quat.slerp(T.kq, .5);
+        d.compose(T.pos, T.quat, T.olc);
       } else {
-        d = ebDunya.clone().multiply(secim.yerel?.(ad) || dinlenme[ad].yerel);
+        d.multiplyMatrices(ebDunya, secim.yerel?.(ad) || dinlenme[ad].yerel);
       }
-      dunyaHesap[ad] = d;
-      const yerel = ebDunya.clone().invert().multiply(d);
-      b.matrix.copy(yerel);
+      b.matrix.multiplyMatrices(T.ters.copy(ebDunya).invert(), d);
       b.matrixWorldNeedsUpdate = true;
       for (const c of b.children) if (c.isBone) isle(c, d);
     };
     const kalcaB = kemikler.kalca;
     isle(kalcaB, kalcaB.parent.matrixWorld);
     model.updateMatrixWorld(true);
-    return dunyaHesap;
   }
 
   // eklem dünya noktası (ebeveyn gövdenin pivotu)

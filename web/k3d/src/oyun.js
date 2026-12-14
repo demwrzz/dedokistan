@@ -2,10 +2,11 @@
 import * as THREE from "three";
 import * as C from "cannon-es";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { Insan, SURULEN } from "./insan.js";
+import { Insan, SURULEN, PARCA_ESLE } from "./insan.js";
+import { Isabet, kureGiris } from "./isabet.js";
 import { Ragdoll, GRUP_DUNYA, GRUP_PARCA, GRUP_KUKLA } from "./fizik.js";
 import { Zemin, KanSistemi, Parcacik, Ark, Ses } from "./efekt.js";
-import { Organlar, ORGAN_ADI, IYELIK } from "./organ.js";
+import { Organlar, ORGAN_ADI, IYELIK, organMalzemeleri } from "./organ.js";
 import { SOZ, SOZ_U, Hafiza, depo, rs } from "./metin.js";
 
 const $ = s => document.querySelector(s);
@@ -33,12 +34,17 @@ const gorKaydet = () => { const { yuzTuval, ...g } = gor; depo.koy("k3d_gorunum"
 // ---------------------------------------------------------------- render
 const kap = $("#sahne");
 const r = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: URLP.has("test") });
-r.setPixelRatio(Math.min(devicePixelRatio || 1, MOBIL ? 1.75 : 2));
+// çözünürlük kare hızına göre ayarlanır (yavaş telefonda düşer, hızlıda yükselir)
+const DPR_UST = Math.min(devicePixelRatio || 1, MOBIL ? 1.75 : 2);
+let dpr = Math.min(DPR_UST, MOBIL ? 1.25 : 2);
+r.setPixelRatio(dpr);
 r.setSize(innerWidth, innerHeight);
 r.outputColorSpace = THREE.SRGBColorSpace;
 r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
 r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
 kap.appendChild(r.domElement);
+// grafik sürücüsü bağlamı kaybederse (arka plan, bellek) sayfayı temiz yeniden aç
+r.domElement.addEventListener("webglcontextlost", e => { e.preventDefault(); const y = $("#yukleme"); if (y) { y.style.display = "flex"; const sm = y.querySelector("small"); if (sm) sm.textContent = "Grafik yeniden başlatılıyor…"; } setTimeout(() => location.reload(), 600); });
 const sahne = new THREE.Scene();
 sahne.background = new THREE.Color(0x15171c);
 sahne.fog = new THREE.Fog(0x15171c, 6, 14);
@@ -89,12 +95,12 @@ const fareG = new C.Body({ mass: 0, type: C.Body.KINEMATIC, collisionFilterGroup
 
 // ---------------------------------------------------------------- efektler
 const kan = new KanSistemi(sahne, zemin);
-const pc = new Parcacik(sahne);
+const pc = new Parcacik(sahne, kamera);
 const ark = new Ark(sahne);
 const ses = new Ses(); ses.acik = ayar.ses;
 
 // ---------------------------------------------------------------- durum
-let varlik = null, insan = null, rag = null, organ = null;
+let varlik = null, insan = null, rag = null, organ = null, isabet = null;
 let D = null; // oyun durumu
 const parcalar = []; // kopan parça kopyaları {model, kok(ad)}
 const bombalar = [];
@@ -130,8 +136,23 @@ async function kuklaKur() {
     rag.kas = 1; rag.destek = ayar.serbest ? 0 : 1;
   }
   organ = new Organlar(sahne, dunya, rag);
+  isabet = new Isabet(ad => PARCA_ESLE[ad] || sa(ad));
+  for (const m of [...Object.values(insan.mesh), insan.kask, insan.zirh]) isabet.bolum(m);
   insanSur();
+  await isit();
   arayuzGuncelle();
+}
+// ilk kullanımda shader derlemesi (karın açma, kopma, bomba...) takılma yapmasın: hepsini baştan derle
+async function isit() {
+  const grup = new THREE.Group(); grup.position.set(0, -20, 0);
+  const geo = new THREE.SphereGeometry(.01, 4, 3);
+  for (const m of [gudukMalz, karinIcMalz, bombaMalz, fitilMalz, ...organMalzemeleri()]) grup.add(new THREE.Mesh(geo, m));
+  sahne.add(grup);
+  const eski = [insan.kask.visible, insan.zirh.visible, ark.l.visible];
+  insan.kask.visible = insan.zirh.visible = ark.l.visible = true;
+  try { await (r.compileAsync ? r.compileAsync(sahne, kamera) : r.compile(sahne, kamera)); } catch {}
+  [insan.kask.visible, insan.zirh.visible, ark.l.visible] = eski;
+  sahne.remove(grup);
 }
 let kayisListe = [];
 function kayislar() {
@@ -236,6 +257,8 @@ const gudukDoku = (() => {
 })();
 const gudukMalz = new THREE.MeshPhysicalMaterial({ map: gudukDoku, roughness: .3, clearcoat: .8, clearcoatRoughness: .2 });
 const gudukler = [];
+const karinIcGeo = new THREE.SphereGeometry(1, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2);
+const karinIcMalz = new THREE.MeshPhysicalMaterial({ color: 0x3a0306, roughness: .3, clearcoat: .8, side: THREE.BackSide });
 function gudukEkle(ad, cocuktan) {
   const p = rag.p[ad], gov = cocuktan ? p.govde : rag.p[p.ebeveyn].govde, piv = cocuktan ? p.pivotB : p.pivotA;
   const rr = (p.govde.yaricap || .07) * (ad === "kafa" ? 1.1 : 1.05);
@@ -277,6 +300,7 @@ function kopar(ad, sebep) {
   if (ayar.kansiz || !KOPABILIR.has(ad) || kokKopuk(ad)) return false;
   if (!rag.kop(ad)) return false;
   const model = insan.kopya();
+  altGeometri(model, new Set(rag.altAgac(ad)));
   parcalar.push({ model, kok: ad });
   gudukEkle(ad, false); gudukEkle(ad, true);
   const n = rag.eklemNoktasi(ad, true);
@@ -293,6 +317,22 @@ function kopar(ad, sebep) {
   // bacak koptu: ayakta duramaz
   if (["uyluk", "baldir"].some(k => ad.startsWith(k))) { rag.destek = 0; D.sersem = 999; }
   return true;
+}
+// kopan parçanın kopyası yalnızca kendi üçgenlerini çizsin (bütün vücudu yeniden çizmek ağırdı)
+function altGeometri(model, alt) {
+  model.traverse(o => {
+    if (!o.isSkinnedMesh) return;
+    const b = isabet.bolum(o), g = o.geometry, I = g.index ? g.index.array : null;
+    let n = 0; for (const k of alt) if (b[k]) n += b[k].length;
+    if (!n || !I) { o.visible = !!n; return; }
+    const idx = new (g.attributes.position.count > 65535 ? Uint32Array : Uint16Array)(n * 3); let j = 0;
+    for (const k of alt) { const l = b[k]; if (!l) continue; for (let q = 0; q < l.length; q++) { const t = l[q] * 3; idx[j++] = I[t]; idx[j++] = I[t + 1]; idx[j++] = I[t + 2]; } }
+    const g2 = new THREE.BufferGeometry();
+    for (const k in g.attributes) g2.setAttribute(k, g.attributes[k]);
+    g2.setIndex(new THREE.BufferAttribute(idx, 1));
+    g2.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 100);
+    o.geometry = g2;
+  });
 }
 function kafaPatlat() {
   if (ayar.kansiz || kokKopuk("kafa")) return;
@@ -383,36 +423,62 @@ function kanamaAdim(dt) {
 // ---------------------------------------------------------------- seçim (raycast)
 const ray = new THREE.Raycaster();
 const fare = new THREE.Vector2();
-function hedefler() {
+const ATLA = new Set(["gozler", "kirpik", "kaslar", "disler", "dil"]);
+function anaMeshler() {
   const l = [];
-  const m = insan.mesh;
+  for (const ad in insan.mesh) { const m = insan.mesh[ad]; if (m.visible && !ATLA.has(ad)) l.push(m); }
   if (insan.kask.visible) l.push(insan.kask);
   if (insan.zirh.visible) l.push(insan.zirh);
-  for (const ad in m) if (m[ad].visible && !["gozler", "kirpik", "kaslar", "disler", "dil"].includes(ad)) l.push(m[ad]);
-  for (const pr of parcalar) if (!pr.gizli) pr.model.traverse(o => { if (o.isSkinnedMesh && o.visible && (o.name === "govde" || o.name.startsWith("kiyafet") || o.name === "ayakkabi")) l.push(o); });
-  if (organ) l.push(...organ.meshler());
-  if (kaskParca) l.push(kaskParca.m);
   return l;
+}
+function parcaMeshler(pr) {
+  if (!pr.meshler) { pr.meshler = []; pr.model.traverse(o => { if (o.isSkinnedMesh && o.visible && !ATLA.has(o.name)) pr.meshler.push(o); }); }
+  return pr.meshler;
+}
+// insana (ve kopan parçalarına) hızlı ışın: yalnızca ışının geçtiği parçaların üçgenleri
+const _gp = new THREE.Vector3();
+function insanaAt(r_, enUzak = Infinity, filtre = null) {
+  const adaylar = [];
+  for (const ad in rag.p) {
+    const g = rag.p[ad].govde; if (g.type === C.Body.STATIC) continue;
+    const t = kureGiris(r_, _gp.set(g.position.x, g.position.y, g.position.z), g.boundingRadius + (ad === "kafa" ? .14 : .1));
+    if (t !== null && t < enUzak) adaylar.push({ t, ad });
+  }
+  adaylar.sort((a, b) => a.t - b.t);
+  let en = null;
+  for (const { t, ad } of adaylar) {
+    const sinir = en ? en.distance : enUzak;
+    if (t > sinir) break;
+    const kk = kokKopuk(ad);
+    let ml;
+    if (!kk) ml = anaMeshler();
+    else { const pr = parcalar.find(p => p.kok === kk && !p.gizli); if (!pr) continue; ml = parcaMeshler(pr); }
+    if (filtre) ml = ml.filter(filtre);
+    const h = isabet.at(r_, ml.map(mesh => ({ mesh, parcalar: [ad] })), sinir);
+    if (h) en = h;
+  }
+  return en;
 }
 function vur(x, y) {
   const b = r.domElement.getBoundingClientRect();
   fare.set((x - b.left) / b.width * 2 - 1, -((y - b.top) / b.height) * 2 + 1);
   ray.setFromCamera(fare, kamera);
-  const h = ray.intersectObjects(hedefler(), false);
-  for (const hit of h) {
-    // gizli (kopmuş/görünmez) bölgeye isabet etmeyi ele: kemiği gizli olan yüz
-    const o = hit.object;
-    if (o.userData.organ) return { tur: "organ", hit, organ: o.userData.organ };
-    if (kaskParca && o === kaskParca.m) return { tur: "kask", hit };
-    let ad = insan.parcaBul(hit);
-    const pr = parcalar.find(p => p.model.getObjectById(o.id));
-    if (pr) { if (!rag.altAgac(pr.kok).includes(ad) || kokKopuk(ad) !== pr.kok) continue; }
-    else if (kokKopuk(ad)) continue;
-    if (o === insan.kask) return { tur: "kaskU", hit, ad: "kafa" };
-    if (o === insan.zirh) return { tur: "zirh", hit, ad };
-    return { tur: "insan", hit, ad, deri: o.name === "govde", kiyafet: o.name.startsWith("kiyafet") || o.name === "ayakkabi", sac: o.name.startsWith("sac") };
+  // organlar ve düşen kask: basit (iskeletsiz) nesneler
+  const diger = [];
+  if (organ) diger.push(...organ.meshler());
+  if (kaskParca) diger.push(kaskParca.m);
+  const ho = diger.length ? ray.intersectObjects(diger, false)[0] : null;
+  const hi = insanaAt(ray.ray, ho ? ho.distance : Infinity);
+  if (ho && (!hi || ho.distance <= hi.distance)) {
+    ho.normal = ho.face ? ho.face.normal.clone().transformDirection(ho.object.matrixWorld) : new THREE.Vector3(0, 0, 1);
+    if (ho.object.userData.organ) return { tur: "organ", hit: ho, organ: ho.object.userData.organ };
+    return { tur: "kask", hit: ho };
   }
-  return null;
+  if (!hi) return null;
+  const o = hi.object;
+  if (o === insan.kask) return { tur: "kaskU", hit: hi, ad: "kafa" };
+  if (o === insan.zirh) return { tur: "zirh", hit: hi, ad: hi.ad };
+  return { tur: "insan", hit: hi, ad: hi.ad, deri: o.name === "govde", kiyafet: o.name.startsWith("kiyafet") || o.name === "ayakkabi", sac: o.name.startsWith("sac") };
 }
 const zeminDuzlem = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 function zemineVur() { const p = new THREE.Vector3(); return ray.ray.intersectPlane(zeminDuzlem, p) ? p : null; }
@@ -427,8 +493,8 @@ function boya(v, fn) {
 // kıyafet vurulduğunda alttaki deriyi de bul (kan için)
 function deriUv(v) {
   if (v.deri) return v.hit.uv;
-  const h = ray.intersectObject(insan.mesh.govde, false);
-  return h.length ? h[0].uv : null;
+  const h = insanaAt(ray.ray, Infinity, m => m.name === "govde");
+  return h ? h.uv : null;
 }
 
 // ---------------------------------------------------------------- aletler
@@ -497,7 +563,7 @@ function birak() {
 
 // tokat / darbe
 function darbe(v, guc, tur) {
-  const p = v.hit.point, n = v.hit.face ? v.hit.face.normal.clone().transformDirection(v.hit.object.matrixWorld) : new THREE.Vector3(0, 0, 1);
+  const p = v.hit.point, n = v.hit.normal.clone();
   const yon = ray.ray.direction.clone();
   const ad = v.ad || "gogus";
   // kask/zırh koruması
@@ -594,10 +660,12 @@ function eylemDokun(v) {
     }
   }
 }
+const bombaGeo = new THREE.SphereGeometry(.07, 20, 16), fitilGeo = new THREE.CylinderGeometry(.008, .008, .05);
+const bombaMalz = new THREE.MeshStandardMaterial({ color: 0x1b1d22, roughness: .4, metalness: .5 }), fitilMalz = new THREE.MeshStandardMaterial({ color: 0xc8b48a });
 function bombaBirak(p) {
   const m = new THREE.Group();
-  const govde = new THREE.Mesh(new THREE.SphereGeometry(.07, 20, 16), new THREE.MeshStandardMaterial({ color: 0x1b1d22, roughness: .4, metalness: .5 }));
-  const fitil = new THREE.Mesh(new THREE.CylinderGeometry(.008, .008, .05), new THREE.MeshStandardMaterial({ color: 0xc8b48a }));
+  const govde = new THREE.Mesh(bombaGeo, bombaMalz);
+  const fitil = new THREE.Mesh(fitilGeo, fitilMalz);
   fitil.position.y = .085; govde.castShadow = true; m.add(govde, fitil); sahne.add(m);
   const g = new C.Body({ mass: 2, collisionFilterGroup: GRUP_PARCA, collisionFilterMask: GRUP_DUNYA | GRUP_PARCA }); g.addShape(new C.Sphere(.07));
   g.position.set(p.x, Math.max(.1, p.y + .1), p.z); dunya.addBody(g);
@@ -623,8 +691,8 @@ function patlat(b) {
   for (const [d, ad, gp] of yakin) {
     if (d > 1.3) continue;
     // yüzeye yanık/kan: patlama merkezinden parçaya ışın
-    const r2 = new THREE.Raycaster(p, gp.clone().sub(p).normalize(), 0, 2);
-    const h = r2.intersectObjects([insan.mesh.govde, ...Object.values(insan.mesh).filter(m => m.visible && m.name.startsWith("kiyafet"))], false)[0];
+    if (kokKopuk(ad)) continue;
+    const h = insanaAt(new THREE.Ray(p, gp.clone().sub(p).normalize()), 2, m => m.name === "govde" || m.name.startsWith("kiyafet"));
     if (h?.uv) {
       const hs = h.object === insan.mesh.govde ? insan.hasar : insan.kiyafetHasar;
       hs.yanik(h.uv.x, h.uv.y, .07, .9);
@@ -649,10 +717,10 @@ function karinAc(p) {
   // karın derisine açık yara boya
   const kar = rag.p.karin.govde;
   const on = kar.pointToWorldFrame(new C.Vec3(0, .02, .3));
-  const r2 = new THREE.Raycaster(new THREE.Vector3(on.x, on.y, on.z), new THREE.Vector3(...kar.vectorToWorldFrame(new C.Vec3(0, 0, -1)).toArray()), 0, .5);
-  const h = r2.intersectObject(insan.mesh.govde, false)[0];
+  const r2 = new THREE.Ray(new THREE.Vector3(on.x, on.y, on.z), new THREE.Vector3(...kar.vectorToWorldFrame(new C.Vec3(0, 0, -1)).toArray()));
+  const h = insanaAt(r2, .5, m => m.name === "govde");
   if (h?.uv) insan.hasar.acikYara(h.uv.x, h.uv.y, .05);
-  const hk = r2.intersectObjects(Object.values(insan.mesh).filter(m => m.visible && m.name.startsWith("kiyafet")), false)[0];
+  const hk = insanaAt(r2, .5, m => m.name.startsWith("kiyafet"));
   if (hk?.uv) insan.kiyafetHasar.acikYara(hk.uv.x, hk.uv.y, .08);
   // açık karın üstünde deri ve kıyafeti gizle: organlar görünsün
   delikAc();
@@ -669,21 +737,10 @@ function delikAc() {
     if (P.getZ(i) > merkez.z - .06 && dx * dx + dy * dy < 1) gor_[i] = 0;
   }
   insan.gor.needsUpdate = true;
-  // kıyafet: aynı bölgeyi saydamlaştırmak yerine alfa ile kes
-  for (const m of Object.values(insan.mesh)) if (m.name.startsWith("kiyafet")) {
-    const mat = m.material; if (mat.userData.delik) continue; mat.userData.delik = true;
-    const eski = mat.onBeforeCompile;
-    mat.onBeforeCompile = sh => {
-      eski(sh);
-      sh.uniforms.delikM = { value: merkez };
-      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vBag;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvBag = position;");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 delikM;\nvarying vec3 vBag;")
-        .replace("#include <map_fragment>", "#include <map_fragment>\n{ vec2 dd = (vBag.xy - delikM.xy) / vec2(.13,.14); if (vBag.z > delikM.z - .07 && dot(dd,dd) < 1.0) discard; }");
-    };
-    mat.customProgramCacheKey = () => "hd"; mat.needsUpdate = true;
-  }
+  // kıyafet: aynı bölge shader'da kesilir (önceden derlenmiş, yalnızca açılır)
+  insan.kiyafetHasar.delikM.value.copy(merkez); insan.kiyafetHasar.delikA.value = 1;
   // karın boşluğu: koyu kırmızı iç yüzey (karın gövdesine bağlı, içe doğru çanak)
-  const ic = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: 0x3a0306, roughness: .3, clearcoat: .8, side: THREE.BackSide }));
+  const ic = new THREE.Mesh(karinIcGeo, karinIcMalz);
   sahne.add(ic);
   const kar = rag.p.karin.govde;
   const yerel = kar.pointToLocalFrame(new C.Vec3(...new THREE.Vector3().setFromMatrixPosition(insan.kemik.karin.matrixWorld).toArray()));
@@ -730,7 +787,7 @@ function surekliAdim(dt) {
       rag.itki(v.ad, ray.ray.direction.clone().multiplyScalar(1.2), nokta);
       if (ayar.kansiz) boya(v, (h, u, w) => h.morluk(u, w, .02, .2));
       else {
-        const n = v.hit.face ? v.hit.face.normal.clone().transformDirection(v.hit.object.matrixWorld) : new THREE.Vector3(0, 0, 1);
+        const n = v.hit.normal.clone();
         if (basili.uv && basili.obj === v.hit.object) boya(v, (h, u, w) => h.kesik(basili.uv.x, basili.uv.y, u, w, .009));
         boya(v, (h, u, w) => h.kan(u, w, .01, .5));
         kan.pus(nokta, n, 8, 2.4); pc.et(nokta, 2, 2);
@@ -749,7 +806,7 @@ function surekliAdim(dt) {
 function bicakKaydir(x, y) {
   const v = vur(x, y);
   if (!v || v.tur !== "insan") { basili.uv = null; return; }
-  const n = v.hit.face ? v.hit.face.normal.clone().transformDirection(v.hit.object.matrixWorld) : new THREE.Vector3(0, 0, 1);
+  const n = v.hit.normal.clone();
   if (basili.uv && basili.obj === v.hit.object) {
     const du = basili.p.distanceTo(v.hit.point);
     if (du > .012 && du < .25) {
@@ -1025,11 +1082,25 @@ function kalpCiz(dt) {
 let kalpY = 44;
 
 // ---------------------------------------------------------------- ana döngü
-let son = performance.now(), birikim = 0;
+let son = performance.now(), birikim = 0, dokuT = 0;
+const yazilan = {};
+function yaz(sec, metin) { if (yazilan[sec] !== metin) { yazilan[sec] = metin; $(sec).textContent = metin; } }
+// kare süresi ortalaması ile çözünürlük ayarı
+let kareOrt = 16, dprT = 0, dprDustu = -99;
+function dprAyarla(dt, simdi) {
+  kareOrt += (dt * 1000 - kareOrt) * .05;
+  dprT += dt; if (dprT < 2) return; dprT = 0;
+  let yeni = dpr;
+  if (kareOrt > 26 && dpr > .75) { yeni = Math.max(.75, dpr - .25); dprDustu = simdi; }
+  else if (kareOrt < 18.5 && dpr < DPR_UST && simdi - dprDustu > 15000) yeni = Math.min(DPR_UST, dpr + .25);
+  if (yeni !== dpr) { dpr = yeni; r.setPixelRatio(dpr); r.setSize(innerWidth, innerHeight); }
+}
 const ADIM = 1 / 60;
 function dongu(simdi) {
   requestAnimationFrame(dongu);
-  const dt = Math.min(.05, (simdi - son) / 1000); son = simdi;
+  const ham = (simdi - son) / 1000;
+  const dt = Math.min(.05, ham); son = simdi;
+  if (ham < .5) dprAyarla(ham, simdi);
   if (!insan || !rag) { r.render(sahne, kamera); return; }
   D.zaman += dt;
   if (tut) tut.t += dt;
@@ -1073,12 +1144,14 @@ function dongu(simdi) {
   kanamaAdim(dt);
   yuzKemikleri(dt);
   insanSur();
+  isabet.yeniKare();
   gudukSur(dt); takipSur();
   organ.adim();
   if (kaskParca) { const g = kaskParca.g; kaskParca.m.matrix.compose(new THREE.Vector3(g.position.x, g.position.y, g.position.z), new THREE.Quaternion(g.quaternion.x, g.quaternion.y, g.quaternion.z, g.quaternion.w), new THREE.Vector3(1, 1, 1)).multiply(kaskParca.ofset); }
   if (URLP.has("fizgor")) fizikGoster();
   kan.adim(dt); pc.adim(dt, zemin);
-  insan.hasar.guncelle(); insan.kiyafetHasar.guncelle(); zemin.guncelle();
+  // doku yüklemeleri saniyede ~12 kez (her karede 1024'lük doku göndermek takılma yapıyordu)
+  dokuT += dt; if (dokuT > .085) { dokuT = 0; insan.hasar.guncelle(); insan.kiyafetHasar.guncelle(); zemin.guncelle(); }
   // konuşma balonu kafanın üstünde
   if (balonT > 0) {
     balonT -= dt;
@@ -1091,7 +1164,7 @@ function dongu(simdi) {
   if (D.can < 25 && !D.olu && Math.random() < dt * .2) konus("bitkin");
   D.ofke = Math.max(0, D.ofke - dt * .3);
   D.komboT -= dt; if (D.komboT <= 0) D.kombo = 0;
-  $("#kombo").textContent = D.kombo > 2 ? `x${D.kombo} KOMBO` : "";
+  yaz("#kombo", D.kombo > 2 ? `x${D.kombo} KOMBO` : "");
   if (durumT > 0) { durumT -= dt; if (durumT <= 0) $("#durum").textContent = durumSatiri(); }
   D.sarsinti = Math.max(0, D.sarsinti - dt * 1.5);
   if ((D.zaman % .25) < dt) { arayuzGuncelle(); if (durumT <= 0) $("#durum").textContent = durumSatiri(); }

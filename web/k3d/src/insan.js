@@ -29,6 +29,8 @@ export class Hasar {
     this.t.colorSpace = THREE.SRGBColorSpace;
     this.b = boyut;
     this.kirli = false;
+    // kıyafetlerde karın deliği (shader yeniden derlenmesin diye baştan var, kapalı)
+    this.delikM = { value: new THREE.Vector3() }; this.delikA = { value: 0 };
   }
   temizle() { this.x.clearRect(0, 0, this.b, this.b); this.t.needsUpdate = true; }
   guncelle() { if (this.kirli) { this.t.needsUpdate = true; this.kirli = false; } }
@@ -89,14 +91,17 @@ export class Hasar {
 export function hasarli(mat, hasar, maskeli) {
   mat.onBeforeCompile = sh => {
     sh.uniforms.hasarDoku = { value: hasar.t };
+    sh.uniforms.delikM = hasar.delikM; sh.uniforms.delikA = hasar.delikA;
     let vs = sh.vertexShader, fs = sh.fragmentShader;
     if (maskeli) {
       vs = vs.replace("#include <common>", "#include <common>\nattribute float gor;\nvarying float vGor;")
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGor = gor;");
+    } else {
+      vs = vs.replace("#include <common>", "#include <common>\nvarying vec3 vBag;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvBag = position;");
     }
-    fs = fs.replace("#include <common>", "#include <common>\nuniform sampler2D hasarDoku;\n" + (maskeli ? "varying float vGor;\n" : ""))
+    fs = fs.replace("#include <common>", "#include <common>\nuniform sampler2D hasarDoku;\nuniform vec3 delikM;\nuniform float delikA;\n" + (maskeli ? "varying float vGor;\n" : "varying vec3 vBag;\n"))
       .replace("#include <map_fragment>", `#include <map_fragment>
-        ${maskeli ? "if (vGor < 0.5) discard;" : ""}
+        ${maskeli ? "if (vGor < 0.5) discard;" : "if (delikA > 0.5) { vec2 dd = (vBag.xy - delikM.xy) / vec2(.13,.14); if (vBag.z > delikM.z - .07 && dot(dd,dd) < 1.0) discard; }"}
         vec4 hs = texture2D(hasarDoku, vMapUv);
         diffuseColor.rgb = mix(diffuseColor.rgb, hs.rgb, hs.a);
         float islak = hs.a * clamp((hs.r - hs.g) * 3.0, 0.0, 1.0);`)

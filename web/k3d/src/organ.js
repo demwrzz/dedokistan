@@ -11,7 +11,12 @@ function organDoku(taban, damar) {
   for (let i = 0; i < 26; i++) { x.beginPath(); let px = Math.random() * 256, py = Math.random() * 256; x.moveTo(px, py); for (let k = 0; k < 6; k++) { px += (Math.random() - .5) * 50; py += (Math.random() - .5) * 50; x.lineTo(px, py); } x.stroke(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
-const islak = (taban, damar, tekrar = 1) => { const t = organDoku(taban, damar); t.repeat.set(tekrar, 1); return new THREE.MeshPhysicalMaterial({ map: t, roughness: .32, clearcoat: .9, clearcoatRoughness: .15, sheen: .4, sheenColor: new THREE.Color(1, .6, .6) }); };
+// malzemeler bir kez üretilir (karın açılınca doku çizip shader derlemek takılma yapıyordu)
+const MALZ = {};
+const islak = (taban, damar, tekrar = 1) => MALZ[taban] ||= (() => { const t = organDoku(taban, damar); t.repeat.set(tekrar, 1); return new THREE.MeshPhysicalMaterial({ map: t, roughness: .32, clearcoat: .9, clearcoatRoughness: .15, sheen: .4, sheenColor: new THREE.Color(1, .6, .6) }); })();
+export function organMalzemeleri() {
+  return [islak("#7a0d14", "rgba(40,0,10,.6)"), islak("#5a1414", "rgba(30,0,0,.5)"), islak("#c98a7c", "rgba(150,40,50,.5)"), islak("#6b1a1e", "rgba(30,0,0,.5)"), islak("#d9958c", "rgba(160,50,60,.45)", 6)];
+}
 
 export const ORGAN_ADI = { kalp: "KALP", ciger: "KARACİĞER", mide: "MİDE", bobrek: "BÖBREK", bagirsak: "BAĞIRSAK" };
 export const IYELIK = { kalp: "kalbim", ciger: "karaciğerim", mide: "midem", bobrek: "böbreğim", bagirsak: "bağırsaklarım" };
@@ -79,8 +84,14 @@ export class Organlar {
     if (this.bag) {
       const pts = this.bag.zincir.map(z => new THREE.Vector3(z.g.position.x, z.g.position.y, z.g.position.z));
       const egri = new THREE.CatmullRomCurve3(pts);
-      this.bag.m.geometry.dispose();
-      this.bag.m.geometry = new THREE.TubeGeometry(egri, 48, .02, 8, false);
+      const yeni = new THREE.TubeGeometry(egri, 40, .02, 8, false), m = this.bag.m;
+      // GPU tamponunu her karede yeniden ayırmak yerine aynı tampona yaz
+      if (!m.geometry.attributes.position) { m.geometry.dispose(); m.geometry = yeni; }
+      else {
+        m.geometry.attributes.position.array.set(yeni.attributes.position.array); m.geometry.attributes.position.needsUpdate = true;
+        m.geometry.attributes.normal.array.set(yeni.attributes.normal.array); m.geometry.attributes.normal.needsUpdate = true;
+        yeni.dispose();
+      }
     }
   }
   govdeler() { const g = this.liste.map(o => [o.g, o]); if (this.bag) for (const z of this.bag.zincir) g.push([z.g, this.bag]); return g; }

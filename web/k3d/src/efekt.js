@@ -84,50 +84,62 @@ function yumusakDoku(renkler) {
   renkler.forEach(([o, r]) => g.addColorStop(o, r)); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+// Her tür tek bir örneklenmiş (instanced) çizimle: yüzlerce parçacık = 5 çizim çağrısı
 export class Parcacik {
-  constructor(sahne) {
-    this.sahne = sahne; this.liste = [];
-    this.tur = {
-      ates: new THREE.SpriteMaterial({ transparent: true, map: yumusakDoku([[0, "rgba(255,250,210,1)"], [.3, "rgba(255,170,40,.9)"], [.7, "rgba(220,60,10,.4)"], [1, "rgba(120,20,0,0)"]]), blending: THREE.AdditiveBlending, depthWrite: false }),
-      duman: new THREE.SpriteMaterial({ transparent: true, map: yumusakDoku([[0, "rgba(60,58,56,.55)"], [.6, "rgba(40,40,40,.25)"], [1, "rgba(30,30,30,0)"]]), depthWrite: false }),
-      kivilcim: new THREE.SpriteMaterial({ transparent: true, map: yumusakDoku([[0, "rgba(255,255,255,1)"], [.3, "rgba(255,220,120,1)"], [1, "rgba(255,120,0,0)"]]), blending: THREE.AdditiveBlending, depthWrite: false }),
-      sok: new THREE.SpriteMaterial({ transparent: true, map: yumusakDoku([[0, "rgba(255,255,255,1)"], [.3, "rgba(140,200,255,.9)"], [1, "rgba(60,100,255,0)"]]), blending: THREE.AdditiveBlending, depthWrite: false }),
-      et: new THREE.SpriteMaterial({ transparent: true, map: yumusakDoku([[0, "rgba(150,10,20,1)"], [.6, "rgba(120,5,10,.9)"], [1, "rgba(80,0,0,0)"]]) }),
+  constructor(sahne, kamera, max = 320) {
+    this.sahne = sahne; this.kamera = kamera; this.max = max; this.liste = [];
+    const mk = (map, ek = {}) => new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, ...ek });
+    const doku = {
+      ates: mk(yumusakDoku([[0, "rgba(255,250,210,1)"], [.3, "rgba(255,170,40,.9)"], [.7, "rgba(220,60,10,.4)"], [1, "rgba(120,20,0,0)"]]), { blending: THREE.AdditiveBlending }),
+      duman: mk(yumusakDoku([[0, "rgba(60,58,56,.55)"], [.6, "rgba(40,40,40,.25)"], [1, "rgba(30,30,30,0)"]]), { toneMapped: true }),
+      kivilcim: mk(yumusakDoku([[0, "rgba(255,255,255,1)"], [.3, "rgba(255,220,120,1)"], [1, "rgba(255,120,0,0)"]]), { blending: THREE.AdditiveBlending }),
+      sok: mk(yumusakDoku([[0, "rgba(255,255,255,1)"], [.3, "rgba(140,200,255,.9)"], [1, "rgba(60,100,255,0)"]]), { blending: THREE.AdditiveBlending }),
+      et: mk(yumusakDoku([[0, "rgba(150,10,20,1)"], [.6, "rgba(120,5,10,.9)"], [1, "rgba(80,0,0,0)"]]), { toneMapped: true }),
     };
+    const geo = new THREE.PlaneGeometry(1, 1);
+    this.tur = {};
+    for (const ad in doku) {
+      const m = new THREE.InstancedMesh(geo, doku[ad], max);
+      m.count = 0; m.frustumCulled = false; m.renderOrder = ad === "duman" ? 2 : 3;
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      sahne.add(m); this.tur[ad] = m;
+    }
+    this._m = new THREE.Matrix4(); this._s = new THREE.Vector3(); this._say = {};
   }
   ekle(tur, p, v, boy, omur, buyu = 1, yercekim = 0) {
-    if (this.liste.length > 500) return;
-    const s = new THREE.Sprite(this.tur[tur].clone ? this.tur[tur] : this.tur[tur]);
-    s.material = this.tur[tur];
-    s.position.copy(p); s.scale.setScalar(boy);
-    this.sahne.add(s);
-    this.liste.push({ s, v, boy, omur, t: 0, buyu, yercekim, tur });
+    if (this.liste.length >= this.max * 2) return;
+    this.liste.push({ p: p.clone(), v, boy, omur, t: 0, buyu, yercekim, tur });
   }
   ates(p, guc = 1) {
     for (let i = 0; i < 2 * guc; i++) this.ekle("ates", p.clone().add(new THREE.Vector3((Math.random() - .5) * .06, 0, (Math.random() - .5) * .06)), new THREE.Vector3((Math.random() - .5) * .2, .6 + Math.random() * .6, (Math.random() - .5) * .2), .07 + Math.random() * .07, .35 + Math.random() * .3, 1.6);
     if (Math.random() < .35 * guc) this.ekle("duman", p.clone().add(new THREE.Vector3(0, .1, 0)), new THREE.Vector3((Math.random() - .5) * .2, .5, (Math.random() - .5) * .2), .1, 1.4, 3.2);
   }
-  kivilcim(p, adet = 10, hiz = 3) { for (let i = 0; i < adet; i++) this.ekle("kivilcim", p.clone(), new THREE.Vector3((Math.random() - .5), Math.random() * .8, (Math.random() - .5)).normalize().multiplyScalar(hiz * (.3 + Math.random())), .025 + Math.random() * .02, .25 + Math.random() * .3, .5, 9); }
+  kivilcim(p, adet = 10, hiz = 3) { for (let i = 0; i < adet; i++) this.ekle("kivilcim", p, new THREE.Vector3((Math.random() - .5), Math.random() * .8, (Math.random() - .5)).normalize().multiplyScalar(hiz * (.3 + Math.random())), .025 + Math.random() * .02, .25 + Math.random() * .3, .5, 9); }
   sok(p) { for (let i = 0; i < 3; i++) this.ekle("sok", p.clone().add(new THREE.Vector3((Math.random() - .5) * .1, (Math.random() - .5) * .1, (Math.random() - .5) * .1)), new THREE.Vector3(), .05 + Math.random() * .08, .08, 1.5); }
   patlama(p) {
-    for (let i = 0; i < 45; i++) this.ekle("ates", p.clone(), new THREE.Vector3((Math.random() - .5), Math.random() * .9, (Math.random() - .5)).normalize().multiplyScalar(1 + Math.random() * 4), .25 + Math.random() * .3, .5 + Math.random() * .5, 2.2);
+    for (let i = 0; i < 45; i++) this.ekle("ates", p, new THREE.Vector3((Math.random() - .5), Math.random() * .9, (Math.random() - .5)).normalize().multiplyScalar(1 + Math.random() * 4), .25 + Math.random() * .3, .5 + Math.random() * .5, 2.2);
     for (let i = 0; i < 26; i++) this.ekle("duman", p.clone().add(new THREE.Vector3(0, .2, 0)), new THREE.Vector3((Math.random() - .5) * 1.5, .6 + Math.random() * 1.2, (Math.random() - .5) * 1.5), .5, 2.6 + Math.random(), 3);
     this.kivilcim(p, 40, 8);
   }
-  et(p, adet = 16, hiz = 4) { for (let i = 0; i < adet; i++) this.ekle("et", p.clone(), new THREE.Vector3((Math.random() - .5), Math.random(), (Math.random() - .5)).normalize().multiplyScalar(hiz * (.3 + Math.random())), .03 + Math.random() * .04, 1.4, 1, 9.8); }
+  et(p, adet = 16, hiz = 4) { for (let i = 0; i < adet; i++) this.ekle("et", p, new THREE.Vector3((Math.random() - .5), Math.random(), (Math.random() - .5)).normalize().multiplyScalar(hiz * (.3 + Math.random())), .03 + Math.random() * .04, 1.4, 1, 9.8); }
   adim(dt, zemin) {
+    const say = this._say; for (const ad in this.tur) say[ad] = 0;
+    const kq = this.kamera.quaternion, M = this._m, S = this._s;
     for (let i = this.liste.length - 1; i >= 0; i--) {
       const q = this.liste[i]; q.t += dt;
       const k = q.t / q.omur;
-      if (k >= 1) { this.sahne.remove(q.s); this.liste.splice(i, 1); continue; }
-      q.v.y -= q.yercekim * dt; q.s.position.addScaledVector(q.v, dt);
-      if (q.yercekim && q.s.position.y < .01) { q.s.position.y = .01; q.v.multiplyScalar(.2); if (q.tur === "et" && zemin && Math.random() < .1) zemin.leke(q.s.position.x, q.s.position.z, .03); }
-      q.s.scale.setScalar(q.boy * (1 + (q.buyu - 1) * k));
-      q.s.material.opacity = 1; // ortak malzeme; solma boyla sağlanır
-      if (q.tur !== "duman") q.s.scale.multiplyScalar(1 - k * .7);
+      if (k >= 1) { this.liste[i] = this.liste[this.liste.length - 1]; this.liste.pop(); continue; }
+      q.v.y -= q.yercekim * dt; q.p.addScaledVector(q.v, dt);
+      if (q.yercekim && q.p.y < .01) { q.p.y = .01; q.v.multiplyScalar(.2); if (q.tur === "et" && zemin && Math.random() < .1) zemin.leke(q.p.x, q.p.z, .03); }
+      let b = q.boy * (1 + (q.buyu - 1) * k);
+      if (q.tur !== "duman") b *= 1 - k * .7;
+      const m = this.tur[q.tur], n = say[q.tur];
+      if (n >= this.max) continue;
+      M.compose(q.p, kq, S.set(b, b, b)); m.setMatrixAt(n, M); say[q.tur] = n + 1;
     }
+    for (const ad in this.tur) { const m = this.tur[ad]; m.count = say[ad]; if (say[ad]) m.instanceMatrix.needsUpdate = true; }
   }
-  temizle() { for (const q of this.liste) this.sahne.remove(q.s); this.liste.length = 0; }
+  temizle() { this.liste.length = 0; for (const ad in this.tur) this.tur[ad].count = 0; }
 }
 
 // ---------------------------------------------------------------- elektrik arkı
