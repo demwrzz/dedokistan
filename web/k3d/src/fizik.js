@@ -137,6 +137,7 @@ export class Ragdoll {
     for (const ad in this.p) {
       const p = this.p[ad]; if (!p.ebeveyn || p.kopuk || !p.eklem || kas <= 0.01) continue;
       const A = this.p[p.ebeveyn].govde, B = p.govde;
+      if (A.type === C.Body.KINEMATIC || B.type === C.Body.KINEMATIC) continue;
       A.quaternion.mult(p.gorelQ, hedef);
       B.quaternion.conjugate(tmp); hedef.mult(tmp, hata);
       if (hata.w < 0) { hata.x = -hata.x; hata.y = -hata.y; hata.z = -hata.z; hata.w = -hata.w; }
@@ -194,7 +195,12 @@ export class Ragdoll {
     const p = this.p[ad]; if (!p || p.kopuk || !p.eklem) return false;
     this.d.removeConstraint(p.eklem);
     p.kopuk = true;
-    for (const k of this.altAgac(ad)) this.p[k].govde.collisionFilterGroup = GRUP_PARCA, this.p[k].govde.collisionFilterMask = GRUP_DUNYA | GRUP_PARCA;
+    for (const k of this.altAgac(ad)) {
+      const g = this.p[k].govde;
+      g.collisionFilterGroup = GRUP_PARCA; g.collisionFilterMask = GRUP_DUNYA | GRUP_PARCA;
+      if (g.type === C.Body.KINEMATIC) { g.type = C.Body.DYNAMIC; g.wakeUp(); }
+      this.p[k].onceki = null;
+    }
     return true;
   }
 
