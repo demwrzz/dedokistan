@@ -1,7 +1,7 @@
 // Stres Kuklası 3D — ana oyun
 import * as THREE from "three";
 import * as C from "cannon-es";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { odaKur } from "./oda.js";
 import { Insan, SURULEN, PARCA_ESLE } from "./insan.js";
 import { Isabet, kureGiris } from "./isabet.js";
 import { Animasyon } from "./anim.js";
@@ -41,37 +41,14 @@ let dpr = Math.min(DPR_UST, MOBIL ? 1.25 : 2);
 r.setPixelRatio(dpr);
 r.setSize(innerWidth, innerHeight);
 r.outputColorSpace = THREE.SRGBColorSpace;
-r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
+r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1;
 r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
 kap.appendChild(r.domElement);
 // grafik sürücüsü bağlamı kaybederse (arka plan, bellek) sayfayı temiz yeniden aç
 r.domElement.addEventListener("webglcontextlost", e => { e.preventDefault(); const y = $("#yukleme"); if (y) { y.style.display = "flex"; const sm = y.querySelector("small"); if (sm) sm.textContent = "Grafik yeniden başlatılıyor…"; } setTimeout(() => location.reload(), 600); });
 const sahne = new THREE.Scene();
-sahne.background = new THREE.Color(0x15171c);
-sahne.fog = new THREE.Fog(0x15171c, 6, 14);
-const pm = new THREE.PMREMGenerator(r);
-sahne.environment = pm.fromScene(new RoomEnvironment(), .04).texture;
-sahne.environmentIntensity = .55;
 const kamera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, .05, 40);
-
-// ışıklar: ana (gölgeli), dolgu, arka kenar ışığı
-const hem = new THREE.HemisphereLight(0xdfe8ff, 0x3a2e28, .55); sahne.add(hem);
-const ana = new THREE.DirectionalLight(0xfff1e0, 2.6);
-ana.position.set(2.2, 4.2, 3); ana.castShadow = true;
-ana.shadow.mapSize.set(MOBIL ? 1024 : 2048, MOBIL ? 1024 : 2048);
-Object.assign(ana.shadow.camera, { left: -2.5, right: 2.5, top: 3, bottom: -1, near: .5, far: 12 });
-ana.shadow.bias = -.0004; ana.shadow.normalBias = .02;
-sahne.add(ana);
-const dolgu = new THREE.DirectionalLight(0xb8c8ff, .7); dolgu.position.set(-3, 2, 2); sahne.add(dolgu);
-const kenar = new THREE.DirectionalLight(0xffffff, 1.4); kenar.position.set(-1, 3, -4); sahne.add(kenar);
 const patlamaIsigi = new THREE.PointLight(0xffa040, 0, 8, 2); sahne.add(patlamaIsigi);
-
-// oda: beton zemin + koyu duvarlar
-const zemin = new Zemin(sahne, 10);
-const duvarMalz = new THREE.MeshStandardMaterial({ color: 0x24272d, roughness: .95 });
-for (const [x, z, ry] of [[0, -5, 0], [-5, 0, Math.PI / 2], [5, 0, -Math.PI / 2], [0, 5, Math.PI]]) {
-  const d = new THREE.Mesh(new THREE.PlaneGeometry(10, 6), duvarMalz); d.position.set(x, 3, z); d.rotation.y = ry; d.receiveShadow = true; sahne.add(d);
-}
 // ULTİ ameliyat masası
 const masa = new THREE.Group();
 {
@@ -92,6 +69,9 @@ for (const [x, z, ry] of [[0, -5, 0], [-5, 0, Math.PI / 2], [5, 0, -Math.PI / 2]
   const d = new C.Body({ mass: 0, collisionFilterGroup: GRUP_DUNYA }); d.addShape(new C.Plane()); d.position.set(x, 0, z); d.quaternion.setFromEuler(0, ry, 0); dunya.addBody(d);
 }
 const masaG = new C.Body({ mass: 0, collisionFilterGroup: GRUP_DUNYA }); masaG.addShape(new C.Box(new C.Vec3(.375, .03, 1.05))); masaG.position.set(0, .82, 0);
+// oda: beton, lamba, eşyalar, ortam ışığı
+const oda = odaKur(sahne, dunya, r, MOBIL, GRUP_DUNYA);
+const zemin = new Zemin(sahne, 10, oda.zeminDoku);
 const fareG = new C.Body({ mass: 0, type: C.Body.KINEMATIC, collisionFilterGroup: 0, collisionFilterMask: 0 }); dunya.addBody(fareG);
 
 // ---------------------------------------------------------------- efektler
@@ -1252,6 +1232,7 @@ function dongu(simdi) {
   if (URLP.has("fizgor")) fizikGoster();
   kan.adim(dt); pc.adim(dt, zemin);
   // doku yüklemeleri saniyede ~12 kez (her karede 1024'lük doku göndermek takılma yapıyordu)
+  oda.guncelle(dt, rag.p.kalca.govde.position, rag.p.kafa.govde.position);
   dokuT += dt; if (dokuT > .085) { dokuT = 0; insan.hasar.guncelle(); insan.kiyafetHasar.guncelle(); zemin.guncelle(); }
   // konuşma balonu kafanın üstünde
   if (balonT > 0) {

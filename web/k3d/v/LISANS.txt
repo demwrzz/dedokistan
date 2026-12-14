@@ -22,3 +22,5 @@ No motion capture data is used.
 Runtime libraries bundled in k3d.js:
   three.js (MIT License, Copyright 2010-2025 three.js authors)
   cannon-es (MIT License, Copyright 2015 Stefan Hedman, 2020 pmndrs)
+
+ortam.exr — "Warehouse" HDRI, Poly Haven (polyhaven.com), CC0 1.0. Kaynak: @pmndrs/assets (MIT paket, içerik CC0).

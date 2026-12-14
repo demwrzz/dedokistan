@@ -18,6 +18,26 @@ export function doku(url, srgb = true) {
 }
 
 // ---------------------------------------------------------------- hasar tuvali
+function gozenekDokusu() {
+  const N = 256, h = new Float32Array(N * N);
+  for (let k = 0; k < 2200; k++) {
+    const cx = Math.random() * N, cy = Math.random() * N, r = .8 + Math.random() * 1.6, d = .5 + Math.random() * .5;
+    for (let y = Math.floor(cy - r - 1); y <= cy + r + 1; y++) for (let x = Math.floor(cx - r - 1); x <= cx + r + 1; x++) {
+      const q = Math.hypot(x - cx, y - cy) / r; if (q < 1) h[((y + N) % N) * N + ((x + N) % N)] -= d * (1 - q * q);
+    }
+  }
+  for (let i = 0; i < h.length; i++) h[i] += (Math.random() - .5) * .12;
+  const c = document.createElement("canvas"); c.width = c.height = N; const x = c.getContext("2d"), im = x.createImageData(N, N);
+  const H = (i, j) => h[((j + N) % N) * N + ((i + N) % N)];
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const dx = (H(i + 1, j) - H(i - 1, j)) * 1.5, dy = (H(i, j + 1) - H(i, j - 1)) * 1.5, l = Math.hypot(dx, dy, 1), o = (j * N + i) * 4;
+    im.data[o] = (-dx / l * .5 + .5) * 255; im.data[o + 1] = (dy / l * .5 + .5) * 255; im.data[o + 2] = (1 / l * .5 + .5) * 255; im.data[o + 3] = 255;
+  }
+  x.putImageData(im, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  return t;
+}
+
 // Her hasar alabilen yüzey (deri, kıyafet) UV uzayında bir tuval taşır; yara, morluk, kan, yanık buraya boyanır.
 export class Hasar {
   constructor(boyut) {
@@ -152,8 +172,10 @@ export class Insan {
     // malzemeler
     this.hasar = new Hasar(1024);
     this.kiyafetHasar = new Hasar(512);
-    this.deriMalz = hasarli(new THREE.MeshPhysicalMaterial({ roughness: .52, sheen: .35, sheenRoughness: .6, sheenColor: new THREE.Color(.9, .45, .4), clearcoat: .05, clearcoatRoughness: .6 }), this.hasar, true);
+    this.deriMalz = hasarli(new THREE.MeshPhysicalMaterial({ roughness: .52, sheen: .2, sheenRoughness: .7, sheenColor: new THREE.Color(.9, .45, .4), clearcoat: .05, clearcoatRoughness: .6 }), this.hasar, true);
     govde.material = this.deriMalz;
+    // gözenek ayrıntısı: döşenen ince normal haritası (yakından bakınca deri plastik görünmesin)
+    this.deriMalz.normalMap = gozenekDokusu(); this.deriMalz.normalMap.repeat.set(28, 28); this.deriMalz.normalScale.set(.22, .22);
     // görünürlük özniteliği (kıyafet altında kalan deri gizlenir: iç içe geçme olmasın)
     const n = govde.geometry.attributes.position.count;
     this.gor = new THREE.BufferAttribute(new Float32Array(n).fill(1), 1);
@@ -168,7 +190,7 @@ export class Insan {
         roughness: mz.puruz, metalness: 0, side: mz.ciftYuz ? THREE.DoubleSide : THREE.FrontSide,
         alphaTest: mz.alfa === "mask" ? .5 : 0, transparent: false,
       });
-      if (ad.startsWith("sac")) { mat.alphaTest = .45; mat.roughness = .55; mat.alphaToCoverage = true; }
+      if (ad.startsWith("sac")) { mat.alphaTest = .4; mat.roughness = .72; mat.alphaToCoverage = true; }
       if (ad === "kaslar" || ad === "kirpik") { mat.alphaTest = .3; m.castShadow = false; }
       if (kiyafet) hasarli(mat, this.kiyafetHasar, false);
       m.material = mat;

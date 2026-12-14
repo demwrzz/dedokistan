@@ -3,19 +3,24 @@ import * as THREE from "three";
 
 // ---------------------------------------------------------------- zemin (beton + kan lekeleri)
 export class Zemin {
-  constructor(sahne, boy = 10) {
+  constructor(sahne, boy = 10, dokular = null) {
     this.boy = boy;
+    let t = dokular?.map;
+    if (!t) {
     const c = document.createElement("canvas"); c.width = c.height = 1024; const x = c.getContext("2d");
     x.fillStyle = "#5b5d60"; x.fillRect(0, 0, 1024, 1024);
     for (let i = 0; i < 60000; i++) { const g = Math.random() * 40 | 0; x.fillStyle = `rgba(${g},${g},${g + 4},${Math.random() * .12})`; x.fillRect(Math.random() * 1024, Math.random() * 1024, 2 + Math.random() * 3, 2 + Math.random() * 3); }
     for (let i = 0; i < 40; i++) { const g = x.createRadialGradient(0, 0, 0, 0, 0, 120); g.addColorStop(0, "rgba(30,28,26,.18)"); g.addColorStop(1, "rgba(0,0,0,0)"); x.save(); x.translate(Math.random() * 1024, Math.random() * 1024); x.fillStyle = g; x.fillRect(-120, -120, 240, 240); x.restore(); }
     x.strokeStyle = "rgba(20,20,22,.35)"; x.lineWidth = 3;
     for (let i = 0; i <= 1024; i += 256) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 1024); x.stroke(); x.beginPath(); x.moveTo(0, i); x.lineTo(1024, i); x.stroke(); }
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); t.anisotropy = 8;
+    t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); t.anisotropy = 8;
+    }
     // kan katmanı ayrı tuvalde (tekrarlamasız)
     this.kc = document.createElement("canvas"); this.kc.width = this.kc.height = 1024; this.kx = this.kc.getContext("2d");
     this.kt = new THREE.CanvasTexture(this.kc); this.kt.colorSpace = THREE.SRGBColorSpace;
-    const mat = new THREE.MeshStandardMaterial({ map: t, roughness: .88, metalness: 0 });
+    const mat = new THREE.MeshStandardMaterial({ map: t, roughness: dokular ? 1 : .88, metalness: 0 });
+    if (dokular?.normalMap) { mat.normalMap = dokular.normalMap; mat.normalScale.set(.7, .7); }
+    if (dokular?.roughnessMap) mat.roughnessMap = dokular.roughnessMap;
     mat.onBeforeCompile = sh => {
       sh.uniforms.kanDoku = { value: this.kt };
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vZuv;").replace("#include <uv_vertex>", "#include <uv_vertex>\nvZuv = uv;");
