@@ -121,3 +121,50 @@ fun resimYukle(ad: String): androidx.compose.ui.graphics.ImageBitmap? {
     if (!f.exists()) return null
     return runCatching { resimCoz(f.readBytes()) }.getOrNull()
 }
+
+/** PC'de 3D kukla varsayılan tarayıcıda açılır (Compose penceresinde WebGL yok). */
+const val UC_TARAYICIDA = true
+
+/**
+ * Jar'ın içindeki k3d/ sayfasını yalnızca bu bilgisayardan (127.0.0.1) erişilebilen küçük bir
+ * sunucuyla yayınlar. Kayıtlar (ayarlar, hafıza) tarayıcıda kalsın diye hep aynı port denenir.
+ */
+internal object K3dSunucu {
+    private var adres: String? = null
+    private val TURLER = mapOf("html" to "text/html; charset=utf-8", "js" to "text/javascript", "json" to "application/json",
+        "glb" to "model/gltf-binary", "webp" to "image/webp", "txt" to "text/plain; charset=utf-8")
+    private val YOL_RE = Regex("^(index\\.html|k3d\\.js|v/[A-Za-z0-9_.-]+)$")
+
+    @Synchronized
+    fun baslat(): String {
+        adres?.let { return it }
+        val sunucu = listOf(47813, 47814, 0).firstNotNullOf { p ->
+            runCatching { com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), p), 0) }.getOrNull()
+        }
+        sunucu.createContext("/k3d/") { x ->
+            x.use {
+                val ad = x.requestURI.path.removePrefix("/k3d/").ifEmpty { "index.html" }
+                val veri = if (x.requestMethod == "GET" && YOL_RE.matches(ad) && !ad.contains(".."))
+                    K3dSunucu::class.java.getResourceAsStream("/k3d/$ad")?.use { s -> s.readBytes() } else null
+                if (veri == null) { x.sendResponseHeaders(404, -1); return@use }
+                x.responseHeaders.add("Content-Type", TURLER[ad.substringAfterLast('.')] ?: "application/octet-stream")
+                x.responseHeaders.add("Cache-Control", if (ad.startsWith("v/")) "max-age=86400" else "no-cache")
+                x.sendResponseHeaders(200, veri.size.toLong())
+                x.responseBody.write(veri)
+            }
+        }
+        sunucu.executor = java.util.concurrent.Executors.newFixedThreadPool(4) { r -> Thread(r, "k3d").apply { isDaemon = true } }
+        sunucu.start()
+        return "http://127.0.0.1:${sunucu.address.port}/k3d/".also { adres = it }
+    }
+}
+
+@Composable
+fun Kukla3D(kansiz: Boolean, kapat: () -> Unit) {
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    LaunchedEffect(Unit) {
+        val url = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { K3dSunucu.baslat() }.getOrNull() }
+        if (url != null) runCatching { uri.openUri(url + "?kansiz=" + (if (kansiz) 1 else 0)) }
+        kapat()
+    }
+}

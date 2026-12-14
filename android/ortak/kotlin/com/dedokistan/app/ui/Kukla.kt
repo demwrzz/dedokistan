@@ -2925,7 +2925,39 @@ fun KuklaEkrani() {
         )
         return
     }
-    KuklaOyunu(kansiz) { kansiz = it; runCatching { Api.depo.mantikKoy("kukla_kansiz", it) } }
+    // gerçekçi 3D kukla varsayılan; istenirse klasik 2D
+    var uc by remember { mutableStateOf(runCatching { Api.depo.mantik("kukla_3d", true) }.getOrDefault(true)) }
+    if (uc) {
+        Kukla3DKart(kansiz) { uc = false; runCatching { Api.depo.mantikKoy("kukla_3d", false) } }
+        return
+    }
+    KuklaOyunu(kansiz, uceGec = { uc = true; runCatching { Api.depo.mantikKoy("kukla_3d", true) } }) { kansiz = it; runCatching { Api.depo.mantikKoy("kukla_kansiz", it) } }
+}
+
+@Composable
+private fun Kukla3DKart(kansiz: Boolean, ikiDe: () -> Unit) {
+    var acik by remember { mutableStateOf(!UC_TARAYICIDA) }
+    if (acik) Kukla3D(kansiz) { acik = false }
+    Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.widthIn(max = 460.dp).clip(RoundedCornerShape(24.dp)).background(Yuzey).border(1.dp, Cizgi, RoundedCornerShape(24.dp)).padding(22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("🧊", fontSize = 44.sp)
+            Spacer(Modifier.height(6.dp))
+            Text("Gerçekçi 3D Kukla", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Gerçek fizik, gerçekçi insan modeli, kıyafet, saç ve yüz fotoğrafı." +
+                    if (UC_TARAYICIDA) " Bilgisayarda tarayıcıda açılır." else "",
+                color = Soluk, textAlign = TextAlign.Center, fontSize = 14.sp,
+            )
+            Spacer(Modifier.height(16.dp))
+            Button({ acik = true }, Modifier.fillMaxWidth().height(50.dp)) { Text("3D kuklayı aç", fontWeight = FontWeight.Bold) }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(ikiDe, Modifier.fillMaxWidth().height(48.dp)) { Text("Klasik 2D kuklaya geç") }
+        }
+    }
 }
 
 @Composable
@@ -2957,7 +2989,7 @@ private fun YasUyarisi(devam: () -> Unit, kansizDevam: () -> Unit) {
 }
 
 @Composable
-private fun KuklaOyunu(kansiz: Boolean, kansizAyarla: (Boolean) -> Unit) {
+private fun KuklaOyunu(kansiz: Boolean, uceGec: () -> Unit, kansizAyarla: (Boolean) -> Unit) {
     var oyun by remember { mutableStateOf<KuklaOyun?>(null) }
     var kare by remember { mutableIntStateOf(0) }
     var alet by remember { mutableStateOf(Alet.El) }
@@ -3173,6 +3205,7 @@ private fun KuklaOyunu(kansiz: Boolean, kansizAyarla: (Boolean) -> Unit) {
                     MenuSatir("🩸 Kan", if (kansiz) "KAPALI" else "AÇIK", !kansiz) { kansizAyarla(!kansiz) }
                     MenuSatir("🔊 Ses", if (ses) "AÇIK" else "KAPALI", ses) { ses = !ses; runCatching { Api.depo.mantikKoy("kukla_ses", ses) }; if (!ses) runCatching { Platform.sustur() } }
                     Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(Cizgi))
+                    MenuSatir("🧊 Gerçekçi 3D kukla", "YENİ", true) { menu = false; uceGec() }
                     MenuSatir("👕 Görünüm ve isim") { panel = 1; menu = false }
                     MenuSatir("📷 Yüz fotoğrafı", if (foto != null) "VAR" else null) { fotoSec() }
                     MenuSatir("📒 Kuklanın hafızası") { panel = 2; menu = false }

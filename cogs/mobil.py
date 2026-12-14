@@ -53,6 +53,26 @@ WEB_DOSYALARI = {
     "ikon-192.png": ("image/png", "public, max-age=604800"),
     "ikon-512.png": ("image/png", "public, max-age=604800"),
 }
+# 3D kukla (web/k3d): yalnızca derlenmiş dosyalar sunulur (kaynak/araç klasörleri değil)
+K3D_KLASORU = WEB_KLASORU / "k3d"
+K3D_TURLER = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".json": "application/json",
+              ".glb": "model/gltf-binary", ".webp": "image/webp", ".txt": "text/plain; charset=utf-8"}
+
+
+def k3d_dosyalari():
+    """Sunulabilecek 3D dosyalarının listesi: index.html, k3d.js ve v/ içindeki varlıklar."""
+    liste = {}
+    for ad in ("index.html", "k3d.js"):
+        if (K3D_KLASORU / ad).is_file():
+            liste[ad] = K3D_KLASORU / ad
+    v = K3D_KLASORU / "v"
+    if v.is_dir():
+        for f in v.iterdir():
+            if f.is_file() and f.suffix in K3D_TURLER:
+                liste["v/" + f.name] = f
+    return liste
+
+
 YEDEK_KANAL = "dedokistan-yedek"
 YEDEK_DOSYA = "dedokistan-db.gz"
 YEDEK_SUNUCU = os.getenv("YEDEK_SUNUCU_ID", "")
@@ -285,6 +305,8 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         r.add_get("/", self.kok)
         for dosya in WEB_DOSYALARI:
             r.add_get("/" + dosya, self.web_dosya)
+        r.add_get("/k3d", self.k3d_kok)
+        r.add_get("/k3d/{yol:.*}", self.k3d_dosya)
         r.add_get("/api/durum", self.durum)
         r.add_post("/api/kayit", self.kayit)
         r.add_post("/api/giris", self.giris)
@@ -405,6 +427,20 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         if sayfa.is_file():
             return web.FileResponse(sayfa, headers={"Cache-Control": "no-cache"})
         return web.Response(text="Dedokistan API çalışıyor. 📱", content_type="text/plain")
+
+    async def k3d_kok(self, request):
+        raise web.HTTPFound("/k3d/" + ("?" + request.query_string if request.query_string else ""))
+
+    async def k3d_dosya(self, request):
+        ad = request.match_info.get("yol", "") or "index.html"
+        if not hasattr(self, "_k3d"):
+            self._k3d = k3d_dosyalari()
+        yol = self._k3d.get(ad)
+        if yol is None or not yol.is_file():
+            raise web.HTTPNotFound()
+        # varlıklar sürüm adıyla değişmediği için kısa süre önbellekte kalır; sayfa ve kod her açılışta denetlenir
+        onbellek = "public, max-age=86400" if ad.startswith("v/") else "no-cache"
+        return web.FileResponse(yol, headers={"Content-Type": K3D_TURLER[yol.suffix], "Cache-Control": onbellek})
 
     async def web_dosya(self, request):
         ad = request.path.lstrip("/")

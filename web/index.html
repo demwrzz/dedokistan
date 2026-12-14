@@ -650,6 +650,32 @@ function robloxOyun(el) {
 //  Stres Kuklası (web): Verlet ragdoll. Tut-fırlat, bıçak, balyoz, tabanca, bomba.
 //  Kan, kopan uzuvlar, organlar. +18 uyarısı ve kansız mod.
 // ============================================================================
+function kukla3d(el) {
+  // 3D sahne tam ekran bir çerçevede açılır; geri tuşu bu karta döner
+  el.innerHTML = `<div class="kart" style="text-align:center;padding:22px;margin-top:10px">
+      <div style="font-size:44px;margin-bottom:6px">🧊</div>
+      <div class="kalin" style="font-size:20px;margin-bottom:6px">Gerçekçi 3D Kukla</div>
+      <div class="soluk" style="font-size:14px;margin-bottom:16px">Gerçek fizik, gerçekçi insan modeli, kıyafet, saç ve yüz fotoğrafı. İlk açılış ~10 MB indirir.</div>
+      <button class="dugme dokun" id="k3a" style="width:100%;margin-bottom:8px">3D kuklayı aç</button>
+      <button class="dugme ikincil dokun" id="k2d" style="width:100%">Klasik 2D kuklaya geç</button></div>`;
+  const ac = () => {
+    if ($("#k3ort")) return;
+    const o = document.createElement("div");
+    o.id = "k3ort";
+    o.style.cssText = "position:fixed;inset:0;z-index:9999;background:#0B0C10";
+    o.innerHTML = '<iframe src="/k3d/?gomulu" allow="fullscreen" style="border:0;width:100%;height:100%;display:block"></iframe>';
+    document.body.appendChild(o);
+    const kapat = e => {
+      if (e && e.data !== "k3d-geri") return;
+      removeEventListener("message", kapat); o.remove();
+    };
+    addEventListener("message", kapat);
+  };
+  $("#k3a").onclick = ac;
+  $("#k2d").onclick = () => { depo.koy("kukla_3d", "0"); kukla(el); };
+  ac();
+}
+
 function kukla(el) {
   if (depo.al("kukla_onay") !== "1") {
     el.innerHTML = `<div class="kart" style="border-color:#FF5C5C88;text-align:center;padding:22px;margin-top:10px">
@@ -662,6 +688,8 @@ function kukla(el) {
     $("#kk").onclick = () => { depo.koy("kukla_onay", "1"); depo.koy("kukla_kansiz", "1"); kukla(el); };
     return;
   }
+  // gerçekçi 3D kukla varsayılan; istenirse klasik 2D
+  if (depo.al("kukla_3d") !== "0") { kukla3d(el); return; }
   const ALETLER = [["el", "✋", "Tut", "Sürükle, fırlat. Açık karından organ çek"], ["bicak", "🔪", "Bıçak", "Kaydır: kes, dokun: sapla"],
     ["testere", "🪚", "Testere", "Basılı tut ve gezdir: biç"], ["balyoz", "🔨", "Balyoz", "Dokun: ez, kır"],
     ["tabanca", "🔫", "Tabanca", "Dokun: ateş et"], ["bomba", "💣", "Bomba", "Dokun: bomba bırak"],
@@ -785,11 +813,13 @@ function kukla(el) {
       + sat("kkan", "🩸", "Kan", hap(kansiz ? "KAPALI" : "AÇIK", !kansiz))
       + sat("kses", sesAcik ? "🔊" : "🔇", "Ses", hap(sesAcik ? "AÇIK" : "KAPALI", sesAcik, "#2F6FD0"))
       + `<div style="height:1px;background:var(--cizgi);margin:4px 8px"></div>`
+      + sat("k3d", "🧊", "Gerçekçi 3D kukla", hap("YENİ", true, "#2F6FD0"))
       + sat("kgor", "👕", "Görünüm ve isim", ok) + sat("kfot", "📷", "Yüz fotoğrafı", fotoC ? hap("VAR", true, "#2E8B57") : ok) + sat("khaf", "📒", "Kuklanın hafızası", ok);
     $("#kult").onclick = () => { menuAc(false); ultiDegis(); };
     $("#kolm").onclick = () => { olumsuz = !olumsuz; depo.koy("kukla_olumsuz", olumsuz ? "1" : "0"); ustYaz(); menuYaz(); };
     $("#kkan").onclick = () => { kansiz = !kansiz; depo.koy("kukla_kansiz", kansiz ? "1" : "0"); menuYaz(); };
     $("#kses").onclick = () => { sesAcik = !sesAcik; depo.koy("kukla_ses", sesAcik ? "1" : "0"); if (!sesAcik) try { speechSynthesis.cancel(); } catch (_) {} menuYaz(); };
+    $("#k3d").onclick = () => { puanKaydet(); depo.koy("kukla_3d", "1"); kukla(el); };
     $("#kgor").onclick = () => panelAc(1);
     $("#kfot").onclick = () => { menuAc(false); $("#kdosya").click(); };
     $("#khaf").onclick = () => panelAc(2);

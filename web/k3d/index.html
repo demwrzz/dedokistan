@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0B0C10">
+<title>Stres Kuklası 3D</title>
+<style>
+  :root { --zemin: #0B0C10; --yuzey: #171A21; --cizgi: #2A2F3A; --soluk: #9AA3B2; --kirmizi: #FF5C5C; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--zemin); color: #fff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; overscroll-behavior: none; }
+  #sahne { position: fixed; inset: 0; touch-action: none; }
+  #sahne canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  .ust { position: fixed; top: calc(env(safe-area-inset-top) + 10px); left: 12px; right: 12px; display: flex; gap: 6px; align-items: flex-start; pointer-events: none; z-index: 3; }
+  .ust > div { flex: 1; min-width: 0; }
+  .dg { pointer-events: auto; background: #000a; border: 1px solid var(--cizgi); color: #fff; border-radius: 12px; padding: 8px 12px; font-size: 13px; font-weight: 800; cursor: pointer; font-family: inherit; }
+  .dg:active { transform: scale(.96); }
+  #puan { font-size: 22px; font-weight: 900; text-shadow: 0 2px 8px #000; }
+  #durum { font-size: 12px; color: var(--soluk); text-shadow: 0 1px 4px #000; }
+  #canbar { width: 150px; max-width: 45vw; height: 7px; border-radius: 9px; background: #0008; border: 1px solid #fff2; overflow: hidden; margin: 4px 0; }
+  #canbar > i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ff3b3b, #ffb04d); transition: width .2s; }
+  #kombo { font-size: 13px; font-weight: 900; color: #FFD34D; text-shadow: 0 1px 6px #000; }
+  .alt { position: fixed; left: 0; right: 0; bottom: 0; padding: 8px 10px calc(env(safe-area-inset-bottom) + 10px); z-index: 3; background: linear-gradient(transparent, #000c 40%); }
+  #ipucu { text-align: center; font-size: 12px; color: var(--soluk); margin-bottom: 6px; text-shadow: 0 1px 4px #000; min-height: 15px; }
+  #aletler { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; max-width: 760px; margin: 0 auto; }
+  @media (max-width: 560px) { #aletler { grid-template-columns: repeat(4, 1fr); } }
+  .alet { display: flex; flex-direction: column; align-items: center; gap: 2px; border-radius: 14px; padding: 7px 0 6px; background: #171A21e6; border: 1.5px solid var(--cizgi); color: var(--soluk); font-size: 11px; font-weight: 700; cursor: pointer; font-family: inherit; }
+  .alet span { font-size: 19px; }
+  .alet.secili { background: #FF5C5C38; border-color: var(--kirmizi); color: #fff; }
+  #balon { position: fixed; z-index: 2; max-width: 230px; background: #fff; color: #111; padding: 8px 12px; border-radius: 16px; font-size: 14px; font-weight: 700; pointer-events: none; transform: translate(-50%, -100%); opacity: 0; transition: opacity .15s; box-shadow: 0 6px 20px #0006; }
+  #balon:after { content: ""; position: absolute; left: 50%; bottom: -8px; margin-left: -8px; border: 8px solid transparent; border-top-color: #fff; border-bottom: 0; }
+  #menuArka { position: fixed; inset: 0; z-index: 5; display: none; background: #0004; }
+  #menu { position: fixed; top: calc(env(safe-area-inset-top) + 56px); right: 10px; width: 250px; max-width: calc(100% - 20px); max-height: calc(100% - 70px); overflow: auto; z-index: 6; display: none; background: var(--yuzey); border: 1px solid var(--cizgi); border-radius: 16px; padding: 6px; box-shadow: 0 14px 34px #000a; }
+  .satir { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 10px; border-radius: 11px; background: none; border: 0; color: #fff; font-size: 14px; font-weight: 700; text-align: left; cursor: pointer; font-family: inherit; }
+  .satir:hover { background: #ffffff0d; }
+  .satir b { margin-left: auto; font-size: 12px; color: var(--soluk); }
+  .satir b.ac { color: #4ade80; }
+  .ayrac { height: 1px; background: var(--cizgi); margin: 4px 6px; }
+  #panel { position: fixed; left: 0; right: 0; bottom: 0; max-height: 62%; z-index: 7; display: none; background: var(--yuzey); border-top: 1px solid var(--cizgi); border-radius: 18px 18px 0 0; overflow-y: auto; padding: 14px 14px calc(env(safe-area-inset-bottom) + 18px); box-shadow: 0 -10px 30px #0008; }
+  #panel h3 { margin: 0 0 10px; font-size: 16px; display: flex; align-items: center; }
+  #panel h3 button { margin-left: auto; }
+  .bas { font-size: 12px; color: var(--soluk); font-weight: 700; margin: 12px 0 6px; }
+  .secenekler { display: flex; flex-wrap: wrap; gap: 6px; }
+  .sec { padding: 8px 11px; border-radius: 11px; background: #0006; border: 1.5px solid var(--cizgi); color: #ddd; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; }
+  .sec.secili { border-color: var(--kirmizi); color: #fff; background: #FF5C5C26; }
+  .renk { width: 34px; height: 34px; border-radius: 50%; border: 2.5px solid #0000; cursor: pointer; box-shadow: 0 0 0 1px #fff3 inset; }
+  .renk.secili { border-color: #fff; }
+  input[type=text] { width: 100%; padding: 10px 12px; border-radius: 11px; border: 1px solid var(--cizgi); background: #0006; color: #fff; font-size: 14px; font-family: inherit; }
+  .stat { display: flex; justify-content: space-between; padding: 8px 2px; border-bottom: 1px solid #ffffff10; font-size: 14px; }
+  #yukleme { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--zemin); font-weight: 800; }
+  #yukleme .cubuk { width: 200px; height: 6px; border-radius: 9px; background: #ffffff14; overflow: hidden; }
+  #yukleme .cubuk i { display: block; height: 100%; width: 0; background: var(--kirmizi); transition: width .2s; }
+  #yukleme small { color: var(--soluk); font-weight: 600; }
+  #flas { position: fixed; inset: 0; z-index: 4; pointer-events: none; background: #fff; opacity: 0; }
+  #kalp { position: fixed; top: calc(env(safe-area-inset-top) + 96px); right: 12px; z-index: 3; width: 130px; height: 44px; display: none; border-radius: 10px; background: #000b; border: 1px solid #1f6f3f; }
+  #fotoEd { position: fixed; inset: 0; z-index: 9; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #0B0C10f2; padding: 20px; }
+  #fotoCer { position: relative; width: min(78vw, 320px); aspect-ratio: 1; border-radius: 18px; overflow: hidden; border: 1px solid var(--cizgi); touch-action: none; background: #000; }
+  #fotoCer canvas { width: 100%; height: 100%; }
+  #fotoCer:after { content: ""; position: absolute; left: 20%; right: 20%; top: 8%; bottom: 8%; border: 2px dashed #fff9; border-radius: 50%; pointer-events: none; }
+  .yan { display: flex; gap: 8px; }
+  #geri { display: none; }
+</style>
+</head>
+<body>
+<div id="sahne"></div>
+<div id="flas"></div>
+<div class="ust">
+  <button class="dg" id="geri">‹ Geri</button>
+  <div>
+    <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><div id="puan">💥 0</div><div id="kombo"></div></div>
+    <div id="canbar"><i></i></div>
+    <div id="durum"></div>
+  </div>
+  <button class="dg" id="yenile" aria-label="Yenile">🔄</button>
+  <button class="dg" id="menuDg">☰ Menü</button>
+</div>
+<canvas id="kalp" width="260" height="88"></canvas>
+<div id="balon"></div>
+<div class="alt"><div id="ipucu"></div><div id="aletler"></div></div>
+<div id="menuArka"></div>
+<div id="menu"></div>
+<div id="panel"></div>
+<div id="fotoEd">
+  <div style="font-weight:800">Yüzü ortala</div>
+  <div id="fotoCer"><canvas width="512" height="512"></canvas></div>
+  <input type="range" id="fotoZum" min="1" max="4" step="0.01" value="1.4" style="width:min(78vw,320px)">
+  <div class="yan"><button class="dg" id="fotoIptal">Vazgeç</button><button class="dg" id="fotoTamam" style="background:#FF5C5C;border-color:#FF5C5C">Kuklaya yapıştır</button></div>
+  <small style="color:var(--soluk);text-align:center;max-width:320px">Fotoğraf yalnızca bu cihazda kalır, hiçbir yere yüklenmez.</small>
+</div>
+<input type="file" id="dosya" accept="image/*" style="display:none">
+<div id="yukleme"><div style="font-size:42px">🥊</div><div>Stres Kuklası 3D</div><div class="cubuk"><i></i></div><small>Model yükleniyor…</small></div>
+<script type="module" src="k3d.js"></script>
+</body>
+</html>

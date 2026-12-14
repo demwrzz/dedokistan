@@ -290,3 +290,68 @@ fun resimYukle(ad: String): androidx.compose.ui.graphics.ImageBitmap? {
     if (!f.exists()) return null
     return android.graphics.BitmapFactory.decodeFile(f.path)?.asImageBitmap()
 }
+
+/** 3D kukla telefonda uygulamanın içinde açılır. */
+const val UC_TARAYICIDA = false
+
+/**
+ * Gerçekçi 3D kukla: APK'daki assets/k3d sayfası tam ekran WebView'da (WebGL) çalışır.
+ * Sayfa yalnızca uygulamanın kendi dosyalarından yüklenir; dışarıya gezinme engellenir.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun Kukla3D(kansiz: Boolean, kapat: () -> Unit) {
+    var web by remember { mutableStateOf<android.webkit.WebView?>(null) }
+    var dosyaGeri by remember { mutableStateOf<android.webkit.ValueCallback<Array<Uri>>?>(null) }
+    val guncelKapat = rememberUpdatedState(kapat)
+    val secici = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        dosyaGeri?.onReceiveValue(if (uri != null) arrayOf(uri) else null)
+        dosyaGeri = null
+    }
+    BackHandler { kapat() }
+    DisposableEffect(Unit) {
+        onDispose {
+            dosyaGeri?.onReceiveValue(null)
+            web?.apply { stopLoading(); removeJavascriptInterface("DedoHost"); destroy() }
+        }
+    }
+    androidx.compose.ui.window.Dialog(kapat, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, decorFitsSystemWindows = false)) {
+        Box(Modifier.fillMaxSize().background(Color(0xFF0B0C10))) {
+            androidx.compose.ui.viewinterop.AndroidView(
+                factory = { c ->
+                    val yukleyici = androidx.webkit.WebViewAssetLoader.Builder()
+                        .addPathHandler("/assets/", androidx.webkit.WebViewAssetLoader.AssetsPathHandler(c))
+                        .build()
+                    android.webkit.WebView(c).apply {
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.mediaPlaybackRequiresUserGesture = false
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        setBackgroundColor(android.graphics.Color.parseColor("#0B0C10"))
+                        addJavascriptInterface(object {
+                            @android.webkit.JavascriptInterface
+                            fun geri() { post { guncelKapat.value() } }
+                        }, "DedoHost")
+                        webChromeClient = object : android.webkit.WebChromeClient() {
+                            override fun onShowFileChooser(v: android.webkit.WebView, geri: android.webkit.ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean {
+                                dosyaGeri?.onReceiveValue(null)
+                                dosyaGeri = geri
+                                return runCatching { secici.launch("image/*"); true }.getOrElse { dosyaGeri = null; false }
+                            }
+                        }
+                        webViewClient = object : androidx.webkit.WebViewClientCompat() {
+                            override fun shouldInterceptRequest(v: android.webkit.WebView, r: android.webkit.WebResourceRequest) =
+                                yukleyici.shouldInterceptRequest(r.url)
+                            override fun shouldOverrideUrlLoading(v: android.webkit.WebView, r: android.webkit.WebResourceRequest) =
+                                r.url.host != androidx.webkit.WebViewAssetLoader.DEFAULT_DOMAIN
+                        }
+                        loadUrl("https://${androidx.webkit.WebViewAssetLoader.DEFAULT_DOMAIN}/assets/k3d/index.html?gomulu&kansiz=${if (kansiz) 1 else 0}")
+                        web = this
+                    }
+                },
+                modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+            )
+        }
+    }
+}
