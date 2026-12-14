@@ -141,6 +141,7 @@ export function odaKur(sahne, dunya, r, mobil, grupDunya) {
     const s = new THREE.Mesh(new THREE.BoxGeometry(10, .12, .03), new THREE.MeshStandardMaterial({ color: 0x1f2320, roughness: .7 }));
     s.position.set(x * .997, .06, z * .997); s.rotation.y = ry; sahne.add(s);
   }
+  { const g = new C.Body({ mass: 0, collisionFilterGroup: grupDunya }); g.addShape(new C.Plane()); g.position.set(0, 4.2, 0); g.quaternion.setFromEuler(Math.PI / 2, 0, 0); dunya.addBody(g); }
   const tavan = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 1 }));
   tavan.rotation.x = Math.PI / 2; tavan.position.y = 4.2; sahne.add(tavan);
 

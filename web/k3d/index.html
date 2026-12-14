@@ -22,8 +22,8 @@
   #kombo { font-size: 13px; font-weight: 900; color: #FFD34D; text-shadow: 0 1px 6px #000; }
   .alt { position: fixed; left: 0; right: 0; bottom: 0; padding: 8px 10px calc(env(safe-area-inset-bottom) + 10px); z-index: 3; background: linear-gradient(transparent, #000c 40%); }
   #ipucu { text-align: center; font-size: 12px; color: var(--soluk); margin-bottom: 6px; text-shadow: 0 1px 4px #000; min-height: 15px; }
-  #aletler { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; max-width: 760px; margin: 0 auto; }
-  @media (max-width: 560px) { #aletler { grid-template-columns: repeat(4, 1fr); } }
+  #aletler { display: grid; grid-template-columns: repeat(12, 1fr); gap: 6px; max-width: 1100px; margin: 0 auto; }
+  @media (max-width: 860px) { #aletler { grid-template-columns: repeat(6, 1fr); gap: 5px; } .alet { font-size: 10px !important; padding: 6px 0 5px !important; } .alet span { font-size: 17px !important; } }
   .alet { display: flex; flex-direction: column; align-items: center; gap: 2px; border-radius: 14px; padding: 7px 0 6px; background: #171A21e6; border: 1.5px solid var(--cizgi); color: var(--soluk); font-size: 11px; font-weight: 700; cursor: pointer; font-family: inherit; }
   .alet span { font-size: 19px; }
   .alet.secili { background: #FF5C5C38; border-color: var(--kirmizi); color: #fff; }
@@ -52,6 +52,9 @@
   #yukleme .cubuk i { display: block; height: 100%; width: 0; background: var(--kirmizi); transition: width .2s; }
   #yukleme small { color: var(--soluk); font-weight: 600; }
   #vinyet { position: fixed; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(ellipse 75% 70% at 50% 45%, transparent 55%, rgba(0,0,0,.55) 100%); }
+  #vinyet::before, #vinyet::after { content: ""; position: absolute; left: 0; right: 0; height: 0; background: #000; transition: height .35s ease; }
+  #vinyet::before { top: 0; } #vinyet::after { bottom: 0; }
+  body.sinema #vinyet::before, body.sinema #vinyet::after { height: 9vh; }
   #flas { position: fixed; inset: 0; z-index: 4; pointer-events: none; background: #fff; opacity: 0; }
   #kalp { position: fixed; top: calc(env(safe-area-inset-top) + 96px); right: 12px; z-index: 3; width: 130px; height: 44px; display: none; border-radius: 10px; background: #000b; border: 1px solid #1f6f3f; }
   #fotoEd { position: fixed; inset: 0; z-index: 9; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #0B0C10f2; padding: 20px; }
