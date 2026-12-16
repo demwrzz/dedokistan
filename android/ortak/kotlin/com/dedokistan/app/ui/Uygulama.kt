@@ -76,6 +76,7 @@ fun Uygulama() {
                 1 -> GirisEkrani(onGiris = { ben = it })
                 else -> ben?.let { k ->
                     AnaIskelet(ben = k, benGuncelle = { ben = it }, cikis = {
+                        Ses.komut("ayril"); Ses.kapat(); Cord.temizle()
                         Platform.cikisYapildi(); Api.tokenAyarla(null); ben = null
                     })
                 }
@@ -109,7 +110,7 @@ fun AnaIskelet(ben: Kullanici, benGuncelle: (Kullanici) -> Unit, cikis: () -> Un
     Scaffold(
         containerColor = Color.Transparent,
         contentColor = Metin,
-        bottomBar = { AltMenu(sekme) { s -> sekme = s; if (s != Sekme.Kesfet) detay = null } },
+        bottomBar = { Column { SesBari(); AltMenu(sekme) { s -> sekme = s; if (s != Sekme.Kesfet) detay = null } } },
     ) { ic ->
         Box(Modifier.padding(ic).fillMaxSize()) {
             AnimatedContent(
@@ -131,6 +132,7 @@ fun AnaIskelet(ben: Kullanici, benGuncelle: (Kullanici) -> Unit, cikis: () -> Un
         }
     }
     SosyalKatman(ben, benGuncelle)
+    SesKatmani()
 }
 
 /** Alt menü: seçili sekmenin arkasında kayan bir hap, dolu/boş ikon geçişi. */

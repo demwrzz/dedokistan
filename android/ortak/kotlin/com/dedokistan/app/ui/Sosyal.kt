@@ -47,6 +47,7 @@ sealed class Ust {
     data class Profil(val ad: String) : Ust()
     data class Dm(val ad: String) : Ust()
     data object Duzenle : Ust()
+    data class Kanal(val kid: Int, val ad: String, val sunucu: String, val global: Boolean) : Ust()
 }
 
 class Basari(val emoji: String, val ad: String, val aciklama: String)
@@ -96,6 +97,7 @@ fun SosyalKatman(ben: Kullanici, benGuncelle: (Kullanici) -> Unit) {
                 is Ust.Profil -> ProfilSayfasi(u.ad, ben, geri = Sosyal::geri)
                 is Ust.Dm -> DmEkrani(u.ad, ben)
                 Ust.Duzenle -> ProfilDuzenle(ben, benGuncelle)
+                is Ust.Kanal -> KanalEkrani(u, ben)
             }
         }
     }

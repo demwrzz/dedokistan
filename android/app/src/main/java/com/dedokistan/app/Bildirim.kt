@@ -106,7 +106,7 @@ object Bildirim {
     fun servisBildirimi(ctx: Context): Notification =
         NotificationCompat.Builder(ctx, KANAL_SERVIS)
             .setSmallIcon(R.drawable.ic_bildirim)
-            .setContentTitle("Dedokistan")
+            .setContentTitle("DedokCord")
             .setContentText("Sohbet bildirimleri açık 💬")
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setOngoing(true)
@@ -129,7 +129,7 @@ object Bildirim {
             bekleyen.toList()
         }
         val ben = Person.Builder().setName("Sen").build()
-        val stil = NotificationCompat.MessagingStyle(ben).setConversationTitle("💬 Dedokistan Sohbet").setGroupConversation(true)
+        val stil = NotificationCompat.MessagingStyle(ben).setConversationTitle("💬 Dedokistan · #genel").setGroupConversation(true)
         liste.forEach { m ->
             val kim = Person.Builder().setName((if (m.kaynak == "discord") "🎮 " else "${m.avatar} ") + m.yazar).build()
             stil.addMessage(m.metin, m.zaman * 1000, kim)

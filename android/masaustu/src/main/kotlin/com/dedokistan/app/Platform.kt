@@ -59,7 +59,7 @@ object MasaustuBildirim {
                         val yeni = r.filter { !it.ben }
                         if (yeni.isNotEmpty() && !(Platform.pencereAktif && Platform.sohbetGorunuyor)) {
                             if (yeni.size == 1) Platform.bildirimGoster("💬 ${yeni[0].yazar}", yeni[0].metin)
-                            else Platform.bildirimGoster("💬 Dedokistan Sohbet", "${yeni.size} yeni mesaj • son: ${yeni.last().yazar}: ${yeni.last().metin}")
+                            else Platform.bildirimGoster("💬 DedokCord · #genel", "${yeni.size} yeni mesaj • son: ${yeni.last().yazar}: ${yeni.last().metin}")
                         }
                     }
                 }

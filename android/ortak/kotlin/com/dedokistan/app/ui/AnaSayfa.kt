@@ -72,8 +72,8 @@ fun AnaSayfa(ben: Kullanici, git: (KesfetOgesi) -> Unit, sohbet: () -> Unit) {
                     IkonKutusu({ Icon(Icons.Rounded.Forum, null, Modifier.size(20.dp), tint = Mavi) }, renk = Mavi.copy(alpha = .14f))
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Global sohbet", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                        Text("Uygulama ve Discord aynı odada", color = Soluk, fontSize = 13.sp)
+                        Text("Sunucular ve sesli sohbet", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        Text("Kanallar, sesli oda, kamera, ekran paylaşımı", color = Soluk, fontSize = 13.sp)
                     }
                     Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Soluk2)
                 }

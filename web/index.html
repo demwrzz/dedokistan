@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Dedokistan</title>
-<meta name="description" content="Dedokistan: global sohbet, hava, deprem, haber, Roblox ve Valorant.">
+<title>DedokCord</title>
+<meta name="description" content="DedokCord: sunucular, kanallar, sesli sohbet, ekran paylaşımı, hava, deprem, haber, Roblox ve Valorant.">
 <meta name="theme-color" content="#09090B">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Dedokistan">
+<meta name="apple-mobile-web-app-title" content="DedokCord">
 <link rel="apple-touch-icon" href="/ikon-180.png">
 <link rel="icon" type="image/png" href="/ikon-192.png">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -125,6 +125,68 @@ svg.grafik{width:100%;height:120px}
 nav.menu button span{position:relative}nav.menu .sayiRozet{position:absolute;top:-4px;right:6px}
 .toast{position:fixed;left:12px;right:12px;top:calc(var(--ust) + 12px);z-index:10;max-width:420px;margin:0 auto;display:flex;gap:12px;align-items:center;background:var(--yuzey2);border:1px solid rgba(255,197,61,.4);border-radius:18px;padding:12px 16px;box-shadow:0 16px 40px rgba(0,0,0,.5);animation:gir .4s var(--egri) both}
 .sekmeler{display:flex;gap:6px;margin:4px 0 14px}.sekmeler .cip{position:relative}.sekmeler .sayiRozet{margin-left:2px}
+/* DedokCord: sunucu şeridi, kanallar, ses */
+.ray{position:fixed;left:0;top:0;bottom:calc(var(--alt) + 61px);width:70px;z-index:4;background:#060607;border-right:1px solid var(--cizgi);overflow-y:auto;scrollbar-width:none;padding:calc(var(--ust) + 12px) 0 14px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.ray::-webkit-scrollbar{display:none}
+.rayO{position:relative;flex:none;width:48px;height:48px;border-radius:24px;display:grid;place-items:center;font-size:24px;background:var(--yuzey2);border:0;cursor:pointer;color:var(--yazi);transition:border-radius .25s var(--egri),background .2s,transform .2s var(--egri)}
+.rayO svg{width:24px;height:24px}
+.rayO:hover,.rayO.secili{border-radius:16px}
+.rayO:active{transform:scale(.92)}
+.rayO::before{content:"";position:absolute;left:-11px;top:50%;width:4px;height:0;border-radius:0 4px 4px 0;background:var(--yazi);transform:translateY(-50%);transition:height .25s var(--egri)}
+.rayO.yeni::before{height:8px}.rayO.secili::before{height:34px}
+.rayO .sayiRozet{position:absolute;right:-5px;bottom:-5px;border:3px solid #060607;height:22px;border-radius:11px}
+.raySes{position:absolute;right:-3px;bottom:-3px;width:16px;height:16px;border-radius:50%;background:var(--yesil);border:3px solid #060607}
+.rayEkle{color:var(--yesil);font-size:28px;font-weight:300;background:var(--yuzey)}
+.rayEkle:hover{background:var(--yesil);color:var(--arka)}
+.rayCizgi{flex:none;width:30px;height:2px;border-radius:2px;background:var(--yuzey3)}
+.cordPanel{margin-left:70px}
+.cordPanel .sayfa{padding-left:12px;padding-right:12px}
+.sBas{display:flex;align-items:center;gap:8px;border:1px solid var(--cizgi);border-radius:20px;padding:12px;margin-top:4px}
+.sBtn{width:36px;height:36px;flex:none;border-radius:50%;border:0;background:rgba(255,255,255,.08);color:var(--yazi);display:grid;place-items:center;cursor:pointer}.sBtn svg{width:19px;height:19px}.sBtn:active{transform:scale(.92)}
+.sIkon{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font-size:24px;flex:none}
+.kBaslik{display:flex;align-items:center;font-size:11px;font-weight:600;letter-spacing:.7px;text-transform:uppercase;color:var(--soluk2);margin:20px 8px 6px}
+.kBaslik button{margin-left:auto;background:none;border:0;color:var(--soluk);font-size:20px;line-height:1;cursor:pointer;padding:0 4px}
+.kanal{display:flex;align-items:center;gap:8px;padding:9px 8px 9px 10px;border-radius:12px;color:var(--soluk);cursor:pointer;font-weight:500;font-size:15px;transition:background .15s,color .15s;position:relative}
+.kanal:hover{background:var(--yuzey);color:var(--yazi)}
+.kanal:active{background:var(--yuzey2)}
+.kanal .ki{width:20px;height:20px;flex:none;display:grid;place-items:center}.ki svg{width:19px;height:19px}
+.kanal.okunmadi{color:var(--yazi);font-weight:700}
+.kanal.okunmadi::before{content:"";position:absolute;left:-12px;width:4px;height:8px;border-radius:0 4px 4px 0;background:var(--yazi)}
+.kanal.benim{color:var(--yesil);background:rgba(61,214,140,.08)}
+.kMenu{background:none;border:0;color:var(--soluk2);font-size:18px;cursor:pointer;padding:0 4px;line-height:1}
+.sesKisi{display:flex;align-items:center;gap:8px;padding:4px 10px 4px 38px;font-size:14px;color:var(--soluk);cursor:pointer;border-radius:10px}
+.sesKisi:hover{background:var(--yuzey)}
+.sesKisi .av{width:24px;height:24px;font-size:13px}
+.sesI{width:16px;height:16px;color:var(--kirmizi);display:block}.sesI svg{width:16px;height:16px}
+.canli{font-size:9px;font-weight:700;letter-spacing:.4px;background:var(--kirmizi);color:#fff;border-radius:5px;padding:2px 5px}
+.cevrim{position:absolute;right:0;bottom:0;width:11px;height:11px;border-radius:50%;background:var(--yesil);border:2px solid var(--yuzey)}
+#altP{position:fixed;inset:0;z-index:15}
+#altP .altPerde{position:absolute;inset:0;background:rgba(0,0,0,.55);animation:solgun .2s both}
+#altP .altKutu{position:absolute;left:0;right:0;bottom:0;max-width:560px;margin:0 auto;max-height:86dvh;overflow-y:auto;background:var(--yuzey);border:1px solid var(--cizgi);border-bottom:0;border-radius:24px 24px 0 0;padding:8px 16px calc(var(--alt) + 18px);animation:yukari .3s var(--egri) both}
+#altP.kapan .altKutu{animation:asagi .2s ease-in both}#altP.kapan .altPerde{opacity:0;transition:opacity .2s}
+.altTutamac{width:38px;height:4px;border-radius:2px;background:var(--yuzey3);margin:2px auto 8px}
+.altSec{width:100%;border:0;cursor:pointer;text-align:left;background:var(--yuzey2)}
+@keyframes yukari{from{transform:translateY(100%)}to{transform:none}}@keyframes asagi{to{transform:translateY(100%)}}@keyframes solgun{from{opacity:0}}
+.ikonSec{display:flex;flex-wrap:wrap;gap:6px}
+.ikonSec button{width:44px;height:44px;border-radius:14px;border:1px solid var(--cizgi);background:var(--yuzey2);font-size:22px;cursor:pointer}
+.ikonSec button.secili{border-color:var(--pembe);background:rgba(255,106,61,.16)}
+.kanalUst{position:sticky;top:0;z-index:2;background:rgba(9,9,11,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid var(--cizgi);padding:calc(var(--ust) + 8px) 12px 8px}
+.kMesaj{display:flex;gap:10px;padding:6px 4px 2px;animation:gir .3s var(--egri) both}
+.kMesaj.devam{padding-top:0}
+.kmAv .av{width:38px;height:38px;font-size:20px;cursor:pointer}
+.kmUst{display:flex;align-items:baseline;gap:8px}.kmUst b{font-weight:600;cursor:pointer}
+.kmMetin{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.4;color:#E4E4E7}
+.kmSaat{width:38px;flex:none;font-size:10px;color:transparent;text-align:center;padding-top:4px;font-variant-numeric:tabular-nums}
+.kMesaj.devam:hover .kmSaat{color:var(--soluk2)}
+.kanalBos{padding:30px 6px 10px}.kanalBos .ki{width:64px;height:64px;border-radius:50%;background:var(--yuzey2);display:grid;place-items:center;font-size:34px;font-weight:300;margin-bottom:12px}
+#sesCerceve{position:fixed;inset:0;z-index:20;width:100%;height:100%;border:0;background:#09090B;animation:gir .25s var(--egri) both}
+#sesCerceve.kucuk{inset:auto;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;animation:none}
+#sesBar{position:fixed;left:8px;right:8px;bottom:calc(var(--alt) + 70px);z-index:9;max-width:600px;margin:0 auto;display:flex;align-items:center;gap:10px;background:linear-gradient(90deg,rgba(61,214,140,.16),rgba(61,214,140,.05)),#0E1411;border:1px solid rgba(61,214,140,.32);border-radius:18px;padding:8px 8px 8px 14px;box-shadow:0 12px 30px rgba(0,0,0,.5);cursor:pointer;animation:gir .3s var(--egri) both}
+#ust:not([hidden])~#sesBar{bottom:calc(var(--alt) + 72px)}
+.sbNokta{width:10px;height:10px;border-radius:50%;background:var(--yesil);flex:none;transition:box-shadow .2s}
+#sesBar.konusuyor .sbNokta{box-shadow:0 0 0 4px rgba(61,214,140,.3)}
+.sbD{width:40px;height:40px;border-radius:50%;border:0;background:var(--yuzey3);font-size:17px;cursor:pointer;flex:none}
+.sbD.kapali{background:rgba(255,92,92,.2)}.kirmiziD{background:var(--kirmizi)}
 </style>
 </head>
 <body>
@@ -220,7 +282,8 @@ const kIkon = (e, r, boyut = 40) => `<span style="width:${boyut}px;height:${boyu
 
 function cikisYap() {
   api("/api/cikis", {}).catch(() => {});
-  token = null; ben = null; depo.koy("token", null);
+  token = null; ben = null; depo.koy("token", null); cord.liste = null;
+  if (ses.cerceve) sesKapat(true);
   ciz();
 }
 
@@ -232,8 +295,8 @@ function girisEkrani() {
   <div class="sayfa" style="padding-top:calc(var(--ust) + 40px)">
     <div style="text-align:center">
       <img src="/ikon-192.png" alt="" style="width:72px;height:72px;border-radius:20px">
-      <h1 style="font-size:34px">Dedokistan</h1>
-      <p class="soluk" style="margin-top:0">Sunucunun her şeyi, tek uygulamada.</p>
+      <h1 style="font-size:34px">DedokCord</h1>
+      <p class="soluk" style="margin-top:0">Sunucular, sesli sohbet ve ekran paylaşımı. Dedokistan'ın uygulaması.</p>
     </div>
     <div class="kart" style="margin-top:18px">
       <div class="satir" style="background:var(--yuzey);border:1px solid var(--cizgi);border-radius:999px;padding:4px;gap:4px">
@@ -267,7 +330,7 @@ function girisEkrani() {
     try {
       const r = await api(kayit ? "/api/kayit" : "/api/giris", {kullanici: $("#gAd").value.trim(), sifre: $("#gSifre").value});
       token = r.token; depo.koy("token", token); ben = r.kullanici;
-      sekme = "ana"; ciz();
+      sekme = "ana"; cord.liste = null; ciz(); davetBak();
     } catch (err) {
       $("#gHata").textContent = "⚠️ " + err.message; $("#gHata").hidden = false;
     } finally { b.disabled = false; }
@@ -299,14 +362,14 @@ async function anaSayfa() {
       <div class="kart"><b id="iSun">…</b><span class="soluk kucuk">Sunucu</span></div></div>
     <div class="kart${kis.acik ? " isiklar" : ""}" style="margin-top:12px">${kis.acik ? isikHtml() : ""}<div class="soluk" style="font-size:13px">🎄 Yılbaşına</div><div class="sayac" id="sayac"></div></div>
     <div class="kart dokun" style="margin-top:14px;cursor:pointer" id="sohbeteGit">
-      <div class="satir">${kIkon(SEKMELER[1][1], "#5AA9FF")}<div class="esnek"><div class="kalin" style="font-size:16px">Global sohbet</div>
-      <div class="soluk" style="font-size:13px">Uygulama ve Discord aynı odada</div></div><span class="soluk" style="font-size:20px">›</span></div></div>
+      <div class="satir">${kIkon(SEKMELER[1][1], "#5AA9FF")}<div class="esnek"><div class="kalin" style="font-size:16px">Sunucular ve sesli sohbet</div>
+      <div class="soluk" style="font-size:13px">Kanallar, sesli oda, kamera, ekran paylaşımı</div></div><span class="soluk" style="font-size:20px">›</span></div></div>
     <h2>Hızlı erişim</h2>
     <div style="display:flex;gap:12px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none">${KESFET.map(([k, ad, e, r]) =>
       `<button class="dokun" data-k="${k}" style="flex:none;width:84px;border:1px solid var(--cizgi);border-radius:18px;padding:14px 0;background:var(--yuzey);color:var(--yazi);cursor:pointer;display:flex;flex-direction:column;align-items:center;transition:transform .25s var(--egri)">
         ${kIkon(e, r)}<div style="font-size:12px;font-weight:500;margin-top:8px">${ad}</div></button>`).join("")}</div>
   </div>`;
-  $("#sohbeteGit").onclick = () => { sekme = "sohbet"; ciz(); };
+  $("#sohbeteGit").onclick = () => { sekme = "sohbet"; sohbetSekme = "sunucu"; ciz(); };
   document.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { sekme = "kesfet"; kesfetDetay = b.dataset.k; ciz(); });
   let hedef = null;
   const sayacCiz = () => {
@@ -320,61 +383,361 @@ async function anaSayfa() {
   api("/api/durum").then(d => { $("#iOn").textContent = d.online; $("#iUye").textContent = d.uye; $("#iSun").textContent = d.sunucu; hedef = d.yilbasi; sayacCiz(); }).catch(() => {});
 }
 
-// ---------------------------------------------------------------- sohbet
-let sohbetSekme = "global";
-const sohbetSekmeleri = () => `<h1>Sohbet</h1><div class="sekmeler">${[["global", "🌍 Global", 0], ["dm", "✉️ Mesajlar", sosyal.dm], ["arkadas", "👥 Arkadaşlar", sosyal.istek]].map(([k, a, n]) =>
-  `<button class="cip${k === sohbetSekme ? " secili" : ""}" data-ss="${k}">${a}${n ? `<b class="sayiRozet">${n}</b>` : ""}</button>`).join("")}</div>`;
+// ---------------------------------------------------------------- DedokCord: sunucular, kanallar, ses
+let sohbetSekme = "sunucu";   // "sunucu" | "dm" | "arkadas"
+const cord = {liste: null, seciliId: +depo.al("cord_secili") || 0, gorulen: {}, imza: ""};
+try { cord.gorulen = JSON.parse(depo.al("cord_gorulen") || "{}"); } catch {}
+const gorulduYap = (kid, id) => {
+  if ((cord.gorulen[kid] ?? -1) < id) { cord.gorulen[kid] = id; depo.koy("cord_gorulen", JSON.stringify(cord.gorulen)); }
+};
+const okunmadi = k => k.tur === "metin" && k.son > (cord.gorulen[k.id] ?? k.son);
+const sunucuOkunmadi = s => s.kanallar.some(okunmadi);
+const sesteKimVar = s => s.kanallar.some(k => k.ses?.length);
+const IK_SESSIZ = ikon('<path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 5.1 2.1M15 9.3V6a3 3 0 0 0-5.7-1.3M19 11a7 7 0 0 1-1.1 3.8M5 11a7 7 0 0 0 11.4 5.4M12 18v3M3 3l18 18"/>');
+const IK_SAGIR = ikon('<path d="M3 14v-2a9 9 0 0 1 14.5-7.1M21 12v2M3 14h3v6H4a1 1 0 0 1-1-1zM21 14h-3v6h2a1 1 0 0 0 1-1zM3 3l18 18"/>');
+const IKONLAR = ["🏰", "🎮", "🔥", "🎧", "⚽", "🍕", "🐺", "🚀", "💀", "🌙", "🎨", "📚"];
+const kanalIkon = k => k.tur === "ses" ? ikon('<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>')
+  : ikon('<path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16"/>');
+
+async function cordYenile() {
+  const d = await api("/api/sunucular", null, true);
+  cord.liste = d.sunucular;
+  // ilk kez görülen kanalı "okundu" say (eski mesajlar okunmamış görünmesin)
+  for (const s of cord.liste) for (const k of s.kanallar) if (k.tur === "metin" && cord.gorulen[k.id] == null) gorulduYap(k.id, k.son);
+  if (!cord.liste.some(s => s.id === cord.seciliId)) cord.seciliId = cord.liste[0]?.id || 0;
+  const imza = JSON.stringify(cord.liste) + JSON.stringify(cord.gorulen);
+  const degisti = imza !== cord.imza; cord.imza = imza;
+  return degisti;
+}
+
+function sohbetSekmeleri() {
+  return `<h1>Mesajlar</h1><div class="sekmeler">${[["dm", "✉️ Özel", sosyal.dm], ["arkadas", "👥 Arkadaşlar", sosyal.istek]].map(([k, a, n]) =>
+    `<button class="cip${k === sohbetSekme ? " secili" : ""}" data-ss="${k}">${a}${n ? `<b class="sayiRozet">${n}</b>` : ""}</button>`).join("")}</div>`;
+}
 function sohbetSekmeBagla() { document.querySelectorAll("[data-ss]").forEach(b => b.onclick = () => { sohbetSekme = b.dataset.ss; ciz(); scrollTo(0, 0); }); }
+
+// sol şerit (sunucu simgeleri) + sağ panel
+function cordKabuk(icerik) {
+  const l = cord.liste || [], dm = sohbetSekme !== "sunucu", rz = sosyal.dm + sosyal.istek;
+  $("#kok").innerHTML = `<div class="ray" id="ray">
+      <button class="rayO${dm ? " secili" : ""}" data-ray="dm" aria-label="Mesajlar" style="background:${dm ? "var(--pembe)" : ""}">${ikon('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/>')}${rz ? `<b class="sayiRozet">${rz > 99 ? "99+" : rz}</b>` : ""}</button>
+      <div class="rayCizgi"></div>
+      ${l.map(s => `<button class="rayO${!dm && s.id === cord.seciliId ? " secili" : ""}${sunucuOkunmadi(s) ? " yeni" : ""}" data-ray="${s.id}" aria-label="${esc(s.ad)}" style="background:${esc(s.renk)}33">${esc(s.ikon)}${sesteKimVar(s) ? '<i class="raySes"></i>' : ""}</button>`).join("")}
+      <button class="rayO rayEkle" data-ray="ekle" aria-label="Sunucu ekle">+</button>
+    </div><div class="cordPanel"><div class="sayfa">${icerik}</div></div>`;
+  $("#ray").onclick = e => {
+    const b = e.target.closest("[data-ray]"); if (!b) return;
+    const r = b.dataset.ray;
+    if (r === "ekle") return sunucuEkleMenu();
+    if (r === "dm") { if (sohbetSekme === "sunucu") sohbetSekme = "dm"; }
+    else { sohbetSekme = "sunucu"; cord.seciliId = +r; depo.koy("cord_secili", r); }
+    ciz(); scrollTo(0, 0);
+  };
+}
+
 async function sohbetEkrani() {
+  if (!cord.liste) {
+    $("#kok").innerHTML = `<div class="ray"></div><div class="cordPanel"><div class="sayfa">${iskelet(5)}</div></div>`;
+    try { await cordYenile(); } catch (e) { $("#kok").innerHTML = `<div class="sayfa">${hataKutusu(e.message, "ciz()")}</div>`; return; }
+    if (sekme !== "sohbet") return;
+  }
   if (sohbetSekme === "dm") return dmListesi();
   if (sohbetSekme === "arkadas") return arkadaslarEkrani();
-  $("#kok").innerHTML = `<div class="sayfa">${sohbetSekmeleri()}<p class="alt-baslik">Uygulama ve Discord aynı odada</p>
-    <div class="sohbet" id="mesajlar">${iskelet(4)}</div></div>
-    <div class="yaz"><form id="yazForm"><input class="giris" id="yazGiris" placeholder="Mesaj yaz…" maxlength="500" autocomplete="off" enterkeyhint="send">
-    <button class="dugme" aria-label="Gönder">➤</button></form></div>`;
-  sohbetSekmeBagla();
-  const kutu = $("#mesajlar");
-  kutu.onclick = e => { const p = e.target.closest("[data-profil]"); if (p) profilAc(p.dataset.profil); };
-  const goruldu = new Set();
-  const ekle = (liste, ilk) => {
-    if (ilk) kutu.innerHTML = liste.length ? "" : `<p class="soluk" style="text-align:center">Henüz mesaj yok. İlk sen yaz! 👋</p>`;
-    const altta = innerHeight + scrollY >= document.body.scrollHeight - 120;
+  sunucuPanel();
+  // kanal listesi canlı: kim seste, okunmamış mesaj
+  const bu = ++sohbetDongu;
+  while (true) {
+    await new Promise(r => setTimeout(r, 4000));
+    if (bu !== sohbetDongu || sekme !== "sohbet" || sohbetSekme !== "sunucu") return;
+    if (document.hidden || $("#altP")) continue;
+    try { if (await cordYenile() && bu === sohbetDongu && $("#ust").hidden) { const y = scrollY; sunucuPanel(); scrollTo(0, y); } } catch {}
+  }
+}
+
+function sunucuPanel() {
+  const s = cord.liste.find(x => x.id === cord.seciliId);
+  if (!s) { cordKabuk(`<div class="kart" style="text-align:center;margin-top:30px"><div style="font-size:42px">🏰</div><div class="kalin">Henüz sunucun yok</div><p class="soluk">Soldaki + ile kur ya da davetle katıl.</p></div>`); return; }
+  const kanalSatir = k => {
+    const benim = ses.kid === k.id;
+    return `<div class="kanal${okunmadi(k) ? " okunmadi" : ""}${benim ? " benim" : ""}" data-kanal="${k.id}"><span class="ki">${kanalIkon(k)}</span><span class="esnek tek">${esc(k.ad)}</span>
+      ${k.tur === "ses" && k.ses.length ? `<span class="soluk kucuk">${k.ses.length}</span>` : ""}${s.sahip ? `<button class="kMenu" data-kmenu="${k.id}" aria-label="Kanal ayarları">⋯</button>` : ""}</div>
+      ${k.tur === "ses" ? k.ses.map(p => `<div class="sesKisi" data-profil="${esc(p.ad)}">${avatar(p.avatar)}<span class="esnek tek">${esc(p.ad)}</span>${p.ekran ? '<span class="canli">CANLI</span>' : ""}${p.kamera ? "📷" : ""}${p.sagir ? '<span class="sesI">' + IK_SAGIR + "</span>" : p.sessiz ? '<span class="sesI">' + IK_SESSIZ + "</span>" : ""}</div>`).join("") : ""}`;
+  };
+  const tur = t => s.kanallar.filter(k => k.tur === t).map(kanalSatir).join("");
+  cordKabuk(`
+    <div class="sBas" style="background:radial-gradient(120% 120% at 0% 0%,${esc(s.renk)}40,transparent 70%),var(--yuzey)">
+      <span class="sIkon" style="background:${esc(s.renk)}40">${esc(s.ikon)}</span>
+      <div class="esnek"><div class="tek" style="font-size:18px;font-weight:700;letter-spacing:-.3px">${esc(s.ad)}</div>
+        <div class="soluk kucuk tek">${s.uye_sayisi} üye${s.ana ? " · Discord'a bağlı" : ""}</div></div>
+      <button class="sBtn" id="sDavet" aria-label="Davet et">${ikon('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/>')}</button><button class="sBtn" id="sMenu" aria-label="Sunucu menüsü">${ikon('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>')}</button>
+    </div>
+    <div class="kBaslik">Metin kanalları${s.sahip ? '<button data-yeni="metin" aria-label="Metin kanalı ekle">+</button>' : ""}</div>${tur("metin")}
+    <div class="kBaslik">Ses kanalları${s.sahip ? '<button data-yeni="ses" aria-label="Ses kanalı ekle">+</button>' : ""}</div>${tur("ses")}
+    <p class="soluk kucuk" style="margin:18px 8px">Sesli kanala dokun: sesli sohbet, kamera ve ekran paylaşımı.</p>`);
+  const panel = $(".cordPanel");
+  panel.onclick = e => {
+    const km = e.target.closest("[data-kmenu]"), yeni = e.target.closest("[data-yeni]"), pr = e.target.closest("[data-profil]"), kn = e.target.closest("[data-kanal]");
+    if (km) { e.stopPropagation(); return kanalMenu(s, s.kanallar.find(k => k.id === +km.dataset.kmenu)); }
+    if (yeni) return kanalEkleMenu(s, yeni.dataset.yeni);
+    if (pr) return profilAc(pr.dataset.profil);
+    if (!kn) return;
+    const k = s.kanallar.find(x => x.id === +kn.dataset.kanal);
+    if (k.tur === "ses") sesKatil(k); else ustAc({tur: "kanal", kid: k.id, ad: k.ad, sunucu: s.ad, global: k.global});
+  };
+  $("#sDavet").onclick = () => davetPaylas(s);
+  $("#sMenu").onclick = () => sunucuMenu(s);
+}
+
+// ---------------------------------------------------------------- alttan açılan panel
+function altPanel(html, bagla) {
+  $("#altP")?.remove();
+  const d = document.createElement("div");
+  d.id = "altP";
+  d.innerHTML = `<div class="altPerde"></div><div class="altKutu"><div class="altTutamac"></div>${html}</div>`;
+  document.body.appendChild(d);
+  const kapat = () => { d.classList.add("kapan"); setTimeout(() => d.remove(), 200); };
+  d.querySelector(".altPerde").onclick = kapat;
+  bagla?.(d, kapat);
+  setTimeout(() => d.querySelector("input")?.focus(), 250);
+  return kapat;
+}
+const secenek = (id, e, a, renk = "") => `<button class="oge dokun altSec" id="${id}" style="${renk ? `color:${renk}` : ""}"><span style="font-size:20px;width:26px;text-align:center">${e}</span><span class="kalin">${a}</span></button>`;
+function kisaBildir(m) {
+  const t = document.createElement("div");
+  t.className = "toast"; t.style.borderColor = "var(--cizgi)"; t.textContent = m;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 2600);
+}
+async function islemYap(f, kapat, hataEl) {
+  try { const r = await f(); kapat?.(); return r; }
+  catch (e) { if (hataEl) { hataEl.textContent = "⚠️ " + e.message; hataEl.hidden = false; } else kisaBildir("⚠️ " + e.message); }
+}
+const sunucuGuncelle = yeni => {
+  const i = cord.liste.findIndex(x => x.id === yeni.id);
+  if (i >= 0) cord.liste[i] = yeni; else cord.liste.push(yeni);
+  cord.imza = ""; ciz();
+};
+
+function sunucuEkleMenu() {
+  let ikonSec = IKONLAR[0];
+  altPanel(`<h2 style="margin-top:4px">Sunucu kur</h2>
+    <div class="ikonSec">${IKONLAR.map((e, i) => `<button data-ik="${e}" class="${i ? "" : "secili"}">${e}</button>`).join("")}</div>
+    <form id="fKur" style="display:flex;gap:8px;margin-top:10px"><input class="giris" id="kAd" maxlength="40" placeholder="Sunucu adı" autocomplete="off"><button class="dugme" style="width:auto;padding:0 18px">Kur</button></form>
+    <h2>Davetle katıl</h2>
+    <form id="fKatil" style="display:flex;gap:8px"><input class="giris" id="kDavet" maxlength="120" placeholder="Davet kodu ya da bağlantısı" autocomplete="off" autocapitalize="off"><button class="dugme ikincil" style="width:auto;padding:0 18px">Katıl</button></form>
+    <div class="hata" id="kHata" hidden></div>`, (d, kapat) => {
+    d.querySelector(".ikonSec").onclick = e => { const b = e.target.closest("[data-ik]"); if (!b) return; ikonSec = b.dataset.ik; d.querySelectorAll("[data-ik]").forEach(x => x.classList.toggle("secili", x === b)); };
+    $("#fKur").onsubmit = async e => {
+      e.preventDefault();
+      const s = await islemYap(() => api("/api/sunucular", {ad: $("#kAd").value.trim(), ikon: ikonSec}), kapat, $("#kHata"));
+      if (s) { sohbetSekme = "sunucu"; cord.seciliId = s.id; depo.koy("cord_secili", s.id); sunucuGuncelle(s); kisaBildir(`🎉 ${s.ad} kuruldu. Arkadaşlarını davet et!`); }
+    };
+    $("#fKatil").onsubmit = async e => {
+      e.preventDefault();
+      const s = await islemYap(() => api("/api/sunucular/katil", {davet: $("#kDavet").value.trim()}), kapat, $("#kHata"));
+      if (s) { sohbetSekme = "sunucu"; cord.seciliId = s.id; depo.koy("cord_secili", s.id); sunucuGuncelle(s); }
+    };
+  });
+}
+
+const davetLinki = s => `${location.origin}/davet/${s.davet}`;
+function davetPaylas(s) {
+  altPanel(`<h2 style="margin-top:4px">${esc(s.ikon)} ${esc(s.ad)} sunucusuna davet et</h2>
+    <p class="soluk kucuk" style="margin:0 4px 10px">Bu bağlantıyı alan herkes sunucuya katılabilir.</p>
+    <div class="satir"><input class="giris" readonly value="${esc(davetLinki(s))}" id="dLink"><button class="dugme" style="width:auto;padding:0 18px" id="dKop">Kopyala</button></div>
+    <p class="soluk kucuk" style="margin:10px 4px">Davet kodu: <b style="color:var(--yazi);letter-spacing:1px">${esc(s.davet)}</b></p>
+    ${navigator.share ? '<button class="dugme ikincil" id="dPay">Paylaş…</button>' : ""}`, d => {
+    $("#dKop").onclick = async () => {
+      try { await navigator.clipboard.writeText(davetLinki(s)); } catch { $("#dLink").select(); document.execCommand("copy"); }
+      $("#dKop").textContent = "Kopyalandı ✓";
+    };
+    $("#dLink").onfocus = e => e.target.select();
+    if (navigator.share) $("#dPay").onclick = () => navigator.share({title: "DedokCord", text: `${s.ad} sunucuma gel!`, url: davetLinki(s)}).catch(() => {});
+  });
+}
+
+function sunucuMenu(s) {
+  altPanel(`<div class="satir" style="margin:2px 4px 12px"><span class="sIkon" style="background:${esc(s.renk)}40">${esc(s.ikon)}</span><div><div class="kalin">${esc(s.ad)}</div><div class="soluk kucuk">${s.uye_sayisi} üye</div></div></div>
+    <div class="liste">${secenek("mDavet", "🔗", "Davet et")}${secenek("mUye", "👥", "Üyeler")}
+    ${s.sahip ? secenek("mKanal", "➕", "Kanal ekle") + secenek("mDuz", "✏️", "Sunucuyu düzenle") + secenek("mYenile", "🔄", "Davet bağlantısını yenile") + secenek("mSil", "🗑️", "Sunucuyu sil", "var(--kirmizi)")
+      : s.ana ? "" : secenek("mAyril", "🚪", "Sunucudan ayrıl", "var(--kirmizi)")}</div>`, (d, kapat) => {
+    const b = (id, f) => { const el = d.querySelector("#" + id); if (el) el.onclick = f; };
+    b("mDavet", () => { kapat(); davetPaylas(s); });
+    b("mUye", () => { kapat(); uyelerMenu(s); });
+    b("mKanal", () => { kapat(); kanalEkleMenu(s, "metin"); });
+    b("mDuz", () => { kapat(); sunucuDuzenle(s); });
+    b("mYenile", async () => { const y = await islemYap(() => api(`/api/sunucu/${s.id}`, {islem: "davet_yenile"}), kapat); if (y) { sunucuGuncelle(y); kisaBildir("Eski bağlantı artık çalışmaz."); } });
+    b("mSil", async () => {
+      if (!confirm(`${s.ad} ve tüm mesajları kalıcı olarak silinsin mi?`)) return;
+      if (await islemYap(() => api(`/api/sunucu/${s.id}`, {islem: "sil"}), kapat)) { cord.liste = cord.liste.filter(x => x.id !== s.id); cord.imza = ""; ciz(); }
+    });
+    b("mAyril", async () => {
+      if (!confirm(`${s.ad} sunucusundan ayrılınsın mı?`)) return;
+      if (await islemYap(() => api(`/api/sunucu/${s.id}`, {islem: "ayril"}), kapat)) { cord.liste = cord.liste.filter(x => x.id !== s.id); cord.imza = ""; ciz(); }
+    });
+  });
+}
+
+function sunucuDuzenle(s) {
+  let ikonSec = s.ikon;
+  altPanel(`<h2 style="margin-top:4px">Sunucuyu düzenle</h2>
+    <div class="ikonSec">${[...new Set([s.ikon, ...IKONLAR])].map(e => `<button data-ik="${esc(e)}" class="${e === s.ikon ? "secili" : ""}">${esc(e)}</button>`).join("")}</div>
+    <form id="fDuz" style="display:flex;gap:8px;margin-top:10px"><input class="giris" id="dAd" maxlength="40" value="${esc(s.ad)}"><button class="dugme" style="width:auto;padding:0 18px">Kaydet</button></form><div class="hata" id="dHata" hidden></div>`, (d, kapat) => {
+    d.querySelector(".ikonSec").onclick = e => { const b = e.target.closest("[data-ik]"); if (!b) return; ikonSec = b.dataset.ik; d.querySelectorAll("[data-ik]").forEach(x => x.classList.toggle("secili", x === b)); };
+    $("#fDuz").onsubmit = async e => { e.preventDefault(); const y = await islemYap(() => api(`/api/sunucu/${s.id}`, {islem: "duzenle", ad: $("#dAd").value.trim(), ikon: ikonSec}), kapat, $("#dHata")); if (y) sunucuGuncelle(y); };
+  });
+}
+
+function kanalEkleMenu(s, tur) {
+  altPanel(`<h2 style="margin-top:4px">Kanal ekle</h2>
+    <div class="sekmeler"><button class="cip" data-tur="metin"># Metin</button><button class="cip" data-tur="ses">🔊 Ses</button></div>
+    <form id="fKanal" style="display:flex;gap:8px"><input class="giris" id="kaAd" maxlength="30" placeholder="kanal-adi" autocomplete="off" autocapitalize="off"><button class="dugme" style="width:auto;padding:0 18px">Ekle</button></form><div class="hata" id="kaHata" hidden></div>`, (d, kapat) => {
+    const sec = t => { tur = t; d.querySelectorAll("[data-tur]").forEach(b => b.classList.toggle("secili", b.dataset.tur === t)); $("#kaAd").placeholder = t === "ses" ? "Oyun Odası" : "kanal-adi"; };
+    d.querySelectorAll("[data-tur]").forEach(b => b.onclick = () => sec(b.dataset.tur)); sec(tur);
+    $("#fKanal").onsubmit = async e => { e.preventDefault(); const y = await islemYap(() => api(`/api/sunucu/${s.id}/kanallar`, {ad: $("#kaAd").value.trim(), tur}), kapat, $("#kaHata")); if (y) sunucuGuncelle(y); };
+  });
+}
+
+function kanalMenu(s, k) {
+  altPanel(`<h2 style="margin-top:4px">${k.tur === "ses" ? "🔊" : "#"} ${esc(k.ad)}</h2>
+    <form id="fAd" style="display:flex;gap:8px"><input class="giris" id="yAd" maxlength="30" value="${esc(k.ad)}"><button class="dugme" style="width:auto;padding:0 18px">Kaydet</button></form><div class="hata" id="yHata" hidden></div>
+    ${k.global ? "" : `<div class="liste" style="margin-top:12px">${secenek("kSil", "🗑️", "Kanalı sil", "var(--kirmizi)")}</div>`}`, (d, kapat) => {
+    $("#fAd").onsubmit = async e => { e.preventDefault(); const y = await islemYap(() => api(`/api/kanal/${k.id}`, {islem: "adlandir", ad: $("#yAd").value.trim()}), kapat, $("#yHata")); if (y) sunucuGuncelle(y); };
+    const sil = d.querySelector("#kSil");
+    if (sil) sil.onclick = async () => { if (!confirm(`${k.ad} kanalı ve mesajları silinsin mi?`)) return; const y = await islemYap(() => api(`/api/kanal/${k.id}`, {islem: "sil"}), kapat); if (y) sunucuGuncelle(y); };
+  });
+}
+
+async function uyelerMenu(s) {
+  const kapat = altPanel(`<h2 style="margin-top:4px">Üyeler · ${s.uye_sayisi}</h2><div id="uL">${iskelet(3)}</div>`);
+  let d;
+  try { d = await api(`/api/sunucu/${s.id}/uyeler`); } catch (e) { $("#uL") && ($("#uL").innerHTML = hataKutusu(e.message)); return; }
+  const el = $("#uL"); if (!el) return;
+  d.uyeler.sort((a, b) => b.online - a.online);
+  el.innerHTML = `<div class="liste">${d.uyeler.map(u => `<div class="oge"><span data-p="${esc(u.ad)}" style="position:relative;cursor:pointer">${avatar(u.avatar)}${u.online ? '<span class="cevrim"></span>' : ""}</span>
+    <div class="esnek" data-p="${esc(u.ad)}" style="cursor:pointer"><div class="kalin">${esc(u.ad)}${u.sahip ? ' <span title="Sunucu sahibi">👑</span>' : ""}</div><div class="soluk kucuk tek">${esc(u.durum || (u.online ? "Çevrimiçi" : once(u.son_gorulme)))}</div></div>
+    ${s.sahip && !u.sahip && !s.ana ? `<button class="cip" data-at="${esc(u.ad)}">Çıkar</button>` : ""}</div>`).join("")}</div>`;
+  el.onclick = async e => {
+    const p = e.target.closest("[data-p]"), at = e.target.closest("[data-at]");
+    if (p) { kapat(); profilAc(p.dataset.p); }
+    if (at && confirm(`${at.dataset.at} sunucudan çıkarılsın mı?`)) { const y = await islemYap(() => api(`/api/sunucu/${s.id}`, {islem: "at", kullanici: at.dataset.at}), kapat); if (y) sunucuGuncelle(y); }
+  };
+}
+
+async function davetGoster(kod) {
+  let s;
+  try { s = await api("/api/davet/" + encodeURIComponent(kod)); } catch (e) { kisaBildir("⚠️ " + e.message); return; }
+  altPanel(`<div style="text-align:center;padding:6px 0 4px"><div class="sIkon" style="margin:0 auto;width:72px;height:72px;font-size:38px;border-radius:24px;background:${esc(s.renk)}40">${esc(s.ikon)}</div>
+    <div class="soluk kucuk" style="margin-top:12px">Bir sunucuya davet edildin</div><div style="font-size:22px;font-weight:700;margin:2px 0 4px">${esc(s.ad)}</div><div class="soluk kucuk">${s.uye_sayisi} üye</div></div>
+    <button class="dugme" id="dvKatil" style="margin-top:16px">Sunucuya katıl</button><div class="hata" id="dvHata" hidden></div>`, (d, kapat) => {
+    $("#dvKatil").onclick = async () => {
+      const y = await islemYap(() => api("/api/sunucular/katil", {davet: kod}), kapat, $("#dvHata"));
+      if (y) { cord.liste ||= []; sekme = "sohbet"; sohbetSekme = "sunucu"; cord.seciliId = y.id; depo.koy("cord_secili", y.id); sunucuGuncelle(y); }
+    };
+  });
+}
+
+// ---------------------------------------------------------------- metin kanalı
+async function kanalEkrani(el, e) {
+  el.innerHTML = `<div class="kanalUst"><div class="satir"><button class="geri" id="kGeri">←</button><span class="ki" style="width:22px;color:var(--soluk)">${kanalIkon({tur: "metin"})}</span>
+      <div class="esnek"><div class="kalin tek">${esc(e.ad)}</div><div class="kucuk soluk tek">${esc(e.sunucu)}${e.global ? " · Discord ile aynı oda" : ""}</div></div></div></div>
+    <div class="sohbet" id="kMesajlar" style="max-width:640px;margin:0 auto;padding:12px 12px 110px">${iskelet(4)}</div>
+    <div class="yaz" style="bottom:var(--alt)"><form id="kForm"><input class="giris" id="kGiris" placeholder="#${esc(e.ad)} kanalına yaz" maxlength="1000" autocomplete="off" enterkeyhint="send"><button class="dugme" aria-label="Gönder">➤</button></form></div>`;
+  $("#kGeri").onclick = ustGeri;
+  const kutu = $("#kMesajlar"), goruldu = new Set();
+  kutu.onclick = ev => { const p = ev.target.closest("[data-profil]"); if (p) profilAc(p.dataset.profil); };
+  let son = 0, ilk = true, oncekiYazar = null, oncekiZaman = 0;
+  const ekle = liste => {
+    if (ilk) { kutu.innerHTML = liste.length ? "" : `<div class="kanalBos"><div class="ki">#</div><div class="kalin" style="font-size:20px">#${esc(e.ad)} kanalına hoş geldin!</div><p class="soluk">Bu kanalın başlangıcı. İlk mesajı sen yaz 👋</p></div>`; ilk = false; }
+    const altta = el.scrollTop + el.clientHeight >= el.scrollHeight - 140;
     for (const m of liste) {
       if (goruldu.has(m.id)) continue;
-      goruldu.add(m.id); sohbetSon = Math.max(sohbetSon, m.id);
+      if (!goruldu.size) kutu.innerHTML = "";
+      goruldu.add(m.id); son = Math.max(son, m.id);
+      const devam = oncekiYazar === m.yazar + m.kaynak && m.zaman - oncekiZaman < 300;
+      oncekiYazar = m.yazar + m.kaynak; oncekiZaman = m.zaman;
+      const pr = m.kaynak !== "discord" ? ` data-profil="${esc(m.yazar)}"` : "";
       const d = document.createElement("div");
-      d.className = "mesaj" + (m.ben ? " ben" : "");
-      const pr = m.kaynak !== "discord" && !m.ben ? ` data-profil="${esc(m.yazar)}" style="cursor:pointer"` : "";
-      d.innerHTML = `${m.ben ? "" : `<span${pr}>${avatar(m.avatar)}</span>`}<div class="balon">${m.ben ? "" : `<div class="yazar"><span${pr}>${esc(m.yazar)}</span>${m.kaynak === "discord" ? ' <span class="soluk">· Discord</span>' : ""}</div>`}<div></div><div class="zaman">${saat(m.zaman)}</div></div>`;
-      d.querySelector(".balon > div:nth-last-child(2)").textContent = m.metin;
+      d.className = "kMesaj" + (devam ? " devam" : "");
+      d.innerHTML = devam ? `<span class="kmSaat">${saat(m.zaman)}</span><div class="kmMetin"></div>`
+        : `<span class="kmAv"${pr}>${avatar(m.avatar)}</span><div class="esnek"><div class="kmUst"><b${pr}>${esc(m.yazar)}</b>${m.kaynak === "discord" ? '<span class="rozet" style="color:var(--mavi);background:rgba(90,169,255,.14)">Discord</span>' : ""}<span class="soluk kucuk">${saat(m.zaman)}</span></div><div class="kmMetin"></div></div>`;
+      d.querySelector(".kmMetin").textContent = m.metin;
       kutu.appendChild(d);
     }
-    if (ilk || altta) scrollTo(0, document.body.scrollHeight);
+    gorulduYap(e.kid, son);
+    if (altta || liste.some(m => m.ben)) el.scrollTop = el.scrollHeight;
   };
-  const bu = ++sohbetDongu;
-  try {
-    const d = await api("/api/sohbet");
-    if (bu !== sohbetDongu) return;
-    sohbetSon = 0; ekle(d.mesajlar, true);
-  } catch (e) { kutu.innerHTML = hataKutusu(e.message, "ciz()"); return; }
-  $("#yazForm").onsubmit = async e => {
-    e.preventDefault();
-    const g = $("#yazGiris"), metin = g.value.trim();
+  const bu = ++dmDongu, yol = `/api/kanal/${e.kid}/mesajlar`;
+  try { const d = await api(yol); if (bu !== dmDongu) return; ekle(d.mesajlar); el.scrollTop = el.scrollHeight; }
+  catch (err) { kutu.innerHTML = hataKutusu(err.message); return; }
+  $("#kForm").onsubmit = async ev => {
+    ev.preventDefault();
+    const g = $("#kGiris"), metin = g.value.trim();
     if (!metin) return;
     g.value = "";
-    try { ekle([await api("/api/sohbet", {metin})]); scrollTo(0, document.body.scrollHeight); }
-    catch (err) { g.value = metin; alert(err.message); }
+    try { ekle([await api(yol, {metin})]); } catch (err) { g.value = metin; kisaBildir("⚠️ " + err.message); }
   };
-  // uzun yoklama: yeni mesaj gelince hemen düşer
   let bekleme = 2000;
-  while (bu === sohbetDongu) {
+  while (bu === dmDongu) {
     try {
-      const d = await api(`/api/sohbet?sonra=${sohbetSon}&bekle=25`);
-      if (bu !== sohbetDongu) break;
+      const d = await api(`${yol}?sonra=${son}&bekle=25`);
+      if (bu !== dmDongu) break;
       ekle(d.mesajlar); bekleme = 2000;
     } catch { await new Promise(r => setTimeout(r, bekleme)); bekleme = Math.min(bekleme * 2, 30000); }
   }
 }
+
+// ---------------------------------------------------------------- sesli kanal (ses.html çerçevede)
+const ses = {cerceve: null, kid: 0, kanal: "", sunucu: "", kisi: 0, sessiz: false, konusan: false};
+async function sesKatil(k) {
+  if (ses.cerceve && ses.kid === k.id) return sesAc();
+  if (ses.cerceve && !confirm(`Şu an ${ses.kanal} kanalındasın. ${k.ad} kanalına geçilsin mi?`)) return;
+  sesKapat(true);
+  let b;
+  try { b = await api("/api/ses/bilet", {kanal: k.id}); } catch (e) { kisaBildir("⚠️ " + e.message); return; }
+  const f = document.createElement("iframe");
+  f.id = "sesCerceve";
+  f.allow = "autoplay; microphone; camera; display-capture; fullscreen";
+  f.src = b.yol;
+  document.body.appendChild(f);
+  Object.assign(ses, {cerceve: f, kid: k.id, kanal: b.kanal, sunucu: b.sunucu, kisi: 1, sessiz: false});
+  sesBarCiz();
+}
+function sesAc() { ses.cerceve?.classList.remove("kucuk"); sesBarCiz(); }
+function sesKucult() { ses.cerceve?.classList.add("kucuk"); sesBarCiz(); cord.imza = ""; if (sekme === "sohbet" && $("#ust").hidden) cordYenile().then(() => ciz()).catch(() => {}); }
+function sesKomut(k) { ses.cerceve?.contentWindow.postMessage({dedokSesKomut: k}, location.origin); }
+function sesKapat(sessiz) {
+  ses.cerceve?.remove();
+  Object.assign(ses, {cerceve: null, kid: 0, kanal: "", kisi: 0});
+  sesBarCiz();
+  if (!sessiz && sekme === "sohbet" && $("#ust").hidden) cordYenile().then(() => ciz()).catch(() => {});
+}
+function sesBarCiz() {
+  let b = $("#sesBar");
+  const goster = ses.cerceve && ses.cerceve.classList.contains("kucuk");
+  if (!goster) { b?.remove(); return; }
+  if (!b) {
+    b = document.createElement("div"); b.id = "sesBar";
+    document.body.appendChild(b);
+    b.onclick = e => {
+      const d = e.target.closest("[data-sb]")?.dataset.sb;
+      if (d === "mik") sesKomut("mikrofon"); else if (d === "ayril") sesKomut("ayril"); else sesAc();
+    };
+  }
+  b.classList.toggle("konusuyor", ses.konusan);
+  b.innerHTML = `<span class="sbNokta"></span><div class="esnek" style="min-width:0"><div class="kalin tek" style="color:var(--yesil);font-size:14px">Seste · ${esc(ses.kanal)}</div><div class="soluk kucuk tek">${esc(ses.sunucu)} · ${ses.kisi} kişi</div></div>
+    <button data-sb="mik" class="sbD${ses.sessiz ? " kapali" : ""}" aria-label="Mikrofon">${ses.sessiz ? "🔇" : "🎙️"}</button><button data-sb="ayril" class="sbD kirmiziD" aria-label="Ayrıl">📞</button>`;
+}
+addEventListener("message", e => {
+  if (e.origin !== location.origin || !e.data?.dedokSes || !ses.cerceve || e.source !== ses.cerceve.contentWindow) return;
+  const m = e.data.dedokSes;
+  if (m.olay === "kucult") sesKucult();
+  else if (m.olay === "baglandi") { ses.kisi = m.kisi; ses.kanal = m.kanal || ses.kanal; ses.sunucu = m.sunucu || ses.sunucu; sesBarCiz(); }
+  else if (m.olay === "kisiler") { ses.kisi = m.kisi; sesBarCiz(); }
+  else if (m.olay === "durum") { ses.sessiz = m.sessiz; sesBarCiz(); }
+  else if (m.olay === "konusan") { const k = m.idler.length > 0; if (k !== ses.konusan) { ses.konusan = k; $("#sesBar")?.classList.toggle("konusuyor", k); } }
+  else if (m.olay === "ayrildi") { if (m.neden) sesAc(); else sesKapat(); }
+  else if (m.olay === "kapat") sesKapat();
+});
 
 // ---------------------------------------------------------------- keşfet
 function kesfetEkrani() {
@@ -773,6 +1136,7 @@ function ustCiz() {
   u.hidden = false; document.body.style.overflow = "hidden"; u.scrollTop = 0;
   if (e.tur === "profil") profilSayfasi(u, e.ad, true);
   else if (e.tur === "dm") dmEkrani(u, e.ad);
+  else if (e.tur === "kanal") kanalEkrani(u, e);
   else profilDuzenle(u);
 }
 const profilAc = ad => ustAc({tur: "profil", ad});
@@ -871,9 +1235,9 @@ async function profilEkrani() {
 
 // ---------------------------------------------------------------- arkadaşlar
 async function arkadaslarEkrani(mesaj = "") {
-  $("#kok").innerHTML = `<div class="sayfa">${sohbetSekmeleri()}
+  cordKabuk(`${sohbetSekmeleri()}
     <form id="aEkle" style="display:flex;gap:8px"><input class="giris" id="aAd" maxlength="20" placeholder="Kullanıcı adıyla arkadaş ekle" autocomplete="off" autocapitalize="off"><button class="dugme" style="width:auto;padding:0 18px">Ekle</button></form>
-    <p class="soluk kucuk" style="margin:8px 6px">${esc(mesaj)}</p><div id="aListe">${iskelet(3)}</div></div>`;
+    <p class="soluk kucuk" style="margin:8px 6px">${esc(mesaj)}</p><div id="aListe">${iskelet(3)}</div>`);
   sohbetSekmeBagla();
   const islem = async (ad, i, bildir) => {
     try {
@@ -899,10 +1263,10 @@ async function arkadaslarEkrani(mesaj = "") {
 
 // ---------------------------------------------------------------- mesajlar (DM listesi)
 async function dmListesi() {
-  $("#kok").innerHTML = `<div class="sayfa">${sohbetSekmeleri()}<div id="dmL">${iskelet(3)}</div></div>`;
+  cordKabuk(`${sohbetSekmeleri()}<div id="dmL">${iskelet(3)}</div>`);
   sohbetSekmeBagla();
   const bu = ++sohbetDongu;
-  while (bu === sohbetDongu && sekme === "sohbet") {
+  while (bu === sohbetDongu && sekme === "sohbet" && sohbetSekme === "dm") {
     try {
       const d = await api("/api/dm");
       if (bu !== sohbetDongu) return;
@@ -985,7 +1349,7 @@ function iosIpucu(zorla) {
   d.id = "ipucu";
   d.innerHTML = uygulamaGibi
     ? `<button aria-label="Kapat">×</button><b>✅ Zaten uygulama olarak açıksın!</b>`
-    : `<button aria-label="Kapat">×</button><b>Dedokistan'ı iPhone'una uygulama gibi ekle</b>
+    : `<button aria-label="Kapat">×</button><b>DedokCord'u iPhone'una uygulama gibi ekle</b>
        <ol style="margin:8px 0 0;padding-left:20px;line-height:1.6">
          <li>Safari'de alttaki <b>Paylaş</b> düğmesine dokun <span style="font-size:18px">⎋</span> (kare ve yukarı ok)</li>
          <li><b>Ana Ekrana Ekle</b>'yi seç</li>
@@ -996,8 +1360,15 @@ function iosIpucu(zorla) {
   if (yer) { d.className = "gomulu"; yer.appendChild(d); } else document.body.appendChild(d);
 }
 
+function davetBak() {
+  const k = depo.al("bekleyen_davet");
+  if (token && k) { depo.koy("bekleyen_davet", null); davetGoster(k); }
+}
+
 // ---------------------------------------------------------------- başlat
 (async () => {
+  const davetQ = new URLSearchParams(location.search).get("davet");
+  if (davetQ) { depo.koy("bekleyen_davet", davetQ); history.replaceState(null, "", "/"); }
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
   if (token) {
     try { ben = await api("/api/ben"); } catch (e) { if (e.kod !== 401) ben = null; }
@@ -1005,6 +1376,7 @@ function iosIpucu(zorla) {
   kis.baslat();
   ciz();
   if (token) { setTimeout(() => iosIpucu(false), 1500); sayaclar(); }
+  davetBak();
   setInterval(() => { if (token && !document.hidden) sayaclar(); }, 20000);
   // online görünmek için arada bir "buradayım"
   setInterval(() => { if (token && !document.hidden) api("/api/ben").then(k => ben = k).catch(() => {}); }, 45000);

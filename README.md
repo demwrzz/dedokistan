@@ -42,16 +42,26 @@ Repoda bir `Dockerfile` var; Railway bunu kullanarak müzik için gereken **ffmp
 | `DATA_DIR` | Uygulama hesaplarının ve sohbetin saklandığı klasör (varsayılan: `/data` varsa orası). |
 | `UYGULAMA_SOHBET_KANAL` | Uygulama sohbetinin bağlı olduğu Discord kanalı (varsayılan `uygulama-sohbet`, bot kendisi açar). |
 | `NASA_API_KEY` | `.nasa` için kendi anahtarın (varsayılan `DEMO_KEY`, https://api.nasa.gov) |
+| `TURN_URL` | Opsiyonel. Sesli sohbet için TURN sunucusu, virgülle birden fazla (örn. `turn:turn.ornek.com:3478,turns:turn.ornek.com:443`). Mobil internette bağlantı kurulamayan kişiler için gerekir. |
+| `TURN_KULLANICI`, `TURN_SIFRE` | TURN sunucusunun kullanıcı adı ve şifresi. |
 
 ---
 
-## 📱 Dedokistan Uygulaması (Android, Windows, iPhone)
+## 📱 DedokCord (Android, Windows, iPhone)
 
-Hesaplı ve online bir uygulama. Bot Railway'de çalışırken aynı zamanda uygulamanın sunucusudur. Telefonda, bilgisayarda ve iPhone'da aynı hesapla girilir.
+Dedokistan'ın kendi sohbet uygulaması: **sunucular, metin ve sesli kanallar, kamera ve ekran paylaşımı**. Hesaplı ve online. Bot Railway'de çalışırken aynı zamanda uygulamanın sunucusudur. Telefonda, bilgisayarda ve iPhone'da aynı hesapla girilir.
 
 **Neler var?**
-- 💬 **Global sohbet:** Discord'daki `📱・uygulama-sohbet` kanalıyla iki yönlü bağlı.
-- ✉️ **Özel mesajlar (DM)** ve 👥 **arkadaşlık** (istek gönder, kabul et).
+- 🏰 **Sunucular:** soldaki şeritten sunucu kur (ad + simge), davet bağlantısıyla arkadaşlarını çağır. Herkes otomatik olarak **Dedokistan** sunucusunda.
+  - Sunucu sahibi kanal ekler, kanalı yeniden adlandırır ya da siler, sunucuyu düzenler, üyeyi çıkarır, davet bağlantısını yeniler.
+  - Davet bağlantısı: `https://<adres>/davet/<kod>`. Açınca "Sunucuya katıl" kartı çıkar. Uygulamada **+ → Davetle katıl** kısmına kod ya da bağlantı da yapıştırılabilir.
+- `#` **Metin kanalları:** okunmamış kanallar kalın görünür. Dedokistan'ın **#genel** kanalı Discord'daki `📱・uygulama-sohbet` kanalıyla iki yönlü bağlı.
+- 🔊 **Sesli kanallar:** dokun ve katıl. Kimin seste olduğu, kimin konuştuğu, kimin sesi kapalı kanal listesinde görünür.
+  - 🎙️ Mikrofon ve 🎧 kulaklık kapatma, 📷 kamera, 🖥️ **ekran paylaşımı** (bilgisayar tarayıcısında), kişi başı ses ayarı.
+  - Kanaldan çıkmadan küçültülür, altta **"Seste"** barı kalır; uygulamada gezinirken ses devam eder. Android'de telefon kilitliyken de sürer.
+  - Bir kanalda en fazla 10 kişi. Ses doğrudan kişiler arasında gider (WebRTC); bot sadece bağlantıyı kurar.
+  - PC uygulamasında sesli kanal tarayıcıda açılır (ekran paylaşımı orada çalışır). iPhone'da web uygulamasının içinde açılır.
+- ✉️ **Özel mesajlar (DM)** ve 👥 **arkadaşlık:** şeridin en üstündeki mesaj simgesinden.
 - 🟢 **Online:** kimin çevrimiçi olduğunu gösterir.
 - 🙂 **Profil:** avatar, hakkımda, profil kapağı ve rozetler. Başkalarının profiline de bakılabilir.
 - 🧭 **Keşfet:**
@@ -64,8 +74,10 @@ Hesaplı ve online bir uygulama. Bot Railway'de çalışırken aynı zamanda uyg
 - 🆕 **Yenilikler ekranı** ve **kendini güncelleme:** yeni sürüm çıkınca "Şimdi güncelle" kartı çıkar, hesabın gitmez.
 - 🔔 **Bildirimler:** uygulama kapalıyken bile mesaj gelince haber verir.
 
+> **Sesli sohbet bağlanmıyorsa:** bazı mobil operatörler kişiler arası doğrudan bağlantıya izin vermez. O zaman bir TURN sunucusu gerekir: Railway değişkenlerine `TURN_URL`, `TURN_KULLANICI`, `TURN_SIFRE` ekle (yukarıdaki tabloya bak). Wi-Fi'de genelde gerekmez.
+
 ### Kurulum (bir kere)
-1. **Railway → servis → Settings → Networking → Generate Domain**. Port sorarsa `8080` yaz. Çıkan adres (örn. `dedokistan-production.up.railway.app`) uygulamanın sunucu adresidir. Tarayıcıda açınca Dedokistan web uygulamasının giriş ekranı açılmalı.
+1. **Railway → servis → Settings → Networking → Generate Domain**. Port sorarsa `8080` yaz. Çıkan adres (örn. `dedokistan-production.up.railway.app`) uygulamanın sunucu adresidir. Tarayıcıda açınca DedokCord'un giriş ekranı açılmalı.
 2. **Yedekleme otomatik, bir şey yapmana gerek yok.** Bot hesapları ve sohbeti her değişiklikten sonra (en geç 1 dk içinde) Discord'da kendi açtığı gizli **`🔒・dedokistan-yedek`** kanalına yedekler. Railway botu yeniden başlattığında oradan geri yükler.
    - Bu kanalı **silme**.
    - Botun **Kanalları Yönet** izni olmalı.
@@ -96,10 +108,11 @@ App Store olmadan iPhone'a kurmanın yolu: bot kendi adresinde web uygulaması d
 | Klasör | İçerik |
 |---|---|
 | `bot.py`, `cogs/` | Discord botu; `cogs/mobil.py` uygulamanın sunucusu (API + web sayfası) |
+| `cord.py` | DedokCord: sunucular, kanallar, davetler ve sesli kanal bağlantısı (WebSocket) |
 | `android/ortak/` | Telefon ve PC'nin ortak arayüzü (Compose) |
 | `android/app/` | Android'e özel kısım |
 | `android/masaustu/` | Windows'a özel kısım |
-| `web/` | iPhone web uygulaması (`index.html`, `manifest.webmanifest`, `sw.js`) |
+| `web/` | iPhone web uygulaması (`index.html`, `manifest.webmanifest`, `sw.js`) ve sesli kanal sayfası (`ses.html`) |
 | `roblox/` | Roblox oyunları |
 
 ---

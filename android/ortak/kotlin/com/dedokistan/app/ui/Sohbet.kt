@@ -39,43 +39,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** Kanal mesaj akışı: uzun yoklama, gruplanmış balonlar, yazma kutusu. */
 @Composable
-fun SohbetEkrani(ben: Kullanici) {
-    var sekme by rememberSaveable { mutableIntStateOf(0) }
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 10.dp)) {
-            Text("Sohbet", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SekmeHap("Global", sekme == 0, 0) { sekme = 0 }
-                SekmeHap("Mesajlar", sekme == 1, Sosyal.dmSayi) { sekme = 1 }
-                SekmeHap("Arkadaşlar", sekme == 2, Sosyal.istekSayi) { sekme = 2 }
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Cizgi))
-        Crossfade(sekme, animationSpec = tween(200), label = "sohbetSekme") { s ->
-            when (s) {
-                0 -> GlobalSohbet(ben)
-                1 -> MesajlarListesi()
-                else -> ArkadaslarEkrani()
-            }
-        }
-    }
-}
-
-@Composable
-private fun SekmeHap(metin: String, secili: Boolean, sayi: Int, onClick: () -> Unit) {
-    Box(Modifier.padding(top = 4.dp, end = 6.dp)) {
-        Hap(secili, metin, onClick = onClick)
-        if (sayi > 0) Text(
-            "$sayi", Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp).border(2.dp, Arka, CircleShape).clip(CircleShape).background(Pembe).padding(horizontal = 6.dp),
-            color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-        )
-    }
-}
-
-@Composable
-private fun GlobalSohbet(ben: Kullanici) {
+fun SohbetAkisi(yol: String, yerTutucu: String, sinir: Int, bosMetin: String, okundu: (Long) -> Unit = {}) {
     val mesajlar = remember { mutableStateListOf<Mesaj>() }
     var yazi by remember { mutableStateOf("") }
     var hata by remember { mutableStateOf<String?>(null) }
@@ -89,18 +55,18 @@ private fun GlobalSohbet(ben: Kullanici) {
         yeni.filter { it.id !in varOlan }.let { if (it.isNotEmpty()) mesajlar.addAll(it) }
     }
 
-    // Sohbet ekrandayken bildirim gösterme, birikenleri temizle
-    SohbetGorunurlukKancasi()
-
     // Yeni mesajları uzun yoklamayla çek: sunucu mesaj gelince anında cevap verir
-    LaunchedEffect(Unit) {
+    LaunchedEffect(yol) {
+        var alindi = false
         while (true) {
             val son = mesajlar.lastOrNull()?.id ?: 0
             try {
-                val r = Api.get("/api/sohbet?sonra=$son&bekle=20").getJSONArray("mesajlar").harita(Mesaj::json)
+                val r = Api.get(if (!alindi) yol else "$yol?sonra=$son&bekle=20").getJSONArray("mesajlar").harita(Mesaj::json)
                 ekle(r)
+                alindi = true
                 hata = null
-                delay(if (son == 0L) 3000 else 250)
+                mesajlar.lastOrNull()?.let { okundu(it.id) }
+                delay(250)
             } catch (e: ApiHata) { hata = e.message; delay(3000) }
             ilkYukleme = false
         }
@@ -115,21 +81,21 @@ private fun GlobalSohbet(ben: Kullanici) {
         gonderiyor = true
         kapsam.launch {
             try {
-                ekle(listOf(Mesaj.json(Api.post("/api/sohbet", JSONObject().put("metin", m)))))
+                ekle(listOf(Mesaj.json(Api.post(yol, JSONObject().put("metin", m)))))
                 yazi = ""
             } catch (e: ApiHata) { hata = e.message } finally { gonderiyor = false }
         }
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        Row(Modifier.fillMaxWidth().background(Yuzey).padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(6.dp).clip(CircleShape).background(if (hata == null) Yesil else Kirmizi))
+        if (hata != null) Row(Modifier.fillMaxWidth().background(Yuzey).padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(Kirmizi))
             Spacer(Modifier.width(6.dp))
-            Text(if (hata == null) "Uygulama ve Discord aynı odada" else "Bağlantı yeniden kuruluyor…", color = Soluk, fontSize = 12.sp)
+            Text("Bağlantı yeniden kuruluyor…", color = Soluk, fontSize = 12.sp)
         }
         Box(Modifier.weight(1f)) {
             if (ilkYukleme && mesajlar.isEmpty()) YukleniyorListe(5, 54)
-            else if (mesajlar.isEmpty()) BosDurum(Icons.Rounded.ChatBubbleOutline, "Henüz mesaj yok", "İlk mesajı sen yaz.", Modifier.align(Alignment.Center))
+            else if (mesajlar.isEmpty()) BosDurum(Icons.Rounded.ChatBubbleOutline, bosMetin, "İlk mesajı sen yaz 👋", Modifier.align(Alignment.Center))
             LazyColumn(state = liste, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)) {
                 itemsIndexed(mesajlar, key = { _, m -> m.id }) { i, m ->
                     val onceki = mesajlar.getOrNull(i - 1)
@@ -150,9 +116,9 @@ private fun GlobalSohbet(ben: Kullanici) {
                     .padding(horizontal = 18.dp, vertical = 12.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                if (yazi.isEmpty()) Text("Mesaj yaz", color = Soluk2, fontSize = 15.sp)
+                if (yazi.isEmpty()) Text(yerTutucu, color = Soluk2, fontSize = 15.sp, maxLines = 1)
                 androidx.compose.foundation.text.BasicTextField(
-                    yazi, { yazi = it.take(500) }, Modifier.fillMaxWidth(),
+                    yazi, { yazi = it.take(sinir) }, Modifier.fillMaxWidth(),
                     textStyle = LocalTextStyle.current.copy(color = Metin, fontSize = 15.sp), maxLines = 5,
                     cursorBrush = androidx.compose.ui.graphics.SolidColor(Pembe),
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Send),

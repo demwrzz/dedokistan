@@ -27,10 +27,10 @@ fun main() {
 
         if (trayVar) {
             Tray(
-                icon = ikon, state = tray, tooltip = "Dedokistan",
+                icon = ikon, state = tray, tooltip = "DedokCord",
                 onAction = { gorunur = true },
                 menu = {
-                    Item("Dedokistan'ı aç", onClick = { gorunur = true })
+                    Item("DedokCord'u aç", onClick = { gorunur = true })
                     Separator()
                     Item("Çıkış", onClick = ::exitApplication)
                 },
@@ -43,12 +43,12 @@ fun main() {
                     gorunur = false
                     if (!Api.depo.mantik("tray_bilgi", false)) {
                         Api.depo.mantikKoy("tray_bilgi", true)
-                        Platform.bildirimGoster("Dedokistan arka planda çalışıyor", "Mesaj gelince haber vereceğim. Tamamen kapatmak için sağ alttaki simgeye sağ tıkla → Çıkış.")
+                        Platform.bildirimGoster("DedokCord arka planda çalışıyor", "Mesaj gelince haber vereceğim. Tamamen kapatmak için sağ alttaki simgeye sağ tıkla → Çıkış.")
                     }
                 } else exitApplication()
             },
             visible = gorunur,
-            title = "Dedokistan",
+            title = "DedokCord",
             icon = ikon,
             state = rememberWindowState(size = DpSize(480.dp, 900.dp), position = WindowPosition(Alignment.Center)),
         ) {

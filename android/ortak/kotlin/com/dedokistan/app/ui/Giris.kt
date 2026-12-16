@@ -102,8 +102,8 @@ fun GirisEkrani(onGiris: (Kullanici) -> Unit) {
         Spacer(Modifier.height(24.dp))
         Logo()
         Spacer(Modifier.height(22.dp))
-        Text("Dedokistan", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, modifier = Modifier.belir(1))
-        Text("Sunucunun her şeyi, tek uygulamada.", color = Soluk, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp).belir(2))
+        Text("DedokCord", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, modifier = Modifier.belir(1))
+        Text("Sunucular, sesli sohbet ve ekran paylaşımı.", color = Soluk, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp).belir(2))
         Spacer(Modifier.height(32.dp))
 
         Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().belir(3)) {

@@ -60,7 +60,7 @@ compose.desktop {
             targetFormats(TargetFormat.Exe)
             packageName = "Dedokistan"
             packageVersion = "1.0.$surumKodu"
-            description = "Dedokistan"
+            description = "DedokCord"
             vendor = "Dedokistan"
             modules("java.instrument", "java.management", "java.naming", "java.prefs", "java.sql", "jdk.crypto.ec", "jdk.unsupported")
             windows {

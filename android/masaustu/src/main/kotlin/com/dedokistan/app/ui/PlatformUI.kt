@@ -79,3 +79,9 @@ fun RobloxTarayici(url: String, kapat: () -> Unit) {
         kapat()
     }
 }
+
+/** PC'de sesli kanal (ekran paylaşımıyla birlikte) varsayılan tarayıcıda açılır. */
+const val SES_UYGULAMADA = false
+
+@Composable
+fun SesKatmani() {}

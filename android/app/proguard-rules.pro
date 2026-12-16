@@ -4,3 +4,9 @@
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
 
+
+# ses.html köprüsü (DedokHost)
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keepattributes JavascriptInterface

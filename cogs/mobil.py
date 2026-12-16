@@ -1,4 +1,4 @@
-"""Dedokistan mobil uygulaması için online API.
+"""DedokCord (Dedokistan uygulaması) için online API.
 
 Bot ile aynı süreçte, Railway'in verdiği $PORT üzerinde çalışan bir aiohttp web sunucusu:
   - Hesap sistemi (kayıt / giriş / profil), online kullanıcılar
@@ -35,6 +35,7 @@ from aiohttp import web
 from discord.ext import commands, tasks
 
 from utils import APIError, BROWSER_UA
+from cord import CordMixin, ana_sunucu_kur
 
 log = logging.getLogger("dedokistan.mobil")
 
@@ -48,6 +49,7 @@ API_SURUM = 1
 WEB_KLASORU = Path(__file__).resolve().parent.parent / "web"
 WEB_DOSYALARI = {
     "manifest.webmanifest": ("application/manifest+json", "no-cache"),
+    "ses.html": ("text/html; charset=utf-8", "no-cache"),
     "sw.js": ("text/javascript", "no-cache"),
     "ikon-180.png": ("image/png", "public, max-age=604800"),
     "ikon-192.png": ("image/png", "public, max-age=604800"),
@@ -175,6 +177,7 @@ class DB:
             if sutun not in var:
                 self.c.execute(f"ALTER TABLE kullanicilar ADD COLUMN {sutun} {tanim}")
         self.c.commit()
+        ana_sunucu_kur(self.c)
 
     def bos(self) -> bool:
         return not self.bir("SELECT 1 FROM kullanicilar LIMIT 1") and not self.bir("SELECT 1 FROM mesajlar LIMIT 1")
@@ -261,7 +264,7 @@ ROZETLER = [
 ROZET_SOZLUK = {r[0]: r for r in ROZETLER}
 
 
-class Mobil(commands.Cog, name="Mobil Uygulama"):
+class Mobil(CordMixin, commands.Cog, name="Mobil Uygulama"):
     """Android uygulaması için online sunucu."""
 
     emoji = "📱"
@@ -278,6 +281,7 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         self.yedek_kilit = asyncio.Lock()
         self.son_yedek = 0                 # en son yedeklenen değişiklik sayacı
         self.yedek_hata_bildirildi = False
+        self.cord_baslat()
 
     # ----------------------------- yaşam döngüsü ------------------------ #
     async def cog_load(self):
@@ -313,6 +317,7 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         r.add_get("/api/roblox/avatar", self.roblox_avatar)
         r.add_get("/api/roblox/ayar", self.roblox_ayar)
         r.add_get("/api/valorant", self.valorant)
+        self.cord_yollari(r)
         self.runner = web.AppRunner(app, access_log=None)
         await self.runner.setup()
         await web.TCPSite(self.runner, "0.0.0.0", PORT).start()
@@ -994,16 +999,16 @@ class Mobil(commands.Cog, name="Mobil Uygulama"):
         )
         self._mesaj_haber()
 
-    @commands.command(name="uygulama", aliases=["app", "apk", "mobil"], brief="Dedokistan Android uygulamasını indir")
+    @commands.command(name="uygulama", aliases=["app", "apk", "mobil"], brief="DedokCord uygulamasını indir")
     async def uygulama(self, ctx: commands.Context):
         simdi = int(time.time())
         online = self.db.bir("SELECT COUNT(*) n FROM kullanicilar WHERE son_gorulme > ?", simdi - ONLINE_SANIYE)["n"]
         uye = self.db.bir("SELECT COUNT(*) n FROM kullanicilar")["n"]
         e = discord.Embed(
-            title="📱💻 Dedokistan Uygulaması (Telefon + PC)",
+            title="📱💻 DedokCord (Telefon + PC + iPhone)",
             description=(
-                "Hesap aç, **global sohbete** katıl, kim online gör; hava, deprem, haber, "
-                "Roblox ve Valorant hepsi cebinde!\n\n"
+                "Kendi **sunucunu** kur, arkadaşlarını davet et, **metin ve sesli kanallarda** takıl; "
+                "**kamera** ve **ekran paylaşımı** da var. Hava, deprem, haber, Roblox ve Valorant da cebinde!\n\n"
                 f"**[⬇️ İndirme sayfası]({APK_LINK})** — telefon için APK, Windows için .exe\n"
                 f"💬 Uygulama sohbeti Discord'da: {' '.join(c.mention for c in self._sohbet_kanallari() if c.guild == ctx.guild) or '`#uygulama-sohbet`'}"
             ),

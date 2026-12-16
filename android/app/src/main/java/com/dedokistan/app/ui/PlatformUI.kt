@@ -34,6 +34,7 @@ import com.dedokistan.app.*
 import java.io.File
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 
 @Composable
 fun GeriTusu(aktif: Boolean, f: () -> Unit) = BackHandler(aktif, f)
@@ -249,3 +250,96 @@ fun RobloxTarayici(url: String, kapat: () -> Unit) {
     }
     }
 }
+
+// ============================== sesli kanal ============================== //
+
+/** Android'de sesli kanal uygulamanın içinde açılır (WebView, WebRTC). */
+const val SES_UYGULAMADA = true
+
+/**
+ * ses.html'i taşıyan kalıcı WebView. Küçültülünce görünmez olur ama çalışmaya devam eder,
+ * böylece başka ekranlara geçerken ses kesilmez. Arka planda mikrofon için ön plan servisi açılır.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun SesKatmani() {
+    val o = Ses.oturum ?: return
+    val ctx = LocalContext.current
+    var bekleyen by remember { mutableStateOf<android.webkit.PermissionRequest?>(null) }
+    val izinIste = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { sonuc ->
+        val r = bekleyen ?: return@rememberLauncherForActivityResult
+        bekleyen = null
+        val verilen = r.resources.filter { kaynak ->
+            when (kaynak) {
+                android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE -> sonuc[Manifest.permission.RECORD_AUDIO] ?: izinVar(ctx, Manifest.permission.RECORD_AUDIO)
+                android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE -> sonuc[Manifest.permission.CAMERA] ?: izinVar(ctx, Manifest.permission.CAMERA)
+                else -> false
+            }
+        }
+        if (verilen.isEmpty()) r.deny() else r.grant(verilen.toTypedArray())
+        if (verilen.contains(android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE)) SesServisi.baslat(ctx)
+    }
+    BackHandler(!Ses.kucuk) { Ses.kucuk = true }
+    DisposableEffect(o.anahtar) {
+        onDispose { SesServisi.durdur(ctx) }
+    }
+    LaunchedEffect(Ses.oturum?.kanal, Ses.kisi) { SesServisi.guncelle(ctx) }
+    val gorunum = if (Ses.kucuk) Modifier.size(1.dp).graphicsLayerAlpha() else Modifier.fillMaxSize()
+    key(o.anahtar) {
+        androidx.compose.ui.viewinterop.AndroidView(
+            factory = { c ->
+                android.webkit.WebView(c).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.mediaPlaybackRequiresUserGesture = false
+                    setBackgroundColor(android.graphics.Color.parseColor("#09090B"))
+                    val ana = android.os.Handler(android.os.Looper.getMainLooper())
+                    addJavascriptInterface(object {
+                        @android.webkit.JavascriptInterface
+                        fun olay(js: String) { ana.post { runCatching { Ses.olay(org.json.JSONObject(js)) } } }
+                    }, "DedokHost")
+                    val sunucuHost = Uri.parse(Api.sunucu).host
+                    webChromeClient = object : android.webkit.WebChromeClient() {
+                        override fun onPermissionRequest(r: android.webkit.PermissionRequest) {
+                            ana.post {
+                                if (r.origin.host != sunucuHost) { r.deny(); return@post }
+                                val gerekli = r.resources.mapNotNull {
+                                    when (it) {
+                                        android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE -> Manifest.permission.RECORD_AUDIO
+                                        android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE -> Manifest.permission.CAMERA
+                                        else -> null
+                                    }
+                                }
+                                val eksik = gerekli.filter { !izinVar(ctx, it) }
+                                if (eksik.isEmpty()) {
+                                    val izinli = r.resources.filter { it == android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE || it == android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE }
+                                    if (izinli.isEmpty()) r.deny() else r.grant(izinli.toTypedArray())
+                                    if (gerekli.contains(Manifest.permission.RECORD_AUDIO)) SesServisi.baslat(ctx)
+                                } else {
+                                    bekleyen?.deny()
+                                    bekleyen = r
+                                    izinIste.launch(eksik.toTypedArray())
+                                }
+                            }
+                        }
+                    }
+                    webViewClient = object : android.webkit.WebViewClient() {
+                        override fun shouldOverrideUrlLoading(v: android.webkit.WebView, r: android.webkit.WebResourceRequest): Boolean {
+                            if (r.url.host == sunucuHost) return false
+                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, r.url)) }
+                            return true
+                        }
+                    }
+                    Ses.komutGonder = { k -> evaluateJavascript("window.dedokKomut&&window.dedokKomut(${org.json.JSONObject.quote(k)})", null) }
+                    loadUrl(o.url)
+                }
+            },
+            onRelease = { w -> w.loadUrl("about:blank"); w.destroy() },
+            modifier = gorunum,
+        )
+    }
+}
+
+private fun Modifier.graphicsLayerAlpha(): Modifier = this.then(Modifier.graphicsLayer { alpha = 0f })
+private fun izinVar(ctx: Context, izin: String) =
+    androidx.core.content.ContextCompat.checkSelfPermission(ctx, izin) == android.content.pm.PackageManager.PERMISSION_GRANTED
