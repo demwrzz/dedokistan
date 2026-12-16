@@ -4,7 +4,6 @@ on:
   push:
     paths:
       - "android/**"
-      - "web/k3d/**"
       - ".github/workflows/android.yml"
   workflow_dispatch:
 

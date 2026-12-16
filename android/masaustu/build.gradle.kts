@@ -36,15 +36,6 @@ val surumBilgisi by tasks.registering {
     }
 }
 
-// 3D kukla (web/k3d): derlenmiş sayfa ve varlıklar jar'ın içine (k3d/ altında)
-val k3dKopyala by tasks.registering(Sync::class) {
-    from(rootProject.file("../web/k3d")) {
-        include("index.html", "k3d.js", "v/**")
-    }
-    into(layout.buildDirectory.dir("k3d/k3d"))
-}
-sourceSets["main"].resources.srcDir(files(layout.buildDirectory.dir("k3d")).builtBy(k3dKopyala))
-
 kotlin {
     sourceSets["main"].kotlin.srcDir("../ortak/kotlin")
     sourceSets["main"].kotlin.srcDir(surumBilgisi)
@@ -71,7 +62,7 @@ compose.desktop {
             packageVersion = "1.0.$surumKodu"
             description = "Dedokistan"
             vendor = "Dedokistan"
-            modules("java.instrument", "java.management", "java.naming", "java.prefs", "java.sql", "jdk.crypto.ec", "jdk.httpserver", "jdk.unsupported")
+            modules("java.instrument", "java.management", "java.naming", "java.prefs", "java.sql", "jdk.crypto.ec", "jdk.unsupported")
             windows {
                 iconFile.set(project.file("ikon.ico"))
                 menuGroup = "Dedokistan"

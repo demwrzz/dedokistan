@@ -45,49 +45,62 @@ Repoda bir `Dockerfile` var; Railway bunu kullanarak müzik için gereken **ffmp
 
 ---
 
-## 📱 Dedokistan Android Uygulaması (online)
+## 📱 Dedokistan Uygulaması (Android, Windows, iPhone)
 
-Telefonda çalışan, **hesaplı ve online** uygulama. Bot, Railway'de aynı zamanda uygulamanın sunucusu olarak çalışır.
+Hesaplı ve online bir uygulama. Bot Railway'de çalışırken aynı zamanda uygulamanın sunucusudur. Telefonda, bilgisayarda ve iPhone'da aynı hesapla girilir.
 
-**Özellikler:** kayıt / giriş • 💬 global sohbet (Discord'daki `📱・uygulama-sohbet` kanalıyla **iki yönlü** bağlı) • 🟢 kim online listesi • profil (avatar + hakkımda) • 🎄 yılbaşı sayacı • 🪙 kripto (canlı grafik) • 💵 döviz/altın • 🌤️ hava • 🌍 deprem • 📰 haber • 🎮 Roblox top oyunlar • 🔫 Valorant skin fiyatları. Animasyonlu koyu tema.
+**Neler var?**
+- 💬 **Global sohbet:** Discord'daki `📱・uygulama-sohbet` kanalıyla iki yönlü bağlı.
+- ✉️ **Özel mesajlar (DM)** ve 👥 **arkadaşlık** (istek gönder, kabul et).
+- 🟢 **Online:** kimin çevrimiçi olduğunu gösterir.
+- 🙂 **Profil:** avatar, hakkımda, profil kapağı ve rozetler. Başkalarının profiline de bakılabilir.
+- 🧭 **Keşfet:**
+  - 🌤️ Hava: 5 günlük tahmin
+  - 🌍 Son depremler
+  - 📰 Haberler
+  - 🎮 Roblox: limitedlar, avatarda dene, en çok oynanan oyunlar
+  - 🔫 Valorant: skin fiyatları ve oyun içi videolar
+- 🎄 **Yılbaşı:** geri sayım ve kış teması (kar, kızak, ışıklar). Profil'den kapatılabilir.
+- 🆕 **Yenilikler ekranı** ve **kendini güncelleme:** yeni sürüm çıkınca "Şimdi güncelle" kartı çıkar, hesabın gitmez.
+- 🔔 **Bildirimler:** uygulama kapalıyken bile mesaj gelince haber verir.
 
 ### Kurulum (bir kere)
-1. **Railway → servis → Settings → Networking → Generate Domain**. Port sorarsa `8080` yaz. Çıkan adres (örn. `dedokistan-production.up.railway.app`) uygulamanın sunucu adresidir. Tarayıcıda açınca Dedokistan web uygulaması (giriş ekranı) açılmalı.
-2. **Yedekleme otomatik, bir şey yapmana gerek yok.** Bot hesapları ve sohbeti her değişiklikten sonra (en geç 1 dk içinde) Discord'da kendi açtığı gizli **`🔒・dedokistan-yedek`** kanalına yedekler, Railway botu yeniden başlattığında oradan geri yükler. Bu kanalı **silme**. Botun **Kanalları Yönet** izni olmalı. Hemen yedek almak için: `.yedekal` (sadece admin). *(İstersen Railway'de `/data` yoluna bir Volume da bağlayabilirsin, şart değil.)*
-3. Railway adresini **`android/sunucu.txt`** dosyasına yaz (ya da GitHub → Settings → Secrets and variables → Actions → Variables → `DEDOKISTAN_SUNUCU`). Adres gömülü olunca uygulama girişte **sunucu sormaz**, herkes direkt kullanıcı adı + şifreyle girer.
+1. **Railway → servis → Settings → Networking → Generate Domain**. Port sorarsa `8080` yaz. Çıkan adres (örn. `dedokistan-production.up.railway.app`) uygulamanın sunucu adresidir. Tarayıcıda açınca Dedokistan web uygulamasının giriş ekranı açılmalı.
+2. **Yedekleme otomatik, bir şey yapmana gerek yok.** Bot hesapları ve sohbeti her değişiklikten sonra (en geç 1 dk içinde) Discord'da kendi açtığı gizli **`🔒・dedokistan-yedek`** kanalına yedekler. Railway botu yeniden başlattığında oradan geri yükler.
+   - Bu kanalı **silme**.
+   - Botun **Kanalları Yönet** izni olmalı.
+   - Hemen yedek almak için: `.yedekal` (sadece admin).
+   - İstersen Railway'de `/data` yoluna bir Volume da bağlayabilirsin, şart değil.
+3. Railway adresini **`android/sunucu.txt`** dosyasına yaz (ya da GitHub → Settings → Secrets and variables → Actions → Variables → `DEDOKISTAN_SUNUCU`). Adres gömülü olunca uygulama girişte sunucu sormaz, herkes direkt kullanıcı adı ve şifreyle girer.
 
-### 👛 Kripto Cüzdan (uygulama içinde)
-Ana sayfadaki **Kripto Cüzdanım** butonu, Trust Wallet / Exodus mantığında **anahtarı sende olan** bir cüzdan açar:
-- **Desteklenenler:** Bitcoin, Litecoin, Dogecoin, Solana, Ethereum, BNB Smart Chain, Polygon, Base, Arbitrum, Optimism, Avalanche; USDT/USDC
-- **Tüm tokenler:** Token → *Adıyla ara* ile EVM ağlarındaki ve Solana'daki her tokeni (PEPE, SHIB, BONK, WIF… meme coinler dahil) bul ve ekle, ya da sözleşme/mint adresiyle ekle. Sahip olduğun tokenler kendiliğinden listeye gelir.
-- Eski cüzdanlarda Solana/Litecoin/Dogecoin, cüzdandaki *Yeni ağlar* şeridinden şifreyle tek dokunuşla açılır.
-- **Al:** QR kod + adres kopyalama • **Gönder:** adres kontrolü, MAX, ağ ücreti gösterimi, BTC için yavaş/normal/hızlı
-- **Güvenlik:** 12 kelime (BIP39) yalnızca cihazda, şifreyle AES-256-GCM kilitli; telefonda ayrıca Android Keystore. Sunucuya hiçbir şey gitmez, bakiyeler doğrudan blokzincirden okunur. Kelimeler ekran görüntüsüne ve yedeklemeye kapalıdır.
-- **Yeni cüzdan** 12 kelimeyi göstermeden hemen açılır; yedeklenene kadar cüzdanda uyarı şeridi ve 6 saatte bir hatırlatma çıkar (Cüzdanım → Yedekle).
-- Aynı 12 kelime Trust Wallet / Exodus / MetaMask'ta da aynı adresleri verir (ETH m/44'/60'/0'/0/0, BTC m/84'/0'/0'/0/0, LTC m/84'/2'/0'/0/0, DOGE m/44'/3'/0'/0/0, SOL m/44'/501'/0'/0' — Phantom ile aynı).
-- Testler: `cd android && ./gradlew :masaustu:test` (BIP39/84/143/173/350, SLIP-10 test vektörleri; canlı ağ testleri için `CANLI=1`)
-
-### 🍎 iPhone / iPad (web uygulaması)
-App Store'suz iPhone'a uygulama kurmanın yolu: bot kendi adresinde web uygulaması da sunar.
-1. iPhone'da **Safari**'yle Railway adresini aç (`https://….up.railway.app`, Discord'da `.uygulama` yazınca **🍎 iPhone (Web)** butonu da açar).
-2. **Paylaş** → **Ana Ekrana Ekle** → **Ekle**. Simgesiyle açılır, adres çubuğu olmadan tam ekran çalışır.
-- Aynı hesap, aynı global sohbet; Keşfet'teki kripto, döviz, hava, deprem, haber, Roblox, Valorant hepsi var.
-- Kripto cüzdan güvenlik için yalnızca Android ve Windows uygulamasında.
-- Kod: `web/` (tek sayfa `index.html`, `manifest.webmanifest`, `sw.js`).
-
-### 💻 Bilgisayar (Windows) sürümü
-Telefondakinin aynısı, aynı hesapla giriş yapılır. GitHub → **Releases → `latest`** → **Dedokistan-Kurulum.exe**'yi indirip çalıştır; masaüstüne ve Başlat menüsüne kısayol eklenir.
-- Windows "bilinmeyen yayımcı" uyarısı verirse: **Ek bilgi → Yine de çalıştır**.
-- Pencereyi kapatınca uygulama sağ alttaki simge alanında çalışmaya devam eder ve mesaj gelince Windows bildirimi gösterir. Tamamen kapatmak için simgeye sağ tık → **Çıkış**.
-- Yeni sürüm çıkınca uygulama içinden **"Şimdi güncelle"** ile kendini günceller.
-- Kod: `android/ortak/` (telefon ve PC'nin ortak arayüzü), `android/masaustu/` (PC'ye özel kısım).
-
-### APK'yı telefona kurmak
+### 🤖 Android (APK)
 - GitHub'da repo → **Releases → `latest`** → **Dedokistan.apk**'yı telefondan indir ve aç ("bilinmeyen kaynaklara izin ver" de).
-- `android/` klasöründe her değişiklik olduğunda GitHub Actions APK'yı kendisi derleyip bu sürüme yükler. **Uygulama yeni sürümü kendisi fark eder** ve alttan "Şimdi güncelle" kartı çıkarır (Profil → "Güncellemeleri denetle" ile de bakılabilir). Hesabın gitmez.
+- `android/` klasöründe her değişiklik olduğunda GitHub Actions APK'yı kendisi derleyip bu sürüme yükler. Uygulama yeni sürümü kendisi fark eder; Profil → "Güncellemeleri denetle" ile de bakılabilir.
 - Kendin derlemek istersen: `cd android && ./gradlew assembleRelease` (Android SDK gerekir).
 
 > Not: APK imzalama anahtarı (`android/app/dedokistan.jks`) repoda duruyor ki güncellemeler eskisinin üstüne kurulabilsin. Repo herkese açık olduğu için bu sadece hobi kullanımı içindir.
+
+### 💻 Bilgisayar (Windows)
+Telefondakinin aynısı. GitHub → **Releases → `latest`** → **Dedokistan-Kurulum.exe**'yi indirip çalıştır. Masaüstüne ve Başlat menüsüne kısayol eklenir.
+- Windows "bilinmeyen yayımcı" uyarısı verirse: **Ek bilgi → Yine de çalıştır**.
+- Pencereyi kapatınca uygulama sağ alttaki simge alanında çalışmaya devam eder ve mesaj gelince Windows bildirimi gösterir. Tamamen kapatmak için simgeye sağ tık → **Çıkış**.
+- Yeni sürüm çıkınca uygulama içinden **"Şimdi güncelle"** ile kendini günceller.
+
+### 🍎 iPhone / iPad (web uygulaması)
+App Store olmadan iPhone'a kurmanın yolu: bot kendi adresinde web uygulaması da sunar.
+1. iPhone'da **Safari**'yle Railway adresini aç (`https://….up.railway.app`). Discord'da `.uygulama` yazınca çıkan **🍎 iPhone (Web)** butonu da açar.
+2. **Paylaş** → **Ana Ekrana Ekle** → **Ekle**. Simgesiyle açılır, adres çubuğu olmadan tam ekran çalışır.
+- Aynı hesap, aynı sohbet, aynı Keşfet ekranı.
+
+### 🗂️ Kod nerede?
+| Klasör | İçerik |
+|---|---|
+| `bot.py`, `cogs/` | Discord botu; `cogs/mobil.py` uygulamanın sunucusu (API + web sayfası) |
+| `android/ortak/` | Telefon ve PC'nin ortak arayüzü (Compose) |
+| `android/app/` | Android'e özel kısım |
+| `android/masaustu/` | Windows'a özel kısım |
+| `web/` | iPhone web uygulaması (`index.html`, `manifest.webmanifest`, `sw.js`) |
+| `roblox/` | Roblox oyunları |
 
 ---
 

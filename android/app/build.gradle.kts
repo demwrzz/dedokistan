@@ -53,8 +53,6 @@ android {
     kotlinOptions { jvmTarget = "17" }
     // Telefon ve PC sürümünün ortak kodu
     sourceSets["main"].java.srcDir("../ortak/kotlin")
-    // 3D kukla (web/k3d): derlenmiş sayfa ve varlıklar APK'nın assets/k3d klasörüne
-    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("k3d"))
 
     buildFeatures {
         compose = true
@@ -62,20 +60,10 @@ android {
     }
 }
 
-// Yalnızca çalışması gereken dosyalar kopyalanır (kaynak kod, araçlar ve node_modules değil)
-val k3dKopyala by tasks.registering(Sync::class) {
-    from(rootProject.file("../web/k3d")) {
-        include("index.html", "k3d.js", "v/**")
-    }
-    into(layout.buildDirectory.dir("k3d/k3d"))
-}
-tasks.named("preBuild") { dependsOn(k3dKopyala) }
-
 dependencies {
     val bom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(bom)
     implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.webkit:webkit:1.12.1")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.compose.ui:ui")
