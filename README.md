@@ -42,7 +42,7 @@ Repoda bir `Dockerfile` var; Railway bunu kullanarak müzik için gereken **ffmp
 | `DATA_DIR` | Uygulama hesaplarının ve sohbetin saklandığı klasör (varsayılan: `/data` varsa orası). |
 | `UYGULAMA_SOHBET_KANAL` | Uygulama sohbetinin bağlı olduğu Discord kanalı (varsayılan `uygulama-sohbet`, bot kendisi açar). |
 | `NASA_API_KEY` | `.nasa` için kendi anahtarın (varsayılan `DEMO_KEY`, https://api.nasa.gov) |
-| `TURN_URL` | Opsiyonel. Sesli sohbet için TURN sunucusu, virgülle birden fazla (örn. `turn:turn.ornek.com:3478,turns:turn.ornek.com:443`). Mobil internette bağlantı kurulamayan kişiler için gerekir. |
+| `TURN_URL` | Opsiyonel. Sesli kanallar için TURN sunucusu, virgülle birden fazla (örn. `turn:turn.ornek.com:3478,turns:turn.ornek.com:443`). Şart değil: doğrudan bağlanamayanların sesi zaten bot üzerinden gider. Sadece kamera/ekran görüntüsünün de her ağda gitmesi için. |
 | `TURN_KULLANICI`, `TURN_SIFRE` | TURN sunucusunun kullanıcı adı ve şifresi. |
 
 ---
@@ -74,7 +74,7 @@ Dedokistan'ın kendi sohbet uygulaması: **sunucular, metin ve sesli kanallar, k
 - 🆕 **Yenilikler ekranı** ve **kendini güncelleme:** yeni sürüm çıkınca "Şimdi güncelle" kartı çıkar, hesabın gitmez.
 - 🔔 **Bildirimler:** uygulama kapalıyken bile mesaj gelince haber verir.
 
-> **Sesli sohbet bağlanmıyorsa:** bazı mobil operatörler kişiler arası doğrudan bağlantıya izin vermez. O zaman bir TURN sunucusu gerekir: Railway değişkenlerine `TURN_URL`, `TURN_KULLANICI`, `TURN_SIFRE` ekle (yukarıdaki tabloya bak). Wi-Fi'de genelde gerekmez.
+> **Mobil internette bağlantı:** bazı operatörler kişiler arası doğrudan bağlantıya izin vermez. O durumda uygulama bunu 8 saniye içinde fark eder ve **sesi otomatik olarak botun kendi sunucusu üzerinden** aktarır (kişinin karosunda 📡 görünür). Ayar ya da ek hesap gerekmez. Bu yoldan sadece ses gider; kamera ve ekran görüntüsünün de her ağda gitmesi istenirse isteğe bağlı bir TURN sunucusu eklenebilir (aşağıdaki `TURN_URL` değişkenleri).
 
 ### Kurulum (bir kere)
 1. **Railway → servis → Settings → Networking → Generate Domain**. Port sorarsa `8080` yaz. Çıkan adres (örn. `dedokistan-production.up.railway.app`) uygulamanın sunucu adresidir. Tarayıcıda açınca DedokCord'un giriş ekranı açılmalı.

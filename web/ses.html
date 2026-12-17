@@ -180,7 +180,7 @@ setInterval(() => {
     if (o.seviye() > .035) konusan.set(anahtar, simdi);
   };
   bak(BEN?.id, yerel.olcer, !yerel.sessiz);
-  for (const es of E.values()) bak(es.id, es.olcer, !es.k.sessiz);
+  for (const es of E.values()) bak(es.id, es.aktar && es.cal ? es.cal.olcer : es.olcer, !es.k.sessiz);
   for (const el of document.querySelectorAll(".karo[data-uid]")) {
     const k = el.dataset.uid, aktif = simdi - (konusan.get(+k) || -1e9) < 350;
     el.classList.toggle("konusuyor", aktif);
@@ -215,10 +215,15 @@ function baglan() {
   const adres = location.origin.replace(/^http/, "ws") + "/api/ses/ws?bilet=" + encodeURIComponent(bilet);
   bilet = null;
   ws = new WebSocket(adres);
+  ws.binaryType = "arraybuffer";
   let acildi = false;
-  ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (_) { return; } mesaj(m); };
+  ws.onmessage = e => {
+    if (e.data instanceof ArrayBuffer) { aktarimAl(e.data); return; }
+    let m; try { m = JSON.parse(e.data); } catch (_) { return; } mesaj(m);
+  };
   ws.onopen = () => { acildi = true; };
   ws.onclose = () => {
+    aktarimGonderAyarla(false);
     for (const es of [...E.values()]) esKapat(es.id, true);
     ciz();
     if (kapandi) return;
@@ -234,7 +239,7 @@ function baglan() {
 function mesaj(m) {
   switch (m.t) {
     case "hos":
-      BEN = m.ben; ICE = m.ice || []; bilet = m.tekrar || null; denemeler = 0;
+      BEN = m.ben; ICE = m.ice || []; bilet = m.tekrar || null; denemeler = 0; aktarim.destek = !!m.aktarim;
       $("#kanalAd").textContent = "🔊 " + m.kanal.ad; $("#sunucuAd").textContent = m.sunucu || "DedokCord";
       document.title = m.kanal.ad + " · DedokCord";
       durumYaz("Bağlandı"); perde("");
@@ -262,6 +267,7 @@ function mesaj(m) {
       break;
     }
     case "sinyal": sinyalAl(m.kimden, m.veri); break;
+    case "aktar": aktarimGonderAyarla(!!m.gonder); break;
     case "atildi": kapandi = true; bitir(m.neden || "Kanaldan çıkarıldın."); break;
   }
 }
@@ -269,7 +275,7 @@ function mesaj(m) {
 // --------------------------- eşler (perfect negotiation) ---------------------------
 function esYap(k) {
   const pc = new RTCPeerConnection({iceServers: ICE});
-  const es = {id: k.id, k, pc, polite: BEN.id < k.id, makingOffer: false, ignoreOffer: false, harita: {}, akislar: new Map(), sesEl: new Map(), gonderen: {}, olcer: null, kuyruk: Promise.resolve(), ses: 1};
+  const es = {id: k.id, k, pc, polite: BEN.id < k.id, makingOffer: false, ignoreOffer: false, harita: {}, akislar: new Map(), sesEl: new Map(), gonderen: {}, olcer: null, kuyruk: Promise.resolve(), ses: 1, aktar: false, cal: null, sorunBas: performance.now(), bagliBas: null};
   E.set(k.id, es);
   pc.onnegotiationneeded = async () => {
     try { es.makingOffer = true; await pc.setLocalDescription(); sinyal(es.id, {sdp: pc.localDescription}); }
@@ -299,6 +305,7 @@ function esKapat(id, sessizce) {
   const es = E.get(id); if (!es) return;
   try { es.pc.close(); } catch (_) {}
   es.olcer?.kapat();
+  calKapat(es);
   for (const a of es.sesEl.values()) a.remove();
   E.delete(id);
   if (odak && (odak === "e:" + id || odak === "k:" + id)) odak = null;
@@ -337,6 +344,152 @@ function akisBagla(es) {
 }
 const akisTur = (es, tur) => { for (const [id, a] of es.akislar) if (es.harita[id] === tur && a.getVideoTracks().some(t => t.readyState === "live")) return a; return null; };
 
+// --------------------------- aktarım: doğrudan bağlantı kurulamazsa ses sunucu üzerinden ---------------------------
+// Bazı mobil operatörlerde iki kişi doğrudan bağlanamaz. O zaman mikrofon 16 kHz μ-law'a çevrilip
+// aynı WebSocket'ten sunucuya, oradan da karşıya gider (kişi başı ~16 KB/sn). Görüntü bu yoldan gitmez.
+const AKTAR_HZ = 16000;
+const aktarim = {destek: false, gonder: false, dugum: null, kaynak: null, sus: null, yukleme: null};
+const ISLEYICI = `
+const HZ = ${AKTAR_HZ};
+function muKodla(x) {
+  let s = Math.round(Math.max(-1, Math.min(1, x)) * 32767), isaret = 0;
+  if (s < 0) { isaret = 0x80; s = -s; }
+  s += 132; if (s > 32767) s = 32767;
+  let e = 7; for (let m = 0x4000; (s & m) === 0 && e > 0; m >>= 1) e--;
+  return ~(isaret | (e << 4) | ((s >> (e + 3)) & 0x0f)) & 0xff;
+}
+const MU = new Float32Array(256);
+for (let i = 0; i < 256; i++) { const u = ~i & 0xff, e = (u >> 4) & 7; const s = (((u & 0x0f) << 3) + 132 << e) - 132; MU[i] = (u & 0x80 ? -s : s) / 32768; }
+// mikrofon → 16 kHz μ-law, 20 ms'lik paketler
+class Kayit extends AudioWorkletProcessor {
+  constructor() { super(); this.oran = sampleRate / HZ; this.faz = 0; this.top = 0; this.adet = 0; this.paket = new Uint8Array(320); this.n = 0; }
+  process(girdi) {
+    const k = girdi[0] && girdi[0][0];
+    if (!k) return true;
+    for (let i = 0; i < k.length; i++) {
+      this.top += k[i]; this.adet++; this.faz++;
+      if (this.faz >= this.oran) {
+        this.faz -= this.oran;
+        this.paket[this.n++] = muKodla(this.top / this.adet); this.top = 0; this.adet = 0;
+        if (this.n === this.paket.length) { this.port.postMessage(this.paket, [this.paket.buffer]); this.paket = new Uint8Array(320); this.n = 0; }
+      }
+    }
+    return true;
+  }
+}
+// gelen paketler → tampon (titreşim payı) → hoparlör
+class Cal extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.t = new Float32Array(sampleRate * 2); this.yaz = 0; this.oku = 0; this.dolu = 0; this.caliyor = false;
+    this.adim = HZ / sampleRate; this.faz = 0; this.son = 0;
+    this.hedef = Math.round(sampleRate * .08); this.tavan = Math.round(sampleRate * .4);
+    this.port.onmessage = e => {
+      const v = e.data, t = this.t, L = t.length;
+      for (let i = 0; i < v.length; i++) {
+        const x = MU[v[i]];
+        while (this.faz < 1) { t[this.yaz] = this.son + (x - this.son) * this.faz; this.yaz = (this.yaz + 1) % L; this.dolu++; this.faz += this.adim; }
+        this.faz -= 1; this.son = x;
+      }
+      if (this.dolu > this.tavan) { const at = this.dolu - this.hedef; this.oku = (this.oku + at) % L; this.dolu -= at; }
+    };
+  }
+  process(_, cikti) {
+    const c = cikti[0][0], t = this.t, L = t.length;
+    if (!this.caliyor && this.dolu >= this.hedef) this.caliyor = true;
+    for (let i = 0; i < c.length; i++) {
+      if (this.caliyor && this.dolu > 0) { c[i] = t[this.oku]; this.oku = (this.oku + 1) % L; this.dolu--; }
+      else { c[i] = 0; this.caliyor = false; }
+    }
+    return true;
+  }
+}
+registerProcessor("dedok-kayit", Kayit);
+registerProcessor("dedok-cal", Cal);`;
+
+function aktarimHazir() {
+  const c = sesCtx();
+  if (!c?.audioWorklet || typeof AudioWorkletNode === "undefined") return Promise.resolve(null);
+  if (!aktarim.yukleme) {
+    const url = URL.createObjectURL(new Blob([ISLEYICI], {type: "application/javascript"}));
+    aktarim.yukleme = c.audioWorklet.addModule(url).then(() => c, e => { console.warn("aktarım", e); aktarim.yukleme = null; return null; });
+  }
+  return aktarim.yukleme;
+}
+async function aktarimGonderAyarla(acik) {
+  aktarim.gonder = acik;
+  if (acik && !aktarim.dugum && yerel.mik) {
+    const c = await aktarimHazir();
+    if (!c || !aktarim.gonder || aktarim.dugum || !yerel.mik) return;
+    aktarim.kaynak = c.createMediaStreamSource(yerel.mik);
+    aktarim.dugum = new AudioWorkletNode(c, "dedok-kayit", {numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1]});
+    let bekleyen = null;
+    aktarim.dugum.port.onmessage = e => {
+      if (yerel.sessiz || ws?.readyState !== 1) { bekleyen = null; return; }
+      if (!bekleyen) { bekleyen = e.data; return; }
+      // iki paket birlikte (40 ms): [1][640 bayt]
+      const p = new Uint8Array(1 + bekleyen.length + e.data.length);
+      p[0] = 1; p.set(bekleyen, 1); p.set(e.data, 1 + bekleyen.length); bekleyen = null;
+      if (ws.bufferedAmount < 64000) ws.send(p);
+    };
+    aktarim.kaynak.connect(aktarim.dugum);
+    aktarim.sus = c.createGain(); aktarim.sus.gain.value = 0;  // işleyicinin çalışması için çıkışı sessizce bağla
+    aktarim.dugum.connect(aktarim.sus).connect(c.destination);
+  } else if (!acik && aktarim.dugum) {
+    try { aktarim.kaynak.disconnect(); aktarim.dugum.disconnect(); aktarim.sus.disconnect(); } catch (_) {}
+    aktarim.dugum = aktarim.kaynak = aktarim.sus = null;
+  }
+}
+async function calYap(es) {
+  if (es.cal || es.calYapiliyor) return;
+  es.calYapiliyor = true;
+  const c = await aktarimHazir();
+  es.calYapiliyor = false;
+  if (!c || E.get(es.id) !== es || !es.aktar || es.cal) return;
+  const d = new AudioWorkletNode(c, "dedok-cal", {numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1]});
+  const g = c.createGain(); g.gain.value = yerel.sagir ? 0 : es.ses;
+  const a = c.createAnalyser(); a.fftSize = 512;
+  d.connect(g).connect(c.destination); d.connect(a);
+  const veri = new Uint8Array(a.fftSize);
+  es.cal = {dugum: d, kazanc: g, a, olcer: {seviye() { a.getByteTimeDomainData(veri); let t = 0; for (const v of veri) { const x = (v - 128) / 128; t += x * x; } return Math.sqrt(t / veri.length); }}};
+  setTimeout(sesKilitKontrol, 300);
+}
+function calKapat(es) {
+  if (!es.cal) return;
+  try { es.cal.dugum.disconnect(); es.cal.kazanc.disconnect(); } catch (_) {}
+  es.cal = null;
+}
+function aktarimAl(buf) {
+  if (buf.byteLength < 6) return;
+  const v = new DataView(buf);
+  if (v.getUint8(0) !== 1) return;
+  const es = E.get(v.getUint32(1));
+  if (es?.aktar && es.cal) es.cal.dugum.port.postMessage(new Uint8Array(buf.slice(5)));
+}
+function aktarimIstegiGonder() {
+  gonder({t: "aktarim", idler: [...E.values()].filter(e => e.aktar).map(e => e.id)});
+}
+// her saniye: 8 sn içinde doğrudan bağlanamayan (ya da kopan) kişiyle aktarıma geç, bağlantı düzelince geri dön
+setInterval(() => {
+  if (!aktarim.destek || ws?.readyState !== 1) return;
+  const simdi = performance.now();
+  let degisti = false;
+  for (const es of E.values()) {
+    const st = es.pc.connectionState;
+    if (st === "connected") {
+      es.sorunBas = null; es.bagliBas ??= simdi;
+      if (es.aktar && simdi - es.bagliBas > 4000) { es.aktar = false; calKapat(es); degisti = true; }
+    } else {
+      es.bagliBas = null; es.sorunBas ??= simdi;
+      if (!es.aktar && (st === "failed" || simdi - es.sorunBas > 8000)) {
+        es.aktar = true; calYap(es); degisti = true;
+        bildir(`${es.k.ad} ile doğrudan bağlanılamadı, ses sunucu üzerinden gidiyor 📡`);
+      }
+    }
+  }
+  if (degisti) { aktarimIstegiGonder(); ciz(); }
+}, 1000);
+
 // --------------------------- yerel medya ---------------------------
 async function mikrofonAl() {
   try {
@@ -366,6 +519,7 @@ function sagirDegistir() {
   else yerel.sessiz = yerel.mikYok ? true : yerel.sagirOncesiSessiz;
   for (const t of yerel.mik?.getAudioTracks() || []) t.enabled = !yerel.sessiz;
   for (const a of document.querySelectorAll("#sesler audio")) a.muted = yerel.sagir;
+  for (const es of E.values()) if (es.cal) es.cal.kazanc.gain.value = yerel.sagir ? 0 : es.ses;
   durumGonder(); ciz(); host("durum", {sessiz: yerel.sessiz, sagir: yerel.sagir});
 }
 async function kameraDegistir() {
@@ -425,7 +579,7 @@ function karo(anahtar, o) {
   else { if (v.srcObject) v.srcObject = null; v.hidden = true; }
   v.classList.toggle("ayna", !!o.ayna);
   el.querySelector(".etiket").innerHTML = `${o.sessiz ? `<span style="color:var(--kirmizi);display:flex">${o.sagir ? IKON.kulakKapali : IKON.mikKapali}</span>` : ""}<span>${esc(o.ad)}</span>`;
-  el.querySelector(".rozetler").innerHTML = (o.canli ? `<b class="canli">CANLI</b>` : "") + (o.kamera ? `<b>📷</b>` : "");
+  el.querySelector(".rozetler").innerHTML = (o.canli ? `<b class="canli">CANLI</b>` : "") + (o.kamera ? `<b>📷</b>` : "") + (o.aktar ? `<b title="Ses sunucu üzerinden gidiyor (görüntü gösterilemiyor)">📡</b>` : "");
   const b = el.querySelector(".baglaniyor"); b.hidden = !o.baglanti; b.textContent = o.baglanti || "";
   return el;
 }
@@ -437,9 +591,9 @@ function ciz() {
   }
   for (const es of E.values()) {
     const st = es.pc.connectionState;
-    const baglanti = st === "connected" ? "" : st === "failed" ? "Bağlanamadı" : st === "disconnected" ? "Bağlantı zayıf…" : "Bağlanıyor…";
+    const baglanti = st === "connected" || es.aktar ? "" : st === "failed" ? "Bağlanamadı" : st === "disconnected" ? "Bağlantı zayıf…" : "Bağlanıyor…";
     const kam = es.k.kamera ? akisTur(es, "kamera") : null;
-    liste.push(["k:" + es.id, {uid: es.id, ad: es.k.ad, avatar: es.k.avatar, sessiz: es.k.sessiz, sagir: es.k.sagir, goruntu: kam, kamera: !!kam, baglanti}]);
+    liste.push(["k:" + es.id, {uid: es.id, ad: es.k.ad, avatar: es.k.avatar, sessiz: es.k.sessiz, sagir: es.k.sagir, goruntu: kam, kamera: !!kam || (es.aktar && es.k.kamera), baglanti, aktar: es.aktar}]);
     const ekr = es.k.ekran ? akisTur(es, "ekran") : null;
     if (ekr) liste.push(["e:" + es.id, {uid: es.id, ad: es.k.ad + " · ekran", avatar: "🖥️", goruntu: ekr, canli: true}]);
   }
@@ -475,7 +629,7 @@ function menuAc(e, uid) {
   const m = $("#menu");
   m.innerHTML = `<div class="ad">${esc(es.k.avatar)} ${esc(es.k.ad)}</div><input type="range" min="0" max="100" value="${Math.round(es.ses * 100)}"><div class="satir"><span>Ses düzeyi</span><b>${Math.round(es.ses * 100)}%</b></div>`;
   const r = m.querySelector("input");
-  r.oninput = () => { es.ses = r.value / 100; for (const a of es.sesEl.values()) a.volume = es.ses; m.querySelector("b").textContent = r.value + "%"; };
+  r.oninput = () => { es.ses = r.value / 100; for (const a of es.sesEl.values()) a.volume = es.ses; if (es.cal && !yerel.sagir) es.cal.kazanc.gain.value = es.ses; m.querySelector("b").textContent = r.value + "%"; };
   m.style.display = "block";
   const x = Math.min(innerWidth - 232, Math.max(8, e.clientX - 110)), y = Math.min(innerHeight - 110, Math.max(8, e.clientY + 10));
   m.style.left = x + "px"; m.style.top = y + "px";
@@ -485,6 +639,7 @@ function menuAc(e, uid) {
 // --------------------------- ayrılma ---------------------------
 function temizle() {
   kapandi = true;
+  aktarimGonderAyarla(false);
   try { ws?.close(); } catch (_) {}
   for (const id of [...E.keys()]) esKapat(id, true);
   for (const s of [yerel.mik, yerel.kamera, yerel.ekran]) s?.getTracks().forEach(t => t.stop());

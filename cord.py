@@ -4,7 +4,9 @@
 
 Sesli sohbet tarayıcılar/telefonlar arasında doğrudan (WebRTC, eşler arası örgü) akar. Sunucu yalnızca
 kimin hangi kanalda olduğunu tutar ve bağlantı kurulum mesajlarını (SDP/ICE) ilgili kişiye iletir; ses ve
-görüntü sunucudan geçmez. NAT arkasındaki ağlar için isteğe bağlı TURN sunucusu ortam değişkenleriyle verilir.
+görüntü normalde sunucudan geçmez. İki kişi arasında doğrudan bağlantı kurulamazsa (mobil operatör NAT'ı vb.)
+ses aynı WebSocket üzerinden sunucu aktarır ("aktarım"); bu yüzden TURN şart değil. İsteğe bağlı TURN
+sunucusu ortam değişkenleriyle verilebilir (görüntü de doğrudan gidemiyorsa işe yarar).
 """
 from __future__ import annotations
 
@@ -59,6 +61,7 @@ CREATE INDEX IF NOT EXISTS km_kanal ON kanal_mesaj (kanal_id, id);
 
 ANA_DAVET = "dedokistan"          # herkesin otomatik üyesi olduğu ana sunucu
 SES_SINIR = 10                    # bir sesli kanalda en fazla kişi (eşler arası örgü)
+AKTARIM_PAKET = 2048               # sunucu üzerinden aktarılan bir ses paketinin en büyük boyutu (bayt)
 SUNUCU_SAHIP_SINIR = 10
 SUNUCU_UYE_SINIR = 50
 KANAL_SINIR = 30
@@ -92,7 +95,7 @@ def kanal_adi_duzelt(ad: str, tur: str) -> str:
 
 
 class SesKatilimci:
-    __slots__ = ("ws", "uid", "ad", "avatar", "kanal", "durum", "sayac", "pencere")
+    __slots__ = ("ws", "uid", "ad", "avatar", "kanal", "durum", "sayac", "pencere", "aktar_iste", "gonderiyor")
 
     def __init__(self, ws, u, kanal: int):
         self.ws = ws
@@ -103,6 +106,8 @@ class SesKatilimci:
         self.durum = {"sessiz": False, "sagir": False, "kamera": False, "ekran": False}
         self.sayac = 0
         self.pencere = time.monotonic()
+        self.aktar_iste: set[int] = set()  # sesini sunucu üzerinden almak istediği kişiler
+        self.gonderiyor = False             # sesini sunucuya göndermesi gerekiyor mu
 
     def json(self) -> dict:
         return {"id": self.uid, "ad": self.ad, "avatar": self.avatar, **self.durum}
@@ -491,6 +496,18 @@ class CordMixin:
                 except Exception:  # noqa: BLE001
                     pass
 
+    async def _aktarim_guncelle(self, kid: int):
+        """Kimin sesi en az bir kişi tarafından aktarımla isteniyorsa ona "gönder" de, istenmiyorsa "dur"."""
+        oda = self.ses_odalari.get(kid, {})
+        for q in list(oda.values()):
+            istenen = any(q.uid in r.aktar_iste for r in oda.values() if r is not q)
+            if istenen != q.gonderiyor:
+                q.gonderiyor = istenen
+                try:
+                    await q.ws.send_str(json.dumps({"t": "aktar", "gonder": istenen}))
+                except Exception:  # noqa: BLE001
+                    pass
+
     async def _ses_at(self, p: SesKatilimci, neden: str):
         try:
             await p.ws.send_str(json.dumps({"t": "atildi", "neden": neden}))
@@ -530,14 +547,14 @@ class CordMixin:
         s = self.db.bir("SELECT * FROM sunucular WHERE id = ?", k["sunucu_id"])
         await ws.send_str(json.dumps({
             "t": "hos", "ben": p.json(), "kanal": {"id": kid, "ad": k["ad"]}, "sunucu": s["ad"] if s else "",
-            "kim": [x.json() for x in oda.values() if x.uid != uid], "ice": self.ice_sunuculari(),
+            "kim": [x.json() for x in oda.values() if x.uid != uid], "ice": self.ice_sunuculari(), "aktarim": True,
             # bağlantı koparsa sayfa bununla aynı kanala yeniden bağlanır (10 dk geçerli, tek kullanımlık)
             "tekrar": self._bilet_ver(uid, kid, 600),
         }))
         await self._ses_yay(kid, {"t": "geldi", "k": p.json()}, haric=uid)
         try:
             async for m in ws:
-                if m.type != WSMsgType.TEXT:
+                if m.type not in (WSMsgType.TEXT, WSMsgType.BINARY):
                     if m.type == WSMsgType.ERROR:
                         break
                     continue
@@ -547,6 +564,19 @@ class CordMixin:
                 p.sayac += 1
                 if p.sayac > 200:  # saniyede 200'den fazla mesaj: kötüye kullanım
                     break
+                if m.type == WSMsgType.BINARY:
+                    # aktarım: [1][ses verisi] → isteyenlere [1][gönderen id, 4 bayt][ses verisi]
+                    veri = m.data
+                    if not p.gonderiyor or not (2 <= len(veri) <= AKTARIM_PAKET) or veri[0] != 1:
+                        continue
+                    paket = b"\x01" + uid.to_bytes(4, "big") + veri[1:]
+                    for r in list(oda.values()):
+                        if r is not p and uid in r.aktar_iste and not r.ws.closed:
+                            try:
+                                await r.ws.send_bytes(paket)
+                            except Exception:  # noqa: BLE001
+                                pass
+                    continue
                 try:
                     d = json.loads(m.data)
                 except ValueError:
@@ -563,12 +593,20 @@ class CordMixin:
                         if anahtar in d:
                             p.durum[anahtar] = bool(d[anahtar])
                     await self._ses_yay(kid, {"t": "durum", "k": p.json()}, haric=uid)
+                elif t == "aktarim":
+                    idler = d.get("idler")
+                    if isinstance(idler, list):
+                        p.aktar_iste = {i for i in idler[:SES_SINIR] if isinstance(i, int) and i in oda and i != uid}
+                        await self._aktarim_guncelle(kid)
                 elif t == "ping":
                     await ws.send_str('{"t":"pong"}')
         finally:
             if self.ses_odalari.get(kid, {}).get(uid) is p:
                 del self.ses_odalari[kid][uid]
+                for r in self.ses_odalari[kid].values():
+                    r.aktar_iste.discard(uid)
                 if not self.ses_odalari[kid]:
                     del self.ses_odalari[kid]
                 await self._ses_yay(kid, {"t": "gitti", "id": uid})
+                await self._aktarim_guncelle(kid)
         return ws
