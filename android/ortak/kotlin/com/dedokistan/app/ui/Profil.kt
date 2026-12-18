@@ -77,14 +77,14 @@ fun OnlineEkrani(ben: Kullanici) {
                                 .clickable { Sosyal.ac(Ust.Profil(k.ad)) }.padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            AvatarBalon(k.avatar, 42, online = k.online)
+                            AvatarBalon(k.avatar, 42, varlik = k.gorunenVarlik, zemin = Yuzey)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(k.ad, fontWeight = FontWeight.Medium, maxLines = 1)
                                     if (k.id == ben.id) { Spacer(Modifier.width(6.dp)); Rozet("Sen") }
                                 }
-                                Text(k.durum.ifBlank { k.bio.ifBlank { if (k.online) "Şu an aktif" else once(k.sonGorulme) } }, color = Soluk, fontSize = 13.sp, maxLines = 1)
+                                Text(k.durum.ifBlank { k.bio.ifBlank { if (k.online) Varlik.ad(k.gorunenVarlik) else once(k.sonGorulme) } }, color = Soluk, fontSize = 13.sp, maxLines = 1)
                             }
                             Text("${k.mesajSayisi}", color = Soluk2, fontSize = 12.sp, style = Rakam)
                             Icon(Icons.Rounded.ChatBubbleOutline, null, Modifier.padding(start = 4.dp).size(14.dp), tint = Soluk2)
@@ -101,6 +101,12 @@ fun ProfilEkrani(ben: Kullanici, guncelle: (Kullanici) -> Unit, cikis: () -> Uni
     val kapsam = rememberCoroutineScope()
     ProfilSayfasi(ben.ad, ben) {
       Column(Modifier.padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(12.dp))
+        Kart(Modifier.fillMaxWidth(), ic = 0.dp) {
+            AyarSatiri(Icons.Rounded.Circle, "Durum", ben.durum.ifBlank { Varlik.ad(ben.gorunenVarlik) }, ikonRenk = Varlik.renk(ben.gorunenVarlik)) {
+                CordUI.ac(CordPanel.VarlikSec)
+            }
+        }
         Spacer(Modifier.height(12.dp))
         Kart(Modifier.fillMaxWidth(), ic = 0.dp) {
             AyarSatiri(Icons.Rounded.AcUnit, "Yılbaşı teması", if (KisTemasi.acik) "Kar yağıyor, Noel Baba geçiyor 🎅" else "Kapalı", ok = false) { KisTemasi.ayarla(!KisTemasi.acik) }
@@ -146,10 +152,10 @@ fun ProfilEkrani(ben: Kullanici, guncelle: (Kullanici) -> Unit, cikis: () -> Uni
 @Composable
 fun AyarSatiri(
     ikon: androidx.compose.ui.graphics.vector.ImageVector, baslik: String, alt: String?,
-    renk: Color = Metin, ok: Boolean = true, yukleniyor: Boolean = false, onClick: () -> Unit,
+    renk: Color = Metin, ok: Boolean = true, yukleniyor: Boolean = false, ikonRenk: Color? = null, onClick: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(ikon, null, Modifier.size(22.dp), tint = if (renk == Metin) Soluk else renk)
+        Icon(ikon, null, Modifier.size(22.dp), tint = ikonRenk ?: if (renk == Metin) Soluk else renk)
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
             Text(baslik, color = renk, fontWeight = FontWeight.Medium)

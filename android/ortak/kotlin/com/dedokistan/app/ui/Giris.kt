@@ -183,18 +183,14 @@ fun alanRenkleri() = OutlinedTextFieldDefaults.colors(
 )
 
 @Composable
-fun AvatarBalon(avatar: String, boyut: Int = 44, online: Boolean? = null) {
+fun AvatarBalon(avatar: String, boyut: Int = 44, online: Boolean? = null, varlik: String? = null, zemin: Color = Arka) {
     Box {
         Box(Modifier.size(boyut.dp).clip(CircleShape).background(Yuzey3), contentAlignment = Alignment.Center) {
             if (avatar.startsWith("http")) {
                 coil3.compose.AsyncImage(avatar, null, Modifier.fillMaxSize().clip(CircleShape))
             } else Text(avatar, fontSize = (boyut * .48f).sp)
         }
-        if (online != null) {
-            Box(
-                Modifier.align(Alignment.BottomEnd).size((boyut / 3.6).dp.coerceAtLeast(10.dp)).clip(CircleShape).background(Arka).padding(2.dp)
-                    .clip(CircleShape).background(if (online) Yesil else Soluk2)
-            )
-        }
+        val v = varlik ?: online?.let { if (it) "cevrimici" else "cevrimdisi" }
+        if (v != null) VarlikNoktasi(v, (boyut / 3.2).dp.coerceAtLeast(11.dp), zemin, Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp))
     }
 }

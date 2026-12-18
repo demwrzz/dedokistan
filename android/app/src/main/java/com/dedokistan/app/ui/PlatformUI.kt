@@ -256,6 +256,26 @@ fun RobloxTarayici(url: String, kapat: () -> Unit) {
 /** Android'de sesli kanal uygulamanın içinde açılır (WebView, WebRTC). */
 const val SES_UYGULAMADA = true
 
+/** Telefon arayüzü: Enter yeni satır açar, gönderme düğmeyle. */
+const val MASAUSTU = false
+
+/**
+ * Kanal ekranı açıkken o kanalın bildirimleri gelmesin, bekleyenler silinsin.
+ * Uygulama öndeyse true döner (okundu işareti ancak o zaman konur).
+ */
+@Composable
+fun KanalGorunurlukKancasi(kid: Int): Boolean {
+    val ctx = LocalContext.current
+    var acik by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { acik = true }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { acik = false }
+    DisposableEffect(kid, acik) {
+        if (acik) { Bildirim.gorunenKanal = kid; Bildirim.kanalTemizle(ctx, kid) }
+        onDispose { if (Bildirim.gorunenKanal == kid) Bildirim.gorunenKanal = 0 }
+    }
+    return acik
+}
+
 /**
  * ses.html'i taşıyan kalıcı WebView. Küçültülünce görünmez olur ama çalışmaya devam eder,
  * böylece başka ekranlara geçerken ses kesilmez. Arka planda mikrofon için ön plan servisi açılır.

@@ -47,7 +47,7 @@ sealed class Ust {
     data class Profil(val ad: String) : Ust()
     data class Dm(val ad: String) : Ust()
     data object Duzenle : Ust()
-    data class Kanal(val kid: Int, val ad: String, val sunucu: String, val global: Boolean) : Ust()
+    data class Kanal(val kid: Int, val ad: String, val sunucu: String, val global: Boolean, val sid: Int = 0) : Ust()
 }
 
 class Basari(val emoji: String, val ad: String, val aciklama: String)
@@ -56,6 +56,8 @@ object Sosyal {
     val yigin = mutableStateListOf<Ust>()
     var dmSayi by mutableIntStateOf(0)
     var istekSayi by mutableIntStateOf(0)
+    /** Sunuculardaki okunmamış @bahsetmeler. */
+    var bahsetmeSayi by mutableIntStateOf(0)
     val yeniRozetler = mutableStateListOf<Basari>()
     /** Profil değişince (düzenleme, arkadaşlık) ekranlar yeniden yüklensin diye artar. */
     var surum by mutableIntStateOf(0)
@@ -70,6 +72,7 @@ object Sosyal {
         try {
             val r = Api.get("/api/sayaclar", arkaPlan = true)
             dmSayi = r.optInt("dm"); istekSayi = r.optInt("istek")
+            if (r.has("bahsetme")) bahsetmeSayi = r.optInt("bahsetme")
             r.optJSONArray("yeni_rozetler")?.harita { Basari(it.str("emoji"), it.str("ad"), it.str("aciklama")) }?.let { yeniRozetler.addAll(it) }
         } catch (_: Exception) {}
     }
@@ -182,9 +185,8 @@ fun ProfilSayfasi(
                                 .clip(CircleShape).background(Yuzey3),
                             contentAlignment = Alignment.Center,
                         ) { Text(p.str("avatar"), fontSize = 52.sp) }
-                        if (p.optBoolean("online")) Box(
-                            Modifier.align(Alignment.BottomEnd).padding(6.dp).size(22.dp).clip(CircleShape).background(Arka).padding(3.dp).clip(CircleShape).background(Yesil)
-                        )
+                        val pv = p.str("varlik").ifBlank { if (p.optBoolean("online")) "cevrimici" else "cevrimdisi" }
+                        if (pv != "cevrimdisi" && pv != "gorunmez") VarlikNoktasi(pv, 26.dp, Arka, Modifier.align(Alignment.BottomEnd).padding(4.dp))
                         if (KisTemasi.acik) Text("🎅", fontSize = 30.sp, modifier = Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-10).dp).graphicsLayer { rotationZ = 18f })
                     }
                     Row(Modifier.statusBarsPadding().padding(8.dp).fillMaxWidth()) {
@@ -205,9 +207,14 @@ fun ProfilSayfasi(
                         Text(p.str("durum"), Modifier.clip(CircleShape).background(Yuzey2).border(1.dp, Cizgi, CircleShape).padding(horizontal = 12.dp, vertical = 5.dp), fontSize = 13.sp)
                     }
                     Spacer(Modifier.height(8.dp))
+                    val pv2 = p.str("varlik").ifBlank { if (p.optBoolean("online")) "cevrimici" else "cevrimdisi" }
                     Text(
-                        if (p.optBoolean("online")) "Şu an çevrimiçi" else "Son görülme: ${once(p.optLong("son_gorulme"))}",
-                        color = if (p.optBoolean("online")) Yesil else Soluk, fontSize = 13.sp,
+                        when (pv2) {
+                            "cevrimdisi", "gorunmez" -> "Son görülme: ${once(p.optLong("son_gorulme"))}"
+                            "cevrimici" -> "Şu an çevrimiçi"
+                            else -> Varlik.ad(pv2)
+                        },
+                        color = if (pv2 == "cevrimdisi" || pv2 == "gorunmez") Soluk else Varlik.renk(pv2), fontSize = 13.sp,
                     )
                     if (p.str("bio").isNotBlank()) {
                         Spacer(Modifier.height(10.dp))
@@ -358,8 +365,6 @@ private fun RozetKutusu(r: JSONObject, modifier: Modifier, onClick: () -> Unit) 
 }
 
 // ============================= profil düzenle ============================= //
-
-private val HAZIR_DURUMLAR = listOf("🎄 Yılbaşı modunda", "🎮 Oyunda", "😴 Uyuyor", "📚 Ders çalışıyor", "🎧 Müzik dinliyor", "☕ Kahve molası")
 
 @Composable
 fun ProfilDuzenle(ben: Kullanici, benGuncelle: (Kullanici) -> Unit) {
@@ -541,11 +546,11 @@ private fun KisiSatiri(k: Kullanici, modifier: Modifier = Modifier, sag: @Compos
             .clickable { Sosyal.ac(Ust.Profil(k.ad)) }.padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AvatarBalon(k.avatar, 44, online = k.online)
+        AvatarBalon(k.avatar, 44, varlik = k.gorunenVarlik, zemin = Yuzey)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(k.ad, fontWeight = FontWeight.Medium, maxLines = 1)
-            Text(k.durum.ifBlank { if (k.online) "Çevrimiçi" else once(k.sonGorulme) }, color = Soluk, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(k.durum.ifBlank { if (k.online) Varlik.ad(k.gorunenVarlik) else once(k.sonGorulme) }, color = Soluk, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         sag()
     }
@@ -575,7 +580,7 @@ fun MesajlarListesi() {
                         .clickable { Sosyal.ac(Ust.Dm(k.ad)) }.padding(horizontal = 12.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AvatarBalon(k.avatar, 48, online = k.online)
+                    AvatarBalon(k.avatar, 48, varlik = k.gorunenVarlik, zemin = Yuzey)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -666,14 +671,14 @@ fun DmEkrani(ad: String, ben: Kullanici) {
                 Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { Sosyal.ac(Ust.Profil(ad)) }.padding(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AvatarBalon(karsi?.avatar ?: "🙂", 40, online = karsi?.online)
+                AvatarBalon(karsi?.avatar ?: "🙂", 40, varlik = karsi?.gorunenVarlik)
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text(ad, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     val k = karsi
                     Text(
-                        when { hata != null -> "Bağlantı yeniden kuruluyor…"; k == null -> " "; k.online -> "Çevrimiçi"; else -> "Son görülme ${once(k.sonGorulme)}" },
-                        color = if (k?.online == true && hata == null) Yesil else Soluk, fontSize = 12.sp,
+                        when { hata != null -> "Bağlantı yeniden kuruluyor…"; k == null -> " "; k.online -> Varlik.ad(k.gorunenVarlik); else -> "Son görülme ${once(k.sonGorulme)}" },
+                        color = if (k?.online == true && hata == null) Varlik.renk(k.gorunenVarlik) else Soluk, fontSize = 12.sp,
                     )
                 }
             }

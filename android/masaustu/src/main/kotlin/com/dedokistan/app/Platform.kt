@@ -20,6 +20,8 @@ object Platform {
     var tray: TrayState? = null
     @Volatile var pencereAktif = true
     @Volatile var sohbetGorunuyor = false
+    /** Şu an ekranda açık olan kanal; pencere öndeyken onun bildirimi gösterilmez. */
+    @Volatile var gorunenKanal = 0
 
     fun baslat() {
         val p = Preferences.userRoot().node("dedokistan")
@@ -41,9 +43,41 @@ object Platform {
 
 }
 
-/** Uygulama açıkken (pencere kapalı/arka planda olsa bile) sohbeti dinler, Windows bildirimi gösterir. */
+/** Uygulama açıkken (pencere kapalı/arka planda olsa bile) sunucuları ve özel mesajları dinler, Windows bildirimi gösterir. */
 object MasaustuBildirim {
     suspend fun dongu() {
+        var bekleme = 5_000L
+        while (true) {
+            if (Api.token == null || !Api.depo.mantik("bildirim", true)) { kotlinx.coroutines.delay(5_000); continue }
+            try {
+                goster(BildirimAkisi.tur())
+                bekleme = 5_000L
+            } catch (e: ApiHata) {
+                if (e.kod == 404) { eskiDongu(); return } // sunucu henüz güncellenmemiş
+                if (e.kod == 401) BildirimAkisi.sifirla()
+                kotlinx.coroutines.delay(bekleme); bekleme = (bekleme * 2).coerceAtMost(120_000L)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                kotlinx.coroutines.delay(bekleme); bekleme = (bekleme * 2).coerceAtMost(120_000L)
+            }
+        }
+    }
+
+    private fun goster(l: List<BildirimAkisi.Oge>) {
+        val acikDm = (com.dedokistan.app.ui.Sosyal.yigin.lastOrNull() as? com.dedokistan.app.ui.Ust.Dm)?.ad
+        l.filter { it.dm && !(Platform.pencereAktif && acikDm == it.yazar) }.groupBy { it.yazar }.forEach { (ad, x) ->
+            Platform.bildirimGoster("✉️ $ad", if (x.size == 1) x[0].metin else "${x.size} yeni mesaj • ${x.last().metin}")
+        }
+        l.filter { !it.dm && !(Platform.pencereAktif && Platform.gorunenKanal == it.kanalId) }.groupBy { it.kanalId }.forEach { (_, x) ->
+            val s = x.last()
+            val baslik = "${if (x.any { it.bahsetme }) "🔔" else s.ikon} ${s.sunucu} · #${s.kanal}".trim()
+            Platform.bildirimGoster(baslik, if (x.size == 1) "${s.yazar}: ${s.metin}" else "${x.size} yeni mesaj • ${s.yazar}: ${s.metin}")
+        }
+    }
+
+    /** Eski sunucular için: yalnızca genel sohbet ve özel mesajlar. */
+    private suspend fun eskiDongu() {
         var son = 0L
         var sonDm = 0L
         var bekleme = 5_000L
@@ -57,7 +91,7 @@ object MasaustuBildirim {
                     if (r.isNotEmpty()) {
                         son = r.maxOf { it.id }
                         val yeni = r.filter { !it.ben }
-                        if (yeni.isNotEmpty() && !(Platform.pencereAktif && Platform.sohbetGorunuyor)) {
+                        if (yeni.isNotEmpty() && !Platform.pencereAktif) {
                             if (yeni.size == 1) Platform.bildirimGoster("💬 ${yeni[0].yazar}", yeni[0].metin)
                             else Platform.bildirimGoster("💬 DedokCord · #genel", "${yeni.size} yeni mesaj • son: ${yeni.last().yazar}: ${yeni.last().metin}")
                         }

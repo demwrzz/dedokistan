@@ -39,108 +39,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Kanal mesaj akışı: uzun yoklama, gruplanmış balonlar, yazma kutusu. */
-@Composable
-fun SohbetAkisi(yol: String, yerTutucu: String, sinir: Int, bosMetin: String, okundu: (Long) -> Unit = {}) {
-    val mesajlar = remember { mutableStateListOf<Mesaj>() }
-    var yazi by remember { mutableStateOf("") }
-    var hata by remember { mutableStateOf<String?>(null) }
-    var gonderiyor by remember { mutableStateOf(false) }
-    var ilkYukleme by remember { mutableStateOf(true) }
-    val liste = rememberLazyListState()
-    val kapsam = rememberCoroutineScope()
-
-    fun ekle(yeni: List<Mesaj>) {
-        val varOlan = mesajlar.map { it.id }.toHashSet()
-        yeni.filter { it.id !in varOlan }.let { if (it.isNotEmpty()) mesajlar.addAll(it) }
-    }
-
-    // Yeni mesajları uzun yoklamayla çek: sunucu mesaj gelince anında cevap verir
-    LaunchedEffect(yol) {
-        var alindi = false
-        while (true) {
-            val son = mesajlar.lastOrNull()?.id ?: 0
-            try {
-                val r = Api.get(if (!alindi) yol else "$yol?sonra=$son&bekle=20").getJSONArray("mesajlar").harita(Mesaj::json)
-                ekle(r)
-                alindi = true
-                hata = null
-                mesajlar.lastOrNull()?.let { okundu(it.id) }
-                delay(250)
-            } catch (e: ApiHata) { hata = e.message; delay(3000) }
-            ilkYukleme = false
-        }
-    }
-    LaunchedEffect(mesajlar.size) {
-        if (mesajlar.isNotEmpty()) liste.animateScrollToItem(mesajlar.size - 1)
-    }
-
-    fun gonder() {
-        val m = yazi.trim()
-        if (m.isEmpty() || gonderiyor) return
-        gonderiyor = true
-        kapsam.launch {
-            try {
-                ekle(listOf(Mesaj.json(Api.post(yol, JSONObject().put("metin", m)))))
-                yazi = ""
-            } catch (e: ApiHata) { hata = e.message } finally { gonderiyor = false }
-        }
-    }
-
-    Column(Modifier.fillMaxSize().imePadding()) {
-        if (hata != null) Row(Modifier.fillMaxWidth().background(Yuzey).padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(6.dp).clip(CircleShape).background(Kirmizi))
-            Spacer(Modifier.width(6.dp))
-            Text("Bağlantı yeniden kuruluyor…", color = Soluk, fontSize = 12.sp)
-        }
-        Box(Modifier.weight(1f)) {
-            if (ilkYukleme && mesajlar.isEmpty()) YukleniyorListe(5, 54)
-            else if (mesajlar.isEmpty()) BosDurum(Icons.Rounded.ChatBubbleOutline, bosMetin, "İlk mesajı sen yaz 👋", Modifier.align(Alignment.Center))
-            LazyColumn(state = liste, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)) {
-                itemsIndexed(mesajlar, key = { _, m -> m.id }) { i, m ->
-                    val onceki = mesajlar.getOrNull(i - 1)
-                    val sonraki = mesajlar.getOrNull(i + 1)
-                    // Aynı kişinin art arda (2 dk içinde) mesajları gruplanır
-                    val grupBasi = onceki == null || onceki.yazar != m.yazar || onceki.ben != m.ben || m.zaman - onceki.zaman > 120
-                    val grupSonu = sonraki == null || sonraki.yazar != m.yazar || sonraki.ben != m.ben || sonraki.zaman - m.zaman > 120
-                    MesajBalonu(m, grupBasi, grupSonu, Modifier.animateItem(fadeInSpec = tween(220), placementSpec = spring(stiffness = Spring.StiffnessMediumLow)).padding(top = if (grupBasi) 10.dp else 2.dp))
-                }
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth().background(Arka).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            Box(
-                Modifier.weight(1f).heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(Yuzey).border(1.dp, Cizgi, RoundedCornerShape(23.dp))
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (yazi.isEmpty()) Text(yerTutucu, color = Soluk2, fontSize = 15.sp, maxLines = 1)
-                androidx.compose.foundation.text.BasicTextField(
-                    yazi, { yazi = it.take(sinir) }, Modifier.fillMaxWidth(),
-                    textStyle = LocalTextStyle.current.copy(color = Metin, fontSize = 15.sp), maxLines = 5,
-                    cursorBrush = androidx.compose.ui.graphics.SolidColor(Pembe),
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Send),
-                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { gonder() }),
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            val aktif = yazi.isNotBlank() && !gonderiyor
-            val arka by animateColorAsState(if (aktif) Mor else Yuzey2, tween(180), label = "g")
-            val s by animateFloatAsState(if (aktif) 1f else .9f, spring(.5f, Spring.StiffnessMedium), label = "gs")
-            Box(
-                Modifier.size(46.dp).graphicsLayer { scaleX = s; scaleY = s }.clip(CircleShape).background(arka)
-                    .basilabilir(.88f, etkin = aktif, onClick = ::gonder),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (gonderiyor) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Arka)
-                else Icon(Icons.Rounded.ArrowUpward, "Gönder", tint = if (aktif) Arka else Soluk2)
-            }
-        }
-    }
-}
-
 private val saatFmt = SimpleDateFormat("HH:mm", Locale("tr"))
 
 @Composable
@@ -157,7 +55,7 @@ fun MesajBalonu(m: Mesaj, grupBasi: Boolean = true, grupSonu: Boolean = true, mo
         Column(Modifier.widthIn(max = 300.dp)) {
             if (!m.ben && grupBasi && isimGoster) Row(profil.padding(start = 12.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(m.yazar, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Soluk)
-                if (m.kaynak == "discord") { Spacer(Modifier.width(6.dp)); Rozet("Discord", Color(0xFF8B93FF)) }
+                if (m.kaynak == "discord") { Spacer(Modifier.width(6.dp)); Rozet("Discord", Mavi) }
             }
             Row(
                 Modifier.clip(sekil).background(if (m.ben) Mor else Yuzey2).padding(start = 13.dp, end = 10.dp, top = 8.dp, bottom = 7.dp),

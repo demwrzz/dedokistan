@@ -83,5 +83,18 @@ fun RobloxTarayici(url: String, kapat: () -> Unit) {
 /** PC'de sesli kanal (ekran paylaşımıyla birlikte) varsayılan tarayıcıda açılır. */
 const val SES_UYGULAMADA = false
 
+/** PC arayüzü: Enter gönderir, Shift+Enter yeni satır; fareyle üstüne gelince araçlar. */
+const val MASAUSTU = true
+
+/** Kanal ekranı açıkken o kanaldan bildirim gelmesin. Pencere odaktaysa true döner. */
+@Composable
+fun KanalGorunurlukKancasi(kid: Int): Boolean {
+    DisposableEffect(kid) {
+        Platform.gorunenKanal = kid
+        onDispose { if (Platform.gorunenKanal == kid) Platform.gorunenKanal = 0 }
+    }
+    return androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+}
+
 @Composable
 fun SesKatmani() {}

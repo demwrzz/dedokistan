@@ -52,7 +52,7 @@ fun AnaSayfa(ben: Kullanici, git: (KesfetOgesi) -> Unit, sohbet: () -> Unit) {
                     Text(selam, color = Soluk, fontSize = 14.sp)
                     Text(ben.ad, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
-                AvatarBalon(ben.avatar, 44, online = true)
+                AvatarBalon(ben.avatar, 44, varlik = ben.gorunenVarlik)
             }
         }
         item {

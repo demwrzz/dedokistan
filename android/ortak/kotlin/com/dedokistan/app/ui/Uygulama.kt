@@ -76,7 +76,7 @@ fun Uygulama() {
                 1 -> GirisEkrani(onGiris = { ben = it })
                 else -> ben?.let { k ->
                     AnaIskelet(ben = k, benGuncelle = { ben = it }, cikis = {
-                        Ses.komut("ayril"); Ses.kapat(); Cord.temizle()
+                        Ses.komut("ayril"); Ses.kapat(); Cord.temizle(); CordUI.kapat()
                         Platform.cikisYapildi(); Api.tokenAyarla(null); ben = null
                     })
                 }
@@ -100,6 +100,9 @@ fun AnaIskelet(ben: Kullanici, benGuncelle: (Kullanici) -> Unit, cikis: () -> Un
         val istek = Gezinti.istenenSekme
         if (istek == "sohbet") { sekme = Sekme.Sohbet; detay = null }
         if (istek != null && istek.startsWith("dm:")) { sekme = Sekme.Sohbet; detay = null; Sosyal.ac(Ust.Dm(istek.removePrefix("dm:"))) }
+        if (istek != null && istek.startsWith("kanal:")) {
+            istek.split(":").getOrNull(2)?.toIntOrNull()?.let { kid -> sekme = Sekme.Sohbet; detay = null; Cord.acilacak = kid }
+        }
         Gezinti.istenenSekme = null
     }
 
@@ -112,7 +115,7 @@ fun AnaIskelet(ben: Kullanici, benGuncelle: (Kullanici) -> Unit, cikis: () -> Un
         contentColor = Metin,
         bottomBar = { Column { SesBari(); AltMenu(sekme) { s -> sekme = s; if (s != Sekme.Kesfet) detay = null } } },
     ) { ic ->
-        Box(Modifier.padding(ic).fillMaxSize()) {
+        Box(Modifier.padding(ic).consumeWindowInsets(ic).fillMaxSize()) {
             AnimatedContent(
                 targetState = sekme,
                 // "Fade through": eski sekme hızla söner, yenisi hafifçe büyüyerek gelir
@@ -123,7 +126,7 @@ fun AnaIskelet(ben: Kullanici, benGuncelle: (Kullanici) -> Unit, cikis: () -> Un
             ) { s ->
                 when (s) {
                     Sekme.Ana -> AnaSayfa(ben, git = { o -> detay = o; sekme = Sekme.Kesfet }, sohbet = { sekme = Sekme.Sohbet })
-                    Sekme.Sohbet -> SohbetEkrani(ben)
+                    Sekme.Sohbet -> SohbetEkrani(ben, benGuncelle)
                     Sekme.Kesfet -> KesfetEkrani(detay, sec = { detay = it })
                     Sekme.Online -> OnlineEkrani(ben)
                     Sekme.Profil -> ProfilEkrani(ben, benGuncelle, cikis)
@@ -132,6 +135,7 @@ fun AnaIskelet(ben: Kullanici, benGuncelle: (Kullanici) -> Unit, cikis: () -> Un
         }
     }
     SosyalKatman(ben, benGuncelle)
+    CordKatmani(ben, benGuncelle)
     SesKatmani()
 }
 
@@ -164,7 +168,7 @@ fun AltMenu(secili: Sekme, sec: (Sekme) -> Unit) {
                             Crossfade(aktif, animationSpec = tween(180), label = "ikon") { a ->
                                 Icon(if (a) s.ikon else s.bos, s.ad, Modifier.size(22.dp), tint = renk)
                             }
-                            val n = if (s == Sekme.Sohbet) Sosyal.dmSayi + Sosyal.istekSayi else 0
+                            val n = if (s == Sekme.Sohbet) Sosyal.dmSayi + Sosyal.istekSayi + Sosyal.bahsetmeSayi else 0
                             if (n > 0) Text(
                                 if (n > 9) "9+" else "$n",
                                 Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-5).dp).clip(CircleShape).background(Pembe).padding(horizontal = 5.dp),

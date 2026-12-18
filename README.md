@@ -55,7 +55,16 @@ Dedokistan'ın kendi sohbet uygulaması: **sunucular, metin ve sesli kanallar, k
 - 🏰 **Sunucular:** soldaki şeritten sunucu kur (ad + simge), davet bağlantısıyla arkadaşlarını çağır. Herkes otomatik olarak **Dedokistan** sunucusunda.
   - Sunucu sahibi kanal ekler, kanalı yeniden adlandırır ya da siler, sunucuyu düzenler, üyeyi çıkarır, davet bağlantısını yeniler.
   - Davet bağlantısı: `https://<adres>/davet/<kod>`. Açınca "Sunucuya katıl" kartı çıkar. Uygulamada **+ → Davetle katıl** kısmına kod ya da bağlantı da yapıştırılabilir.
-- `#` **Metin kanalları:** okunmamış kanallar kalın görünür. Dedokistan'ın **#genel** kanalı Discord'daki `📱・uygulama-sohbet` kanalıyla iki yönlü bağlı.
+- `#` **Metin kanalları:** Dedokistan'ın **#genel** kanalı Discord'daki `📱・uygulama-sohbet` kanalıyla iki yönlü bağlı.
+  - ↩️ **Yanıtla**, 😀 **emoji tepkisi**, ✏️ **düzenle**, 🗑️ **sil**, 📌 **sabitle**: mesaja basılı tut (PC'de sağ tık ya da fareyle üstüne gel).
+  - **@bahsetme:** `@` yazınca üye önerileri çıkar. Sana bahsedilen mesajlar renkli görünür, kanalda ve sunucuda kırmızı sayı çıkar. Yetkisi olan `@herkes` yazabilir.
+  - "**ali yazıyor…**" göstergesi, okunmamışlar için **YENİ** çizgisi, gün ayraçları, yukarı kaydırınca eski mesajlar.
+  - Yazı biçimi: `**kalın**`, `*eğik*`, `__altı çizili__`, `~~üstü çizili~~`, `` `kod` ``, ```` ``` ```` kod bloğu, `> alıntı`, `- madde`, `# başlık`, `||spoiler||`. Tek başına emoji büyük görünür, resim bağlantıları önizlenir.
+  - Kanal konusu, sabitlenmiş mesajlar listesi, kanal sıralama.
+- 🛡️ **Roller:** renkli roller ve yetkiler (yönetici, sunucuyu / kanalları / rolleri yönet, üye at, mesajları yönet, @herkes). Üye listesinde rol rengi görünür; "ayrı göster" açık roller listede kendi başlığında durur.
+- 🟡 **Durum:** Çevrimiçi, Boşta, Rahatsız Etmeyin (bildirim gelmez), Görünmez + özel durum yazısı ("🎮 Oyunda" gibi). Sohbet sekmesinin altındaki adına dokun.
+- 🔕 **Sunucu bildirimleri:** her sunucu için "tüm mesajlar", "yalnızca @bahsetmeler" ya da "hiçbiri". Sunucu adına dokun → Bildirim ayarları.
+- 🖥️ **Geniş ekran:** bilgisayarda pencere büyüyünce soldan sağa sunucular, kanallar, sohbet ve üye listesi yan yana. Enter gönderir, Shift+Enter yeni satır, ↑ son mesajını düzenler, Esc iptal eder. Pencere boyutu hatırlanır.
 - 🔊 **Sesli kanallar:** dokun ve katıl. Kimin seste olduğu, kimin konuştuğu, kimin sesi kapalı kanal listesinde görünür.
   - 🎙️ Mikrofon ve 🎧 kulaklık kapatma, 📷 kamera, 🖥️ **ekran paylaşımı** (bilgisayar tarayıcısında), kişi başı ses ayarı.
   - Kanaldan çıkmadan küçültülür, altta **"Seste"** barı kalır; uygulamada gezinirken ses devam eder. Android'de telefon kilitliyken de sürer.
@@ -72,7 +81,7 @@ Dedokistan'ın kendi sohbet uygulaması: **sunucular, metin ve sesli kanallar, k
   - 🔫 Valorant: skin fiyatları ve oyun içi videolar
 - 🎄 **Yılbaşı:** geri sayım ve kış teması (kar, kızak, ışıklar). Profil'den kapatılabilir.
 - 🆕 **Yenilikler ekranı** ve **kendini güncelleme:** yeni sürüm çıkınca "Şimdi güncelle" kartı çıkar, hesabın gitmez.
-- 🔔 **Bildirimler:** uygulama kapalıyken bile mesaj gelince haber verir.
+- 🔔 **Bildirimler:** uygulama kapalıyken bile sunuculardan, kanallardan ve özel mesajlardan haber verir. Bildirime dokununca o kanal açılır. Açık olan kanaldan bildirim gelmez.
 
 > **Mobil internette bağlantı:** bazı operatörler kişiler arası doğrudan bağlantıya izin vermez. O durumda uygulama bunu 8 saniye içinde fark eder ve **sesi otomatik olarak botun kendi sunucusu üzerinden** aktarır (kişinin karosunda 📡 görünür). Ayar ya da ek hesap gerekmez. Bu yoldan sadece ses gider; kamera ve ekran görüntüsünün de her ağda gitmesi istenirse isteğe bağlı bir TURN sunucusu eklenebilir (aşağıdaki `TURN_URL` değişkenleri).
 
@@ -108,7 +117,7 @@ App Store olmadan iPhone'a kurmanın yolu: bot kendi adresinde web uygulaması d
 | Klasör | İçerik |
 |---|---|
 | `bot.py`, `cogs/` | Discord botu; `cogs/mobil.py` uygulamanın sunucusu (API + web sayfası) |
-| `cord.py` | DedokCord: sunucular, kanallar, davetler ve sesli kanal bağlantısı (WebSocket) |
+| `cord.py` | DedokCord: sunucular, kanallar, mesajlar (yanıt, tepki, düzenleme, bahsetme), roller, bildirimler, davetler ve sesli kanal bağlantısı (WebSocket) |
 | `android/ortak/` | Telefon ve PC'nin ortak arayüzü (Compose) |
 | `android/app/` | Android'e özel kısım |
 | `android/masaustu/` | Windows'a özel kısım |

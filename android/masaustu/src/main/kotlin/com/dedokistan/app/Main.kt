@@ -5,6 +5,8 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.res.loadImageBitmap
 import androidx.compose.ui.res.useResource
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.isSpecified
+import kotlinx.coroutines.flow.debounce
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.window.*
@@ -13,6 +15,27 @@ import com.dedokistan.app.ui.Uygulama
 import java.awt.Dimension
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
+
+/** Pencere boyutu ve tam ekran durumu bir sonraki açılışta hatırlansın (geniş ekranda sunucu + kanal + üyeler yan yana). */
+@OptIn(kotlinx.coroutines.FlowPreview::class)
+@Composable
+private fun pencereDurumu(): WindowState {
+    val d = Api.depo
+    val durum = rememberWindowState(
+        size = DpSize(d.sayi("pencere_gen").takeIf { it >= 380 }?.toInt()?.dp ?: 480.dp, d.sayi("pencere_yuk").takeIf { it >= 600 }?.toInt()?.dp ?: 900.dp),
+        position = WindowPosition(Alignment.Center),
+        placement = if (d.mantik("pencere_buyuk", false)) WindowPlacement.Maximized else WindowPlacement.Floating,
+    )
+    LaunchedEffect(durum) {
+        snapshotFlow { durum.size to durum.placement }.debounce(800).collect { (b, y) ->
+            if (y == WindowPlacement.Floating && b.isSpecified) {
+                d.sayiKoy("pencere_gen", b.width.value.toLong()); d.sayiKoy("pencere_yuk", b.height.value.toLong())
+            }
+            if (y != WindowPlacement.Fullscreen) d.mantikKoy("pencere_buyuk", y == WindowPlacement.Maximized)
+        }
+    }
+    return durum
+}
 
 fun main() {
     Platform.baslat()
@@ -50,7 +73,7 @@ fun main() {
             visible = gorunur,
             title = "DedokCord",
             icon = ikon,
-            state = rememberWindowState(size = DpSize(480.dp, 900.dp), position = WindowPosition(Alignment.Center)),
+            state = pencereDurumu(),
         ) {
             LaunchedEffect(Unit) {
                 window.minimumSize = Dimension(380, 600)

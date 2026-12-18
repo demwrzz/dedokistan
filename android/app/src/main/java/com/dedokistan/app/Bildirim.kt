@@ -35,6 +35,12 @@ object Bildirim {
     /** Şu an sohbet ekranı ekranda mı? (O zaman bildirim gösterme.) */
     @Volatile var sohbetGorunuyor = false
 
+    /** Şu an ekranda açık olan kanal; onun bildirimi gösterilmez. */
+    @Volatile var gorunenKanal = 0
+
+    private const val RENK = 0xFFFF6A3D.toInt()
+    private const val ID_KANAL = 100_000
+
     fun acikMi(ctx: Context): Boolean {
         Platform.baslat(ctx)
         return Api.depo.mantik("bildirim", true)
@@ -52,7 +58,7 @@ object Bildirim {
     fun kanallariKur(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(KANAL_MESAJ, "Sohbet mesajları", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Global sohbete yeni mesaj gelince"
+            description = "Sunuculardaki kanallara ve özel mesajlarına yeni mesaj gelince"
         })
         nm.createNotificationChannel(NotificationChannel(KANAL_SERVIS, "Arka plan bağlantısı", NotificationManager.IMPORTANCE_MIN).apply {
             description = "Bildirimlerin gelmesi için gereken sessiz bildirim. Gizleyebilirsin."
@@ -95,7 +101,7 @@ object Bildirim {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             val n = NotificationCompat.Builder(ctx, KANAL_MESAJ)
-                .setSmallIcon(R.drawable.ic_bildirim).setColor(0xFF8E54FF.toInt()).setStyle(stil)
+                .setSmallIcon(R.drawable.ic_bildirim).setColor(RENK).setStyle(stil)
                 .setContentTitle("✉️ $ad").setContentText(liste.last().metin)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE).setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true).setContentIntent(ac).build()
@@ -137,7 +143,7 @@ object Bildirim {
         val son = liste.last()
         val n = NotificationCompat.Builder(ctx, KANAL_MESAJ)
             .setSmallIcon(R.drawable.ic_bildirim)
-            .setColor(0xFF8E54FF.toInt())
+            .setColor(RENK)
             .setStyle(stil)
             .setContentTitle(son.yazar)
             .setContentText(son.metin)
@@ -151,6 +157,53 @@ object Bildirim {
         try {
             NotificationManagerCompat.from(ctx).notify(ID_MESAJ, n)
         } catch (_: SecurityException) {}
+    }
+
+    // Kanal başına bildirimde biriken son mesajlar
+    private val kanalBekleyen = HashMap<Int, ArrayDeque<BildirimAkisi.Oge>>()
+
+    fun kanalTemizle(ctx: Context, kid: Int) {
+        synchronized(kanalBekleyen) { kanalBekleyen.remove(kid) }
+        NotificationManagerCompat.from(ctx).cancel(ID_KANAL + kid)
+    }
+
+    /** /api/bildirimler'den gelenler: özel mesajlar kişi başına, kanal mesajları kanal başına tek bildirimde toplanır. */
+    fun goster(ctx: Context, l: List<BildirimAkisi.Oge>) {
+        if (l.isEmpty() || !izinVar(ctx)) return
+        val dm = l.filter { it.dm }
+        if (dm.isNotEmpty()) dmGoster(ctx, dm.map { Mesaj(it.id, it.yazar, it.avatar, it.metin, it.zaman, "app", false) })
+        l.filter { !it.dm && it.kanalId != gorunenKanal }.groupBy { it.kanalId }.forEach { (kid, yeni) -> kanalGoster(ctx, kid, yeni) }
+    }
+
+    private fun kanalGoster(ctx: Context, kid: Int, yeni: List<BildirimAkisi.Oge>) {
+        val liste = synchronized(kanalBekleyen) {
+            val q = kanalBekleyen.getOrPut(kid) { ArrayDeque() }
+            yeni.forEach { m -> if (q.none { it.id == m.id }) q.addLast(m) }
+            while (q.size > 8) q.removeFirst()
+            q.toList()
+        }
+        val son = liste.last()
+        val baslik = "${son.ikon} ${son.sunucu} · #${son.kanal}".trim()
+        val ben = Person.Builder().setName("Sen").build()
+        val stil = NotificationCompat.MessagingStyle(ben).setConversationTitle(baslik).setGroupConversation(true)
+        liste.forEach { m ->
+            val kim = Person.Builder().setName("${m.avatar} ${m.yazar}").setKey(m.yazar).build()
+            stil.addMessage((if (m.bahsetme) "🔔 " else "") + m.metin, m.zaman * 1000, kim)
+        }
+        val ac = PendingIntent.getActivity(
+            ctx, 5000 + kid,
+            Intent(ctx, MainActivity::class.java).putExtra("sekme", "kanal:${son.sunucuId}:$kid")
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(ctx, KANAL_MESAJ)
+            .setSmallIcon(R.drawable.ic_bildirim).setColor(RENK).setStyle(stil)
+            .setContentTitle(baslik).setContentText("${son.yazar}: ${son.metin}")
+            .setNumber(liste.size)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE).setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true).setContentIntent(ac)
+            .build()
+        try { NotificationManagerCompat.from(ctx).notify(ID_KANAL + kid, n) } catch (_: SecurityException) {}
     }
 
     /** Pil tasarrufu servisi öldürüyor mu? */
@@ -195,6 +248,25 @@ class BildirimServisi : Service() {
     }
 
     private suspend fun dongu() {
+        var bekleme = 5_000L
+        while (currentCoroutineContext().isActive) {
+            try {
+                Bildirim.goster(applicationContext, BildirimAkisi.tur())
+                bekleme = 5_000L
+            } catch (e: ApiHata) {
+                if (e.kod == 401) { stopSelf(); return }
+                if (e.kod == 404) { eskiDongu(); return } // sunucu henüz güncellenmemiş
+                delay(bekleme); bekleme = (bekleme * 2).coerceAtMost(120_000L)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                delay(bekleme); bekleme = (bekleme * 2).coerceAtMost(120_000L)
+            }
+        }
+    }
+
+    /** Eski sunucular için: yalnızca genel sohbet ve özel mesajlar. */
+    private suspend fun eskiDongu() {
         var son = Api.depo.sayi("son_bildirim_id")
         var sonDm = 0L
         var bekleme = 5_000L

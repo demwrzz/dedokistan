@@ -78,6 +78,7 @@ object Api {
         token = t
         depo.yaziKoy("token", t)
         depo.sayiKoy("son_bildirim_id", 0L)
+        depo.mantikKoy("bil_hazir", false)
     }
 
     fun q(s: String): String = URLEncoder.encode(s, "UTF-8")
@@ -116,12 +117,19 @@ data class Kullanici(
     val id: Int, val ad: String, val avatar: String, val bio: String,
     val olusturma: Long, val sonGorulme: Long, val online: Boolean, val mesajSayisi: Int,
     val kapak: String = "kar", val durum: String = "",
+    /** Başkalarının gördüğü durum: cevrimici, bosta, rahatsiz ya da cevrimdisi. */
+    val varlik: String = "",
+    /** Yalnızca kendi hesabında: seçtiğin durum (görünmez dahil). */
+    val varlikSecim: String = "",
 ) {
+    /** Ekranda gösterilecek durum (kendin için seçtiğin, başkası için görünen). */
+    val gorunenVarlik: String get() = varlikSecim.ifBlank { varlik.ifBlank { if (online) "cevrimici" else "cevrimdisi" } }
+
     companion object {
         fun json(o: JSONObject) = Kullanici(
             o.optInt("id"), o.str("ad"), o.str("avatar"), o.str("bio"),
             o.optLong("olusturma"), o.optLong("son_gorulme"), o.optBoolean("online"), o.optInt("mesaj_sayisi"),
-            o.str("kapak").ifBlank { "kar" }, o.str("durum"),
+            o.str("kapak").ifBlank { "kar" }, o.str("durum"), o.str("varlik"), o.str("varlik_secim"),
         )
     }
 }
