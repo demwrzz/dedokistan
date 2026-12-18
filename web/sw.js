@@ -1,6 +1,6 @@
 // DedokCord web uygulaması: sayfa kabuğunu önbelleğe alır, /api isteklerine hiç dokunmaz.
-const KABUK = "dedokistan-v13";
-const DOSYALAR = ["/", "/manifest.webmanifest", "/ikon-180.png", "/ikon-192.png", "/ikon-512.png"];
+const KABUK = "dedokistan-v14";
+const DOSYALAR = ["/", "/cord.js", "/manifest.webmanifest", "/ikon-180.png", "/ikon-192.png", "/ikon-512.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(KABUK).then(c => c.addAll(DOSYALAR)).then(() => self.skipWaiting()));

@@ -35,7 +35,7 @@ from aiohttp import web
 from discord.ext import commands, tasks
 
 from utils import APIError, BROWSER_UA
-from cord import CordMixin, ana_sunucu_kur
+from cord import VARLIKLAR, CordMixin, ana_sunucu_kur
 
 log = logging.getLogger("dedokistan.mobil")
 
@@ -43,13 +43,14 @@ DATA_DIR = os.getenv("DATA_DIR") or ("/data" if os.path.isdir("/data") else "dat
 PORT = int(os.getenv("PORT", "8080"))
 SOHBET_KANAL = os.getenv("UYGULAMA_SOHBET_KANAL", "uygulama-sohbet")
 ONLINE_SANIYE = 90
-API_SURUM = 1
+API_SURUM = 2  # 2: DedokCord mesaj özellikleri (yanıt, tepki, düzenleme, roller, varlık)
 
 # iPhone için web uygulaması (Safari → Paylaş → Ana Ekrana Ekle)
 WEB_KLASORU = Path(__file__).resolve().parent.parent / "web"
 WEB_DOSYALARI = {
     "manifest.webmanifest": ("application/manifest+json", "no-cache"),
     "ses.html": ("text/html; charset=utf-8", "no-cache"),
+    "cord.js": ("text/javascript; charset=utf-8", "no-cache"),
     "sw.js": ("text/javascript", "no-cache"),
     "ikon-180.png": ("image/png", "public, max-age=604800"),
     "ikon-192.png": ("image/png", "public, max-age=604800"),
@@ -235,12 +236,21 @@ def hata(mesaj: str, durum: int = 400) -> web.Response:
 
 def kullanici_json(r: sqlite3.Row, simdi: int | None = None) -> dict:
     simdi = simdi or int(time.time())
+    anahtarlar = r.keys()
+    secim = r["varlik"] if "varlik" in anahtarlar else "cevrimici"
+    # "görünmez" seçen herkese çevrimdışı görünür
+    online = simdi - r["son_gorulme"] < ONLINE_SANIYE and secim != "gorunmez"
     return {
         "id": r["id"], "ad": r["ad"], "avatar": r["avatar"], "bio": r["bio"],
         "olusturma": r["olusturma"], "son_gorulme": r["son_gorulme"],
-        "online": simdi - r["son_gorulme"] < ONLINE_SANIYE, "mesaj_sayisi": r["mesaj_sayisi"],
-        "kapak": r["kapak"] if "kapak" in r.keys() else "kar", "durum": r["durum"] if "durum" in r.keys() else "",
+        "online": online, "varlik": secim if online else "cevrimdisi", "mesaj_sayisi": r["mesaj_sayisi"],
+        "kapak": r["kapak"] if "kapak" in anahtarlar else "kar", "durum": r["durum"] if "durum" in anahtarlar else "",
     }
+
+
+def ben_json(r: sqlite3.Row) -> dict:
+    """Kendi hesabın: seçtiğin varlık durumu da (görünmez dahil) gelir."""
+    return kullanici_json(r) | {"varlik_secim": r["varlik"] if "varlik" in r.keys() else "cevrimici"}
 
 
 KAPAKLAR = ("kar", "noel", "ayaz", "kuzey", "somine", "gece", "gunbatimi", "orman")
@@ -361,7 +371,9 @@ class Mobil(CordMixin, commands.Cog, name="Mobil Uygulama"):
     # ------------------------------ yardımcı ---------------------------- #
     def _sinirla(self, request: web.Request, adet: int = 10, sure: int = 60) -> bool:
         ip = request.headers.get("X-Forwarded-For", request.remote or "?").split(",")[0].strip()
-        dq = self.ip_sayac[ip]
+        # her uç noktanın sayacı ayrı (tepki atmak kayıt/giriş hakkını yemesin)
+        kaynak = getattr(request.match_info.route, "resource", None)
+        dq = self.ip_sayac[(ip, kaynak.canonical if kaynak else request.path)]
         simdi = time.monotonic()
         while dq and simdi - dq[0] > sure:
             dq.popleft()
@@ -422,7 +434,7 @@ class Mobil(CordMixin, commands.Cog, name="Mobil Uygulama"):
 
     async def durum(self, request):
         simdi = int(time.time())
-        online = self.db.bir("SELECT COUNT(*) n FROM kullanicilar WHERE son_gorulme > ?", simdi - ONLINE_SANIYE)["n"]
+        online = self.db.bir("SELECT COUNT(*) n FROM kullanicilar WHERE son_gorulme > ? AND varlik != 'gorunmez'", simdi - ONLINE_SANIYE)["n"]
         toplam = self.db.bir("SELECT COUNT(*) n FROM kullanicilar")["n"]
         return web.json_response({
             "ok": True, "surum": API_SURUM,
@@ -450,6 +462,7 @@ class Mobil(CordMixin, commands.Cog, name="Mobil Uygulama"):
             "INSERT INTO kullanicilar (ad, sifre, tuz, avatar, olusturma, son_gorulme) VALUES (?,?,?,?,?,?)",
             ad, ozet, tuz, secrets.choice(AVATARLAR), simdi, simdi,
         )
+        self._okunan_kur(uid)  # yeni hesapta eski mesajlar okunmamış görünmesin
         return await self._oturum_ac(uid)
 
     async def giris(self, request):
@@ -469,7 +482,7 @@ class Mobil(CordMixin, commands.Cog, name="Mobil Uygulama"):
         tok = secrets.token_urlsafe(32)
         self.db.yaz("INSERT INTO oturumlar (token, kullanici_id, olusturma) VALUES (?,?,?)", tok_ozet(tok), uid, int(time.time()))
         u = self.db.bir("SELECT * FROM kullanicilar WHERE id = ?", uid)
-        return web.json_response({"token": tok, "kullanici": kullanici_json(u)})
+        return web.json_response({"token": tok, "kullanici": ben_json(u)})
 
     async def cikis(self, request):
         tok = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
@@ -477,7 +490,7 @@ class Mobil(CordMixin, commands.Cog, name="Mobil Uygulama"):
         return web.json_response({"ok": True})
 
     async def ben(self, request):
-        return web.json_response(kullanici_json(self._giris_sart(request)))
+        return web.json_response(ben_json(self._giris_sart(request)))
 
     async def ben_guncelle(self, request):
         u = self._giris_sart(request)
@@ -488,9 +501,13 @@ class Mobil(CordMixin, commands.Cog, name="Mobil Uygulama"):
         if kapak not in KAPAKLAR:
             kapak = u["kapak"]
         durum = " ".join(str(d.get("durum", u["durum"])).split())[:40]
-        self.db.yaz("UPDATE kullanicilar SET avatar = ?, bio = ?, kapak = ?, durum = ? WHERE id = ?", avatar, bio, kapak, durum, u["id"])
+        varlik = d.get("varlik", u["varlik"])
+        if varlik not in VARLIKLAR:
+            varlik = u["varlik"]
+        self.db.yaz("UPDATE kullanicilar SET avatar = ?, bio = ?, kapak = ?, durum = ?, varlik = ? WHERE id = ?",
+                    avatar, bio, kapak, durum, varlik, u["id"])
         self._rozet_denetle(u["id"])
-        return web.json_response(kullanici_json(self.db.bir("SELECT * FROM kullanicilar WHERE id = ?", u["id"])))
+        return web.json_response(ben_json(self.db.bir("SELECT * FROM kullanicilar WHERE id = ?", u["id"])))
 
     async def online(self, request):
         self._giris_sart(request)
@@ -588,6 +605,8 @@ class Mobil(CordMixin, commands.Cog, name="Mobil Uygulama"):
         return web.json_response({
             "dm": self.db.bir("SELECT COUNT(*) n FROM dm WHERE alan = ? AND okundu = 0", u["id"])["n"],
             "istek": self.db.bir("SELECT COUNT(*) n FROM arkadaslar WHERE alan = ? AND kabul = 0", u["id"])["n"],
+            "bahsetme": self._bahsetme_toplam(u["id"]),
+            "varlik": u["varlik"],
             "yeni_rozetler": [
                 {"anahtar": k, "ad": ROZET_SOZLUK[k][1], "aciklama": ROZET_SOZLUK[k][2], "emoji": ROZET_SOZLUK[k][3]} for k in yeni
             ],
@@ -763,7 +782,7 @@ class Mobil(CordMixin, commands.Cog, name="Mobil Uygulama"):
         except ValueError:
             bekle = 0
         if sonra > 0:
-            rows = self.db.q("SELECT * FROM mesajlar WHERE id > ? ORDER BY id LIMIT 100", sonra)
+            rows = self.db.q("SELECT * FROM mesajlar WHERE id > ? AND silindi = 0 ORDER BY id LIMIT 100", sonra)
             if not rows and bekle:
                 # Yeni mesaj gelene kadar (en fazla `bekle` sn) bağlantıyı açık tut
                 olay = self.yeni_mesaj
@@ -771,16 +790,20 @@ class Mobil(CordMixin, commands.Cog, name="Mobil Uygulama"):
                     await asyncio.wait_for(olay.wait(), bekle)
                 except asyncio.TimeoutError:
                     pass
-                rows = self.db.q("SELECT * FROM mesajlar WHERE id > ? ORDER BY id LIMIT 100", sonra)
+                rows = self.db.q("SELECT * FROM mesajlar WHERE id > ? AND silindi = 0 ORDER BY id LIMIT 100", sonra)
         else:
-            rows = list(reversed(self.db.q("SELECT * FROM mesajlar ORDER BY id DESC LIMIT 60")))
+            rows = list(reversed(self.db.q("SELECT * FROM mesajlar WHERE silindi = 0 ORDER BY id DESC LIMIT 60")))
         return web.json_response({"mesajlar": [self._mesaj_json(r, u["id"]) for r in rows]})
 
     def _mesaj_haber(self):
+        """Genel sohbete ya da DM'e yeni mesaj geldi: uzun yoklamada bekleyenleri uyandır."""
         self.yeni_mesaj.set()
         self.yeni_mesaj = asyncio.Event()
+        self._kanal_haber(self._global_kid())
+        self._bildirim_haber()
 
     async def sohbet_gonder(self, request):
+        """Eski uygulamalar için genel sohbete yazma (yenisi /api/kanal/{id}/mesajlar)."""
         u = self._giris_sart(request)
         d = await self._govde(request)
         metin = re.sub(r"\s+\n", "\n", str(d.get("metin", ""))).strip()[:500]
@@ -790,30 +813,82 @@ class Mobil(CordMixin, commands.Cog, name="Mobil Uygulama"):
         if simdi - self.son_mesaj.get(u["id"], 0) < 1.0:
             return hata("Çok hızlı yazıyorsun, yavaş ol. 🐢", 429)
         self.son_mesaj[u["id"]] = simdi
-        mid = self.db.yaz(
-            "INSERT INTO mesajlar (kullanici_id, kaynak, yazar, avatar, metin, zaman) VALUES (?,?,?,?,?,?)",
-            u["id"], "app", u["ad"], u["avatar"], metin, int(time.time()),
-        )
-        self._mesaj_haber()
+        mid = self._global_yaz(u, metin)
+        k, s = self._global_kanal(), self.db.bir("SELECT * FROM sunucular WHERE id = ?", self.ana_id)
+        if k and s:
+            self._bahsetmeleri_kaydet(k, s, mid, metin, u["id"])
+            self._okundu_yaz(u["id"], k["id"], mid)
+        r = self.db.bir("SELECT * FROM mesajlar WHERE id = ?", mid)
+        return web.json_response(self._mesaj_json(r, u["id"]))
+
+    def _mesaj_sonrasi(self, u: sqlite3.Row):
+        """Uygulamadan atılan her mesajdan sonra: mesaj sayacı ve gece kuşu rozeti."""
         self.db.yaz("UPDATE kullanicilar SET mesaj_sayisi = mesaj_sayisi + 1 WHERE id = ?", u["id"])
         if 2 <= datetime.now(TZ).hour < 5:
             self._rozet_ver(u["id"], "gece")
-        asyncio.create_task(self._discorda_ilet(u["avatar"], u["ad"], metin))
-        r = self.db.bir("SELECT * FROM mesajlar WHERE id = ?", mid)
-        return web.json_response(self._mesaj_json(r, u["id"]))
+
+    def _global_yaz(self, u: sqlite3.Row, metin: str, yanit: sqlite3.Row | None = None) -> int:
+        """Ana sunucunun #genel kanalına (Discord'daki uygulama-sohbet kanalına köprülü) mesaj yazar."""
+        yid = yanit["id"] if yanit is not None else None
+        mid = self.db.yaz(
+            "INSERT INTO mesajlar (kullanici_id, kaynak, yazar, avatar, metin, zaman, yanit_id, surum) VALUES (?,?,?,?,?,?,?,?)",
+            u["id"], "app", u["ad"], u["avatar"], metin, int(time.time()), yid, self._surum_al(),
+        )
+        self._mesaj_sonrasi(u)
+        self._mesaj_haber()
+        asyncio.create_task(self._discorda_ilet(mid, u["avatar"], u["ad"], metin, yid))
+        return mid
 
     def _sohbet_kanallari(self) -> list[discord.TextChannel]:
         return [c for g in self.bot.guilds for c in g.text_channels if SOHBET_KANAL in c.name.lower()]
 
-    async def _discorda_ilet(self, avatar: str, ad: str, metin: str):
+    @staticmethod
+    def _discord_yazisi(avatar: str, ad: str, metin: str) -> str:
+        return f"📱 **{avatar} {discord.utils.escape_markdown(ad)}:** {discord.utils.escape_mentions(metin)}"[:2000]
+
+    async def _discorda_ilet(self, mid: int, avatar: str, ad: str, metin: str, yanit_id: int | None = None):
         for ch in self._sohbet_kanallari():
+            ref = None
+            if yanit_id:
+                e = self.db.bir("SELECT discord_id FROM discord_esler WHERE mesaj_id = ? AND discord_kanal = ?", yanit_id, ch.id)
+                if e:
+                    ref = discord.MessageReference(message_id=e["discord_id"], channel_id=ch.id, fail_if_not_exists=False)
             try:
-                await ch.send(
-                    f"📱 **{avatar} {discord.utils.escape_markdown(ad)}:** {discord.utils.escape_mentions(metin)}",
+                m = await ch.send(
+                    self._discord_yazisi(avatar, ad, metin), reference=ref, mention_author=False,
                     allowed_mentions=discord.AllowedMentions.none(),
                 )
             except discord.HTTPException:
-                pass
+                continue
+            self.db.yaz(
+                "INSERT OR REPLACE INTO discord_esler (discord_id, discord_kanal, mesaj_id, asil) VALUES (?,?,?,0)",
+                m.id, ch.id, mid, onemli=False,
+            )
+            r = self.db.bir("SELECT silindi FROM mesajlar WHERE id = ?", mid)
+            if r and r["silindi"]:  # gönderilirken uygulamada silindiyse
+                try:
+                    await m.delete()
+                except discord.HTTPException:
+                    pass
+
+    async def _discord_duzenle(self, mid: int, avatar: str, ad: str, metin: str):
+        for e in self.db.q("SELECT * FROM discord_esler WHERE mesaj_id = ? AND asil = 0", mid):
+            ch = self.bot.get_channel(e["discord_kanal"])
+            if isinstance(ch, discord.TextChannel):
+                try:
+                    await ch.get_partial_message(e["discord_id"]).edit(
+                        content=self._discord_yazisi(avatar, ad, metin), allowed_mentions=discord.AllowedMentions.none())
+                except discord.HTTPException:
+                    pass
+
+    async def _discord_sil(self, mid: int):
+        for e in self.db.q("SELECT * FROM discord_esler WHERE mesaj_id = ? AND asil = 0", mid):
+            ch = self.bot.get_channel(e["discord_kanal"])
+            if isinstance(ch, discord.TextChannel):
+                try:
+                    await ch.get_partial_message(e["discord_id"]).delete()
+                except discord.HTTPException:
+                    pass
 
     async def kanal_kur(self, guild: discord.Guild):
         if any(SOHBET_KANAL in c.name.lower() for c in guild.text_channels):
@@ -915,6 +990,12 @@ class Mobil(CordMixin, commands.Cog, name="Mobil Uygulama"):
                     self.yedek_hata_bildirildi = True
                 return False
             self.db.yaz("DELETE FROM mesajlar WHERE id <= (SELECT MAX(id) - 5000 FROM mesajlar)", onemli=False)
+            self.db.yaz("DELETE FROM kanal_mesaj WHERE id <= (SELECT MAX(id) - 30000 FROM kanal_mesaj)", onemli=False)
+            gk = self._global_kid()
+            for kosul, tablo in (("kanal_id = ?", "mesajlar"), ("kanal_id != ?", "kanal_mesaj")):
+                for ek in ("tepkiler", "bahsetmeler"):
+                    self.db.yaz(f"DELETE FROM {ek} WHERE {kosul} AND mesaj_id < (SELECT COALESCE(MIN(id), 0) FROM {tablo})", gk, onemli=False)
+            self.db.yaz("DELETE FROM discord_esler WHERE mesaj_id < (SELECT COALESCE(MIN(id), 0) FROM mesajlar)", onemli=False)
             self.db.yaz("DELETE FROM oturumlar WHERE olusturma < ?", int(time.time()) - 180 * 86400, onemli=False)
             veri = await asyncio.get_running_loop().run_in_executor(None, self.db.disa_aktar)
             uye = self.db.bir("SELECT COUNT(*) n FROM kullanicilar")["n"]
@@ -988,21 +1069,90 @@ class Mobil(CordMixin, commands.Cog, name="Mobil Uygulama"):
             return
         if SOHBET_KANAL not in m.channel.name.lower():
             return
+        metin = self._discord_metni(m)
+        if not metin or metin.startswith(tuple(await self.bot.get_prefix(m) or [])):
+            return
+        yanit = None
+        if m.reference and m.reference.message_id:
+            e = self.db.bir("SELECT mesaj_id FROM discord_esler WHERE discord_id = ?", m.reference.message_id)
+            if e:
+                yanit = self.db.bir("SELECT * FROM mesajlar WHERE id = ? AND silindi = 0", e["mesaj_id"])
+        mid = self.db.yaz(
+            "INSERT INTO mesajlar (kullanici_id, kaynak, yazar, avatar, metin, zaman, yanit_id, surum) VALUES (?,?,?,?,?,?,?,?)",
+            None, "discord", m.author.display_name, m.author.display_avatar.with_size(64).url, metin[:1000], int(time.time()),
+            yanit["id"] if yanit else None, self._surum_al(),
+        )
+        self.db.yaz("INSERT OR REPLACE INTO discord_esler (discord_id, discord_kanal, mesaj_id, asil) VALUES (?,?,?,1)",
+                    m.id, m.channel.id, mid, onemli=False)
+        k, s = self._global_kanal(), self.db.bir("SELECT * FROM sunucular WHERE id = ?", self.ana_id)
+        if k and s:
+            self._bahsetmeleri_kaydet(k, s, mid, metin, None, yanit)
+        self._mesaj_haber()
+
+    @staticmethod
+    def _discord_metni(m: discord.Message) -> str:
         metin = m.clean_content.strip()
         if m.attachments:
             metin = (metin + " " + " ".join(a.url for a in m.attachments)).strip()
-        if not metin or metin.startswith(tuple(await self.bot.get_prefix(m) or [])):
+        return metin
+
+    @commands.Cog.listener()
+    async def on_raw_message_edit(self, p: discord.RawMessageUpdateEvent):
+        """Discord'da düzenlenen mesaj uygulamada da düzenlenir."""
+        if "content" not in p.data:
+            return  # yalnızca bağlantı önizlemesi eklendi
+        e = self.db.bir("SELECT * FROM discord_esler WHERE discord_id = ? AND asil = 1", p.message_id)
+        if not e:
             return
-        self.db.yaz(
-            "INSERT INTO mesajlar (kullanici_id, kaynak, yazar, avatar, metin, zaman) VALUES (?,?,?,?,?,?)",
-            None, "discord", m.author.display_name, m.author.display_avatar.with_size(64).url, metin[:500], int(time.time()),
-        )
-        self._mesaj_haber()
+        ch = self.bot.get_channel(p.channel_id)
+        if not isinstance(ch, discord.TextChannel):
+            return
+        try:
+            m = await ch.fetch_message(p.message_id)
+        except discord.HTTPException:
+            return
+        metin = self._discord_metni(m)[:1000]
+        r = self.db.bir("SELECT * FROM mesajlar WHERE id = ?", e["mesaj_id"])
+        k, s = self._global_kanal(), self.db.bir("SELECT * FROM sunucular WHERE id = ?", self.ana_id)
+        if not r or r["silindi"] or not metin or r["metin"] == metin or not k or not s:
+            return
+        self.db.yaz("UPDATE mesajlar SET metin = ?, duzenlendi = ?, surum = ? WHERE id = ?", metin, int(time.time()), self._surum_al(), r["id"])
+        self.db.yaz("DELETE FROM bahsetmeler WHERE kanal_id = ? AND mesaj_id = ?", k["id"], r["id"])
+        yanit = self.db.bir("SELECT * FROM mesajlar WHERE id = ? AND silindi = 0", r["yanit_id"]) if r["yanit_id"] else None
+        self._bahsetmeleri_kaydet(k, s, r["id"], metin, None, yanit)
+        self._kanal_haber(k["id"])
+
+    @commands.Cog.listener()
+    async def on_raw_message_delete(self, p: discord.RawMessageDeleteEvent):
+        await self._discordda_silindi([p.message_id])
+
+    @commands.Cog.listener()
+    async def on_raw_bulk_message_delete(self, p: discord.RawBulkMessageDeleteEvent):
+        await self._discordda_silindi(list(p.message_ids))
+
+    async def _discordda_silindi(self, idler: list[int]):
+        """Discord'da silinen mesaj (ya da moderatörün sildiği köprü kopyası) uygulamadan da silinir."""
+        k = self._global_kanal()
+        if not k:
+            return
+        degisti = False
+        for did in idler:
+            e = self.db.bir("SELECT * FROM discord_esler WHERE discord_id = ?", did)
+            if not e:
+                continue
+            self.db.yaz("DELETE FROM discord_esler WHERE discord_id = ?", did, onemli=False)
+            r = self.db.bir("SELECT silindi FROM mesajlar WHERE id = ?", e["mesaj_id"])
+            if r and not r["silindi"]:
+                self._mesaj_sil(k, e["mesaj_id"])
+                degisti = True
+                await self._discord_sil(e["mesaj_id"])  # diğer sunuculardaki kopyalar
+        if degisti:
+            self._kanal_haber(k["id"])
 
     @commands.command(name="uygulama", aliases=["app", "apk", "mobil"], brief="DedokCord uygulamasını indir")
     async def uygulama(self, ctx: commands.Context):
         simdi = int(time.time())
-        online = self.db.bir("SELECT COUNT(*) n FROM kullanicilar WHERE son_gorulme > ?", simdi - ONLINE_SANIYE)["n"]
+        online = self.db.bir("SELECT COUNT(*) n FROM kullanicilar WHERE son_gorulme > ? AND varlik != 'gorunmez'", simdi - ONLINE_SANIYE)["n"]
         uye = self.db.bir("SELECT COUNT(*) n FROM kullanicilar")["n"]
         e = discord.Embed(
             title="📱💻 DedokCord (Telefon + PC + iPhone)",
